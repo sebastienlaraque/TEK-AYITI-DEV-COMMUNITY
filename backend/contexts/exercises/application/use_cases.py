@@ -347,6 +347,15 @@ class Submissions:
         _managed_exercise(self.r, actor, exercise_id)
         return self.r.submissions.for_exercise(exercise_id)
 
+    def live(self, actor: Actor, exercise_id: UUID) -> tuple[Exercise, list[Workspace], dict[UUID, tuple[int, int]]]:
+        """Suivi en direct : code en cours de chaque étudiant, dernier essai, meilleur score et nombre de tentatives."""
+        ex = _managed_exercise(self.r, actor, exercise_id)
+        best: dict[UUID, tuple[int, int]] = {}
+        for sub in self.r.submissions.for_exercise(exercise_id):
+            score, n = best.get(sub.student_id, (0, 0))
+            best[sub.student_id] = (max(score, sub.score), n + 1)
+        return ex, self.r.workspaces.for_exercise(exercise_id), best
+
     def reopen(self, actor: Actor, exercise_id: UUID, student_id: UUID) -> Workspace:
         """Le mentor rouvre le travail d'un étudiant et lui accorde une tentative supplémentaire."""
         with self.uow():

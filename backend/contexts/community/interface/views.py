@@ -1,0 +1,218 @@
+"""Vues minces Community."""
+
+from typing import Any
+from uuid import UUID
+
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers, status
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from shared.domain.actor import Actor
+from shared.interface.actor import actor_of
+from shared.interface.audit import audit
+
+from ..application.use_cases import TopicInput
+from ..domain.model import Message, Reply, Topic
+from ..domain.ports import Author
+from ..infrastructure import container
+
+
+class MessageIn(serializers.Serializer):  # type: ignore[type-arg]
+    content = serializers.CharField(max_length=4000, trim_whitespace=False)
+    student_id = serializers.UUIDField(required=False, allow_null=True)
+
+
+class TopicIn(serializers.Serializer):  # type: ignore[type-arg]
+    title = serializers.CharField(max_length=400)
+    body = serializers.CharField(max_length=20_000)
+    tags = serializers.ListField(child=serializers.CharField(max_length=60), required=False, default=list, max_length=10)
+    exercise_id = serializers.UUIDField(required=False, allow_null=True)
+
+
+class ModerateIn(serializers.Serializer):  # type: ignore[type-arg]
+    pinned = serializers.BooleanField(required=False)
+    locked = serializers.BooleanField(required=False)
+    hidden = serializers.BooleanField(required=False)
+
+
+class ReplyIn(serializers.Serializer):  # type: ignore[type-arg]
+    body = serializers.CharField(max_length=20_000)
+
+
+class HiddenIn(serializers.Serializer):  # type: ignore[type-arg]
+    hidden = serializers.BooleanField()
+
+
+class SolutionIn(serializers.Serializer):  # type: ignore[type-arg]
+    reply_id = serializers.UUIDField(allow_null=True)
+
+
+def valid(cls: type[Any], request: Request) -> dict[str, Any]:
+    ser = cls(data=request.data)
+    ser.is_valid(raise_exception=True)
+    return dict(ser.validated_data)
+
+
+def _author(a: Author | None) -> dict[str, Any]:
+    if a is None:
+        return {"id": None, "full_name": "Compte supprimé", "role": "", "avatar_version": 0}
+    return {"id": str(a.id), "full_name": a.full_name, "role": a.role, "avatar_version": a.avatar_version}
+
+
+def _message(msg: Message, me: Actor, authors: dict[UUID, Author]) -> dict[str, Any]:
+    return {"id": str(msg.id), "author": _author(authors.get(msg.author_id)), "mine": msg.author_id == me.id,
+            "content": msg.content, "sent_at": msg.sent_at, "read_at": msg.read_at}
+
+
+# ---------------------------------------------------------------- discussions d'exercice
+class ThreadView(APIView):
+    @extend_schema(responses={200: dict})
+    def get(self, request: Request, exercise_id: UUID) -> Response:
+        a = actor_of(request)
+        sid = request.query_params.get("student_id")
+        ex, student_id, msgs = container.conversations().thread(a, exercise_id, UUID(sid) if sid else None)
+        authors = container.people.authors({m.author_id for m in msgs} | {student_id, ex.author_id})
+        return Response({"exercise": {"id": str(ex.id), "title": ex.title},
+                         "student": _author(authors.get(student_id)), "teacher": _author(authors.get(ex.author_id)),
+                         "messages": [_message(m, a, authors) for m in msgs]})
+
+    @extend_schema(request=MessageIn, responses={201: dict})
+    def post(self, request: Request, exercise_id: UUID) -> Response:
+        a = actor_of(request)
+        data = valid(MessageIn, request)
+        msg = container.conversations().send(a, exercise_id, data.get("student_id"), data["content"])
+        return Response(_message(msg, a, container.people.authors({a.id})), status=status.HTTP_201_CREATED)
+
+
+class InboxView(APIView):
+    @extend_schema(responses={200: dict})
+    def get(self, request: Request) -> Response:
+        a = actor_of(request)
+        rows = container.conversations().inbox(a)
+        titles = container.exercises.titles({r.exercise_id for r in rows})
+        people = container.people.authors({r.student_id for r in rows} | {r.last.author_id for r in rows})
+        return Response([{
+            "exercise_id": str(r.exercise_id), "exercise": titles.get(r.exercise_id, "?"),
+            "student": _author(people.get(r.student_id)), "unread": r.unread, "last_message": r.last.content[:160],
+            "last_author": _author(people.get(r.last.author_id)), "last_mine": r.last.author_id == a.id,
+            "last_at": r.last.sent_at,
+        } for r in rows])
+
+
+class UnreadView(APIView):
+    @extend_schema(responses={200: dict})
+    def get(self, request: Request) -> Response:
+        return Response({"unread": container.conversations().unread_count(actor_of(request))})
+
+
+# ---------------------------------------------------------------- forum
+def _topic(t: Topic, me: Actor, authors: dict[UUID, Author], *, full: bool = False) -> dict[str, Any]:
+    out = {"id": str(t.id), "title": t.title, "tags": t.tags, "author": _author(authors.get(t.author_id)),
+           "exercise_id": str(t.exercise_id) if t.exercise_id else None, "created_at": t.created_at,
+           "last_activity_at": t.last_activity_at, "reply_count": t.reply_count, "pinned": t.pinned, "locked": t.locked,
+           "hidden": t.hidden, "solved": t.solution_id is not None, "can_edit": t.can_edit(me),
+           "can_moderate": me.is_staff}
+    if full:
+        out |= {"body": t.body, "updated_at": t.updated_at, "solution_id": str(t.solution_id) if t.solution_id else None,
+                "can_mark_solution": me.id == t.author_id or me.is_staff}
+    else:
+        out["excerpt"] = t.body[:200]
+    return out
+
+
+def _reply(r: Reply, me: Actor, authors: dict[UUID, Author]) -> dict[str, Any]:
+    return {"id": str(r.id), "author": _author(authors.get(r.author_id)), "body": r.body, "created_at": r.created_at,
+            "updated_at": r.updated_at, "hidden": r.hidden, "can_edit": r.author_id == me.id or me.is_admin}
+
+
+def _page(request: Request) -> tuple[int, int]:
+    try:
+        return max(int(request.query_params.get("offset", 0)), 0), min(max(int(request.query_params.get("limit", 20)), 1), 50)
+    except ValueError:
+        return 0, 20
+
+
+class TopicListView(APIView):
+    @extend_schema(responses={200: dict})
+    def get(self, request: Request) -> Response:
+        a = actor_of(request)
+        offset, limit = _page(request)
+        items, total = container.forum().search(a, search=request.query_params.get("search"),
+                                                tag=request.query_params.get("tag"), offset=offset, limit=limit)
+        authors = container.people.authors({t.author_id for t in items})
+        return Response({"count": total, "results": [_topic(t, a, authors) for t in items]})
+
+    @extend_schema(request=TopicIn, responses={201: dict})
+    def post(self, request: Request) -> Response:
+        a = actor_of(request)
+        t = container.forum().create(a, TopicInput(**valid(TopicIn, request)))
+        return Response(_topic(t, a, container.people.authors({a.id}), full=True), status=status.HTTP_201_CREATED)
+
+
+class TopicDetailView(APIView):
+    @extend_schema(responses={200: dict})
+    def get(self, request: Request, topic_id: UUID) -> Response:
+        a = actor_of(request)
+        t, replies = container.forum().get(a, topic_id)
+        authors = container.people.authors({t.author_id} | {r.author_id for r in replies})
+        return Response({**_topic(t, a, authors, full=True), "replies": [_reply(r, a, authors) for r in replies]})
+
+    @extend_schema(request=TopicIn, responses={200: dict})
+    def put(self, request: Request, topic_id: UUID) -> Response:
+        a = actor_of(request)
+        t = container.forum().update(a, topic_id, TopicInput(**valid(TopicIn, request)))
+        return Response(_topic(t, a, container.people.authors({t.author_id}), full=True))
+
+    @extend_schema(responses={204: None})
+    def delete(self, request: Request, topic_id: UUID) -> Response:
+        container.forum().delete(actor_of(request), topic_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class TopicModerateView(APIView):
+    @extend_schema(request=ModerateIn, responses={200: dict})
+    def post(self, request: Request, topic_id: UUID) -> Response:
+        a = actor_of(request)
+        changes = valid(ModerateIn, request)
+        t = container.forum().moderate(a, topic_id, **changes)
+        audit(request, "moderation.topic", target_type="topic", target_id=t.id, detail=str(changes))
+        return Response(_topic(t, a, container.people.authors({t.author_id}), full=True))
+
+
+class TopicSolutionView(APIView):
+    @extend_schema(request=SolutionIn, responses={200: dict})
+    def post(self, request: Request, topic_id: UUID) -> Response:
+        a = actor_of(request)
+        t = container.forum().mark_solution(a, topic_id, valid(SolutionIn, request)["reply_id"])
+        return Response(_topic(t, a, container.people.authors({t.author_id}), full=True))
+
+
+class ReplyListView(APIView):
+    @extend_schema(request=ReplyIn, responses={201: dict})
+    def post(self, request: Request, topic_id: UUID) -> Response:
+        a = actor_of(request)
+        r = container.forum().reply(a, topic_id, valid(ReplyIn, request)["body"])
+        return Response(_reply(r, a, container.people.authors({a.id})), status=status.HTTP_201_CREATED)
+
+
+class ReplyDetailView(APIView):
+    @extend_schema(request=ReplyIn, responses={200: dict})
+    def put(self, request: Request, reply_id: UUID) -> Response:
+        a = actor_of(request)
+        r = container.forum().edit_reply(a, reply_id, valid(ReplyIn, request)["body"])
+        return Response(_reply(r, a, container.people.authors({r.author_id})))
+
+    @extend_schema(responses={204: None})
+    def delete(self, request: Request, reply_id: UUID) -> Response:
+        container.forum().delete_reply(actor_of(request), reply_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ReplyHideView(APIView):
+    @extend_schema(request=HiddenIn, responses={200: dict})
+    def post(self, request: Request, reply_id: UUID) -> Response:
+        a = actor_of(request)
+        r = container.forum().hide_reply(a, reply_id, valid(HiddenIn, request)["hidden"])
+        return Response(_reply(r, a, container.people.authors({r.author_id})))

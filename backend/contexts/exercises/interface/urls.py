@@ -18,5 +18,6 @@ urlpatterns = [
     path("manage/exercises/<uuid:exercise_id>/verify/", v.VerifySolutionView.as_view(), name="manage-verify"),
     path("manage/exercises/<uuid:exercise_id>/submissions/", v.ExerciseSubmissionsView.as_view(), name="manage-submissions"),
     path("manage/exercises/<uuid:exercise_id>/students/<uuid:student_id>/reopen/", v.ReopenView.as_view(), name="manage-reopen"),
+    path("manage/exercises/<uuid:exercise_id>/live/", v.LiveView.as_view(), name="manage-live"),
     path("manage/tests/<uuid:test_id>/", v.TestFileDetailView.as_view(), name="manage-test"),
 ]

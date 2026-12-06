@@ -1,0 +1,72 @@
+import pytest
+
+pytestmark = [pytest.mark.django_db, pytest.mark.integration]
+
+
+def test_exercise_conversation_and_unread(login_as, published_exercise) -> None:  # type: ignore[no-untyped-def]
+    mentor, _, ex_id = published_exercise
+    student, student_user = login_as("student", full_name="Dana Student")
+    r = student.post(f"/api/v1/exercises/{ex_id}/messages/", {"content": "  Je bloque <script>  "}, format="json")
+    assert r.status_code == 201 and r.json()["content"] == "Je bloque <script>"
+    assert mentor.get("/api/v1/conversations/unread/").json() == {"unread": 1}
+    inbox = mentor.get("/api/v1/conversations/").json()
+    assert inbox[0]["student"]["full_name"] == "Dana Student" and inbox[0]["unread"] == 1
+    assert mentor.get(f"/api/v1/exercises/{ex_id}/messages/").status_code == 400  # étudiant non précisé
+    thread = mentor.get(f"/api/v1/exercises/{ex_id}/messages/?student_id={student_user.id}").json()
+    assert len(thread["messages"]) == 1
+    assert mentor.get("/api/v1/conversations/unread/").json() == {"unread": 0}
+    mentor.post(f"/api/v1/exercises/{ex_id}/messages/", {"content": "Relis la consigne", "student_id": str(student_user.id)},
+                format="json")
+    assert student.get("/api/v1/conversations/unread/").json() == {"unread": 1}
+    # un autre étudiant ou un autre professeur n'y a pas accès
+    other_student, _ = login_as("student")
+    assert other_student.get(f"/api/v1/exercises/{ex_id}/messages/?student_id={student_user.id}").status_code == 403
+    assert other_student.get(f"/api/v1/exercises/{ex_id}/messages/").json()["messages"] == []
+    other_mentor, _ = login_as("mentor")
+    assert other_mentor.get(f"/api/v1/exercises/{ex_id}/messages/?student_id={student_user.id}").status_code == 403
+    assert other_mentor.get("/api/v1/conversations/").json() == []
+
+
+def test_forum_flow(login_as) -> None:  # type: ignore[no-untyped-def]
+    student, _ = login_as("student")
+    r = student.post("/api/v1/community/topics/", {"title": "Comment trier une liste ?", "body": "sorted ou sort ?",
+                                                   "tags": ["Python", "listes"]}, format="json")
+    assert r.status_code == 201, r.json()
+    topic = r.json()
+    assert topic["tags"] == ["python", "listes"]
+    assert student.post("/api/v1/community/topics/", {"title": "abc", "body": "x"}, format="json").status_code == 400
+
+    mentor, _ = login_as("mentor")
+    reply = mentor.post(f"/api/v1/community/topics/{topic['id']}/replies/", {"body": "sorted() renvoie une copie."},
+                        format="json").json()
+    assert student.post(f"/api/v1/community/topics/{topic['id']}/solution/", {"reply_id": reply["id"]},
+                        format="json").json()["solved"]
+    listing = student.get("/api/v1/community/topics/?tag=python").json()
+    assert listing["count"] == 1 and listing["results"][0]["reply_count"] == 1
+    assert student.get("/api/v1/community/topics/?search=inexistant").json()["count"] == 0
+
+    other, _ = login_as("student")
+    assert other.put(f"/api/v1/community/topics/{topic['id']}/", {"title": "Piraté !!!", "body": "x"},
+                     format="json").status_code == 403
+    assert other.post(f"/api/v1/community/topics/{topic['id']}/moderate/", {"locked": True}, format="json").status_code == 403
+    assert mentor.post(f"/api/v1/community/topics/{topic['id']}/moderate/", {"locked": True}, format="json").json()["locked"]
+    r = other.post(f"/api/v1/community/topics/{topic['id']}/replies/", {"body": "moi aussi"}, format="json")
+    assert r.status_code == 409
+    assert mentor.post(f"/api/v1/community/topics/{topic['id']}/moderate/", {"hidden": True}, format="json").status_code == 200
+    assert other.get(f"/api/v1/community/topics/{topic['id']}/").status_code == 403
+    assert other.get("/api/v1/community/topics/").json()["count"] == 0
+    assert student.get(f"/api/v1/community/topics/{topic['id']}/").status_code == 200  # l'auteur le voit encore
+    assert other.delete(f"/api/v1/community/replies/{reply['id']}/").status_code == 403  # ni auteur ni admin
+    assert mentor.delete(f"/api/v1/community/replies/{reply['id']}/").status_code == 204  # son auteur
+
+
+def test_reply_edit_and_delete(login_as) -> None:  # type: ignore[no-untyped-def]
+    student, _ = login_as("student")
+    topic = student.post("/api/v1/community/topics/", {"title": "Une question ?", "body": "Corps"}, format="json").json()
+    reply = student.post(f"/api/v1/community/topics/{topic['id']}/replies/", {"body": "v1"}, format="json").json()
+    assert student.put(f"/api/v1/community/replies/{reply['id']}/", {"body": "v2"}, format="json").json()["body"] == "v2"
+    admin, _ = login_as("admin")
+    assert admin.post(f"/api/v1/community/replies/{reply['id']}/hide/", {"hidden": True}, format="json").json()["hidden"]
+    assert student.delete(f"/api/v1/community/replies/{reply['id']}/").status_code == 204
+    assert student.get(f"/api/v1/community/topics/{topic['id']}/").json()["reply_count"] == 0
+    assert student.delete(f"/api/v1/community/topics/{topic['id']}/").status_code == 204

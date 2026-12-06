@@ -8,6 +8,10 @@ api_v1: list[URLPattern | URLResolver] = [
     path("health/", health, name="health"),
     path("", include("contexts.identity.interface.urls")),
     path("", include("contexts.exercises.interface.urls")),
+    path("", include("contexts.learning.interface.urls")),
+    path("", include("contexts.community.interface.urls")),
+    path("", include("contexts.projects.interface.urls")),
+    path("", include("contexts.admin_content.interface.urls")),
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),
 ]

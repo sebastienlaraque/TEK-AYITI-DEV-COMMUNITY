@@ -30,6 +30,8 @@ ignore = ["S101"]  # assert dans les tests
 [tool.ruff.lint.per-file-ignores]
 "*/tests/*" = ["S105", "S106"]
 "config/settings/*" = ["F405"]
+# Analyse des tests et génération d'exercices reprises de l'ancien projet (logique éprouvée, couverte par des tests)
+"contexts/admin_content/domain/{generator,importer,testtools}.py" = ["E501", "SIM102", "SIM910"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -47,6 +49,15 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = ["*.tests.*", "conftest"]
 ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = ["contexts.admin_content.domain.generator", "contexts.admin_content.domain.importer",
+          "contexts.admin_content.domain.testtools"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
+disallow_any_generics = false
+warn_return_any = false
 
 [tool.django-stubs]
 django_settings_module = "config.settings.test"
@@ -78,13 +89,61 @@ layers = [
 ignore_imports = ["contexts.exercises.tests.** -> **"]
 
 [[tool.importlinter.contracts]]
+name = "Couches Learning (interface > infrastructure > application > domain)"
+type = "layers"
+layers = [
+    "contexts.learning.interface",
+    "contexts.learning.infrastructure",
+    "contexts.learning.application",
+    "contexts.learning.domain",
+]
+ignore_imports = ["contexts.learning.tests.** -> **"]
+
+[[tool.importlinter.contracts]]
+name = "Couches Community (interface > infrastructure > application > domain)"
+type = "layers"
+layers = [
+    "contexts.community.interface",
+    "contexts.community.infrastructure",
+    "contexts.community.application",
+    "contexts.community.domain",
+]
+ignore_imports = ["contexts.community.tests.** -> **"]
+
+[[tool.importlinter.contracts]]
+name = "Couches Projects (interface > infrastructure > application > domain)"
+type = "layers"
+layers = [
+    "contexts.projects.interface",
+    "contexts.projects.infrastructure",
+    "contexts.projects.application",
+    "contexts.projects.domain",
+]
+ignore_imports = ["contexts.projects.tests.** -> **"]
+
+[[tool.importlinter.contracts]]
+name = "Couches Admin Content (interface > infrastructure > application > domain)"
+type = "layers"
+layers = [
+    "contexts.admin_content.interface",
+    "contexts.admin_content.infrastructure",
+    "contexts.admin_content.application",
+    "contexts.admin_content.domain",
+]
+ignore_imports = ["contexts.admin_content.tests.** -> **"]
+
+[[tool.importlinter.contracts]]
 name = "Domaines des contextes indépendants entre eux"
 type = "independence"
-modules = ["contexts.identity.domain", "contexts.exercises.domain"]
+modules = ["contexts.identity.domain", "contexts.exercises.domain", "contexts.learning.domain", "contexts.community.domain",
+           "contexts.projects.domain", "contexts.admin_content.domain"]
 
 [[tool.importlinter.contracts]]
 name = "Domaine et application indépendants du framework"
 type = "forbidden"
 source_modules = ["shared.domain", "shared.application", "contexts.identity.domain", "contexts.identity.application",
-                  "contexts.exercises.domain", "contexts.exercises.application"]
+                  "contexts.exercises.domain", "contexts.exercises.application", "contexts.learning.domain",
+                  "contexts.learning.application", "contexts.community.domain", "contexts.community.application",
+                  "contexts.projects.domain", "contexts.projects.application", "contexts.admin_content.domain",
+                  "contexts.admin_content.application"]
 forbidden_modules = ["django", "rest_framework", "rest_framework_simplejwt", "psycopg"]

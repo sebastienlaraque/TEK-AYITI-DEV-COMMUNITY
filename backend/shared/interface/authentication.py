@@ -1,10 +1,12 @@
 """JWT lu depuis un cookie HttpOnly, avec contrôle CSRF sur les méthodes non sûres."""
 
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
 from django.http import HttpRequest, HttpResponse
 from django.middleware.csrf import CsrfViewMiddleware
+from django.utils import timezone
 from rest_framework import exceptions
 from rest_framework.request import Request
 from rest_framework_simplejwt.authentication import JWTAuthentication
@@ -31,6 +33,15 @@ def enforce_csrf(request: Request) -> None:
         raise exceptions.PermissionDenied(f"Contrôle CSRF refusé : {reason}")
 
 
+def _touch_activity(user: Any) -> None:
+    """Dernière activité (« en ligne », suivi) : au plus une écriture par minute et par compte."""
+    now = timezone.now()
+    last = getattr(user, "last_activity_at", None)
+    if last is None or now - last > timedelta(seconds=60):
+        type(user).objects.filter(pk=user.pk).update(last_activity_at=now)
+        user.last_activity_at = now
+
+
 class CookieJWTAuthentication(JWTAuthentication):
     def authenticate(self, request: Request) -> tuple[Any, Any] | None:
         raw = read_access_cookie(request)
@@ -41,6 +52,7 @@ class CookieJWTAuthentication(JWTAuthentication):
         if not getattr(user, "is_active", False):
             raise exceptions.AuthenticationFailed("Compte inactif.", code="account_inactive")
         enforce_csrf(request)
+        _touch_activity(user)
         return user, validated
 
     def authenticate_header(self, request: Request) -> str:

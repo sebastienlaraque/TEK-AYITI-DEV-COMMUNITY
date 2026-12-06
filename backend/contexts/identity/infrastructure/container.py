@@ -3,6 +3,7 @@
 from django.conf import settings
 
 from shared.infrastructure.adapters import DjangoUnitOfWork, SystemClock
+from shared.infrastructure.audit import registration_requires_approval
 
 from ..application import use_cases as uc
 from ..domain.throttle import ThrottlePolicy
@@ -24,7 +25,7 @@ def _policy() -> ThrottlePolicy:
 
 
 def register() -> uc.RegisterUser:
-    return uc.RegisterUser(users, hasher, uow)
+    return uc.RegisterUser(users, hasher, uow, registration_requires_approval)
 
 
 def authenticate() -> uc.AuthenticateUser:

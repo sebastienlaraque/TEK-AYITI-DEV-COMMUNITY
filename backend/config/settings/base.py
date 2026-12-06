@@ -27,6 +27,10 @@ INSTALLED_APPS = [
     "shared.infrastructure.apps.SharedConfig",
     "contexts.identity.infrastructure.apps.IdentityConfig",
     "contexts.exercises.infrastructure.apps.ExercisesConfig",
+    "contexts.learning.infrastructure.apps.LearningConfig",
+    "contexts.community.infrastructure.apps.CommunityConfig",
+    "contexts.projects.infrastructure.apps.ProjectsConfig",
+    "contexts.admin_content.infrastructure.apps.AdminContentConfig",
 ]
 
 MIDDLEWARE = [
@@ -127,6 +131,7 @@ AUTH_COOKIES = {
 }
 
 # --- Sécurité
+DATA_UPLOAD_MAX_MEMORY_SIZE = 16 * 1024 * 1024  # import d'un dossier d'exercices (.zip en base64)
 CSRF_COOKIE_NAME = "csrftoken"
 CSRF_COOKIE_HTTPONLY = False  # lu par le frontend pour l'en-tête X-CSRFToken (double soumission)
 CSRF_COOKIE_SAMESITE = "Lax"

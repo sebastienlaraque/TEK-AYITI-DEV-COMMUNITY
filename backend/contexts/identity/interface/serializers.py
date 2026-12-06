@@ -9,6 +9,7 @@ def user_to_dict(user: User) -> dict[str, Any]:
     return {
         "id": str(user.id), "email": user.email.value, "full_name": user.full_name, "role": user.role.value,
         "status": user.status.value, "bio": user.bio, "preferred_language": user.preferred_language,
+        "group_name": user.group_name, "avatar_version": user.avatar_version,
         "created_at": user.created_at.isoformat() if user.created_at else None,
     }
 
@@ -21,6 +22,8 @@ class UserOut(serializers.Serializer[Any]):
     status = serializers.CharField()
     bio = serializers.CharField()
     preferred_language = serializers.CharField()
+    group_name = serializers.CharField()
+    avatar_version = serializers.IntegerField()
     created_at = serializers.DateTimeField(allow_null=True)
 
 
@@ -39,6 +42,11 @@ class ProfileIn(serializers.Serializer[Any]):
     full_name = serializers.CharField(max_length=120, required=False)
     bio = serializers.CharField(max_length=500, required=False, allow_blank=True)
     preferred_language = serializers.ChoiceField(choices=["fr", "en", "ht"], required=False)
+    group_name = serializers.CharField(max_length=100, required=False, allow_blank=True)
+
+
+class AvatarIn(serializers.Serializer[Any]):
+    image = serializers.CharField(max_length=3_000_000)  # data URL base64 (2 Mo d'image maximum)
 
 
 class ChangePasswordIn(serializers.Serializer[Any]):

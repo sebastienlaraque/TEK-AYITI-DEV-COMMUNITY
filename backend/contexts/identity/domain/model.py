@@ -72,6 +72,8 @@ class User:
     bio: str = ""
     created_at: datetime | None = None
     preferred_language: str = "fr"
+    group_name: str = ""
+    avatar_version: int = 0
     _events: list[str] = field(default_factory=list, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -92,7 +94,7 @@ class User:
             raise AccountInactive()
 
     def update_profile(self, *, full_name: str | None = None, bio: str | None = None,
-                       preferred_language: str | None = None) -> None:
+                       preferred_language: str | None = None, group_name: str | None = None) -> None:
         if full_name is not None:
             name = full_name.strip()
             if not 2 <= len(name) <= 120:
@@ -106,6 +108,11 @@ class User:
             if preferred_language not in SUPPORTED_LANGUAGES:
                 raise ValidationError("Langue non prise en charge.", details={"preferred_language": ["invalid"]})
             self.preferred_language = preferred_language
+        if group_name is not None:
+            group = " ".join(group_name.split())
+            if len(group) > 100:
+                raise ValidationError("Le groupe est limité à 100 caractères.", details={"group_name": ["length"]})
+            self.group_name = group
 
     def change_role(self, role: Role) -> bool:
         """Renvoie True si le rôle change (les sessions doivent alors être révoquées)."""

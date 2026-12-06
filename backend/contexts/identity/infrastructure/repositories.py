@@ -11,7 +11,7 @@ def to_domain(row: m.User) -> User:
     return User(
         id=row.id, email=Email(row.email), full_name=row.full_name, role=Role(row.role),
         status=UserStatus(row.status), bio=row.bio, created_at=row.created_at,
-        preferred_language=row.preferred_language,
+        preferred_language=row.preferred_language, group_name=row.group_name, avatar_version=row.avatar_version,
     )
 
 
@@ -37,7 +37,7 @@ class DjangoUserRepository:
     def save(self, user: User) -> None:
         m.User.objects.filter(pk=user.id).update(
             full_name=user.full_name, role=user.role.value, status=user.status.value, bio=user.bio,
-            preferred_language=user.preferred_language,
+            preferred_language=user.preferred_language, group_name=user.group_name,
         )
         if user.role is not Role.ADMIN:  # un compte rétrogradé perd aussi l'accès à l'admin Django
             m.User.objects.filter(pk=user.id, is_superuser=True).update(is_superuser=False)

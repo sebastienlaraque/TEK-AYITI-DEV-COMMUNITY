@@ -3,6 +3,7 @@
 from typing import Any
 from uuid import UUID
 
+from django.http import HttpResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from drf_spectacular.utils import extend_schema
@@ -12,12 +13,14 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from shared.interface.audit import audit
 from shared.interface.authentication import current_user_id, enforce_csrf
 from shared.interface.cookies import clear_auth_cookies, read_refresh_cookie, set_auth_cookies
 from shared.interface.permissions import IsAdmin
 
 from ..application.use_cases import LoginCommand, RegisterCommand, UpdateProfileCommand
-from ..infrastructure import container, tokens
+from ..infrastructure import avatar, container, tokens
+from ..infrastructure.public_profile import public_profile
 from . import serializers as s
 
 
@@ -54,6 +57,8 @@ class RegisterView(PublicView):
     @extend_schema(request=s.RegisterIn, responses={201: s.UserOut})
     def post(self, request: Request) -> Response:
         user = container.register().execute(RegisterCommand(**_valid(s.RegisterIn, request)))
+        if not user.is_active:  # inscriptions soumises à approbation : pas de session avant validation
+            return Response({**s.user_to_dict(user), "pending": True}, status=status.HTTP_201_CREATED)
         response = Response(s.user_to_dict(user), status=status.HTTP_201_CREATED)
         set_auth_cookies(response, *tokens.issue_tokens(user.id))
         return response
@@ -146,6 +151,7 @@ class UserRoleView(APIView):
     @extend_schema(request=s.RoleIn, responses={200: s.UserOut})
     def post(self, request: Request, user_id: UUID) -> Response:
         user = container.change_role().execute(current_user_id(request), user_id, _valid(s.RoleIn, request)["role"])
+        audit(request, "user.role", target_type="user", target_id=user.id, detail=f"{user.email.value} -> {user.role.value}")
         return Response(s.user_to_dict(user))
 
 
@@ -155,4 +161,36 @@ class UserStatusView(APIView):
     @extend_schema(request=s.StatusIn, responses={200: s.UserOut})
     def post(self, request: Request, user_id: UUID) -> Response:
         user = container.change_status().execute(current_user_id(request), user_id, _valid(s.StatusIn, request)["status"])
+        audit(request, "user.status", target_type="user", target_id=user.id,
+              detail=f"{user.email.value} -> {user.status.value}")
         return Response(s.user_to_dict(user))
+
+
+class MyAvatarView(APIView):
+    @extend_schema(request=s.AvatarIn, responses={200: dict})
+    def put(self, request: Request) -> Response:
+        version = avatar.save(current_user_id(request), _valid(s.AvatarIn, request)["image"])
+        return Response({"avatar_version": version})
+
+    @extend_schema(responses={204: None})
+    def delete(self, request: Request) -> Response:
+        avatar.remove(current_user_id(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AvatarImageView(APIView):
+    @extend_schema(responses={200: bytes})
+    def get(self, request: Request, user_id: UUID) -> HttpResponse:
+        found = avatar.load(user_id)
+        if found is None:
+            return HttpResponse(status=404)
+        response = HttpResponse(found[0], content_type=found[1])
+        response["Cache-Control"] = "private, max-age=86400"  # l'URL change avec ?v=avatar_version
+        response["Content-Security-Policy"] = "default-src 'none'"
+        return response
+
+
+class PublicProfileView(APIView):
+    @extend_schema(responses={200: dict})
+    def get(self, request: Request, user_id: UUID) -> Response:
+        return Response(public_profile(user_id))

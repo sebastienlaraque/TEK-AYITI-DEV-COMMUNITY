@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from shared.domain.errors import ValidationError
+from shared.interface.audit import audit
 from shared.interface.authentication import current_user_id
 
 from ..domain.model import Actor
@@ -40,6 +41,7 @@ class ManageListView(APIView):
     @extend_schema(request=s.ExerciseIn, responses={201: dict})
     def post(self, request: Request) -> Response:
         ex = container.manage().create(actor(request), valid(s.ExerciseIn, request))
+        audit(request, "exercise.create", target_type="exercise", target_id=ex.id, detail=ex.title)
         return Response(s.exercise_manage(ex), status=status.HTTP_201_CREATED)
 
 
@@ -61,6 +63,7 @@ class ManageDetailView(APIView):
     @extend_schema(responses={204: None})
     def delete(self, request: Request, exercise_id: UUID) -> Response:
         container.manage().delete(actor(request), exercise_id)
+        audit(request, "exercise.delete", target_type="exercise", target_id=exercise_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -68,6 +71,7 @@ class ManageStatusView(APIView):
     @extend_schema(request=s.StatusIn, responses={200: dict})
     def post(self, request: Request, exercise_id: UUID) -> Response:
         ex = container.manage().change_status(actor(request), exercise_id, valid(s.StatusIn, request)["status"])
+        audit(request, f"exercise.{ex.status.value}", target_type="exercise", target_id=ex.id, detail=ex.title)
         return Response(s.exercise_manage(ex))
 
 
@@ -110,6 +114,27 @@ class ExerciseSubmissionsView(APIView):
         names = student_names({x.student_id for x in subs})
         return Response([{**s.submission_summary(x), "student_name": names.get(x.student_id, ("", ""))[0],
                           "student_email": names.get(x.student_id, ("", ""))[1]} for x in subs])
+
+
+class LiveView(APIView):
+    @extend_schema(responses={200: dict})
+    def get(self, request: Request, exercise_id: UUID) -> Response:
+        ex, workspaces, best = container.submissions().live(actor(request), exercise_id)
+        names = student_names({w.student_id for w in workspaces} | set(best))
+        rows = []
+        for w in workspaces:
+            score, attempts = best.get(w.student_id, (None, 0))
+            rows.append({
+                "student_id": str(w.student_id), "student_name": names.get(w.student_id, ("", ""))[0],
+                "student_email": names.get(w.student_id, ("", ""))[1], "code": w.code, "edited_at": w.edited_at,
+                "started_at": w.started_at, "time_spent_seconds": w.time_spent_seconds, "locked": w.locked,
+                "runs_count": w.runs_count, "last_run_at": w.last_run_at, "last_run_passed": w.last_run_passed,
+                "last_run_total": w.last_run_total, "last_run_status": w.last_run_status,
+                "best_score": score, "attempts": attempts, "attempts_allowed": w.attempts_allowed(ex),
+            })
+        rows.sort(key=lambda r: str(r["edited_at"] or r["started_at"] or ""), reverse=True)  # activité récente d'abord
+        return Response({"exercise": {"id": str(ex.id), "title": ex.title, "starter_code": ex.starter_code},
+                         "students": rows})
 
 
 class ReopenView(APIView):

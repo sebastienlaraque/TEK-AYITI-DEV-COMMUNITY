@@ -1,5 +1,6 @@
 """Use cases Identity. Chaque cas gère sa transaction via UnitOfWork ; aucune dépendance au framework."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -51,12 +52,15 @@ class RegisterCommand:
 
 
 class RegisterUser:
-    def __init__(self, users: UserRepository, hasher: PasswordHasher, uow: UnitOfWork) -> None:
-        self.users, self.hasher, self.uow = users, hasher, uow
+    def __init__(self, users: UserRepository, hasher: PasswordHasher, uow: UnitOfWork,
+                 requires_approval: Callable[[], bool] = lambda: False) -> None:
+        self.users, self.hasher, self.uow, self.requires_approval = users, hasher, uow, requires_approval
 
     def execute(self, cmd: RegisterCommand) -> User:
+        """Inscription d'un étudiant ; compte « en attente » si les inscriptions doivent être approuvées."""
         email = Email(cmd.email)
-        user = User(id=new_id(), email=email, full_name=cmd.full_name, role=Role.STUDENT)
+        status = UserStatus.PENDING if self.requires_approval() else UserStatus.ACTIVE
+        user = User(id=new_id(), email=email, full_name=cmd.full_name, role=Role.STUDENT, status=status)
         _check_password(cmd.password, full_name=user.full_name, email=email)
         with self.uow():
             if self.users.email_exists(email):
@@ -121,6 +125,7 @@ class UpdateProfileCommand:
     full_name: str | None = None
     bio: str | None = None
     preferred_language: str | None = None
+    group_name: str | None = None
 
 
 class UpdateProfile:
@@ -130,7 +135,8 @@ class UpdateProfile:
     def execute(self, cmd: UpdateProfileCommand) -> User:
         with self.uow():
             user = _get_user(self.users, cmd.user_id)
-            user.update_profile(full_name=cmd.full_name, bio=cmd.bio, preferred_language=cmd.preferred_language)
+            user.update_profile(full_name=cmd.full_name, bio=cmd.bio, preferred_language=cmd.preferred_language,
+                                group_name=cmd.group_name)
             self.users.save(user)
         return user
 
