@@ -34,7 +34,9 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
-TEMPLATES: list[dict[str, object]] = []
+TEMPLATES = [  # utilisé uniquement par la documentation de l'API (Swagger UI)
+    {"BACKEND": "django.template.backends.django.DjangoTemplates", "DIRS": [], "APP_DIRS": True, "OPTIONS": {}},
+]
 
 DATABASES = {
     "default": {
