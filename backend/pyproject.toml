@@ -67,7 +67,24 @@ layers = [
 ignore_imports = ["contexts.identity.tests.** -> **"]
 
 [[tool.importlinter.contracts]]
+name = "Couches Exercises (interface > infrastructure > application > domain)"
+type = "layers"
+layers = [
+    "contexts.exercises.interface",
+    "contexts.exercises.infrastructure",
+    "contexts.exercises.application",
+    "contexts.exercises.domain",
+]
+ignore_imports = ["contexts.exercises.tests.** -> **"]
+
+[[tool.importlinter.contracts]]
+name = "Domaines des contextes indépendants entre eux"
+type = "independence"
+modules = ["contexts.identity.domain", "contexts.exercises.domain"]
+
+[[tool.importlinter.contracts]]
 name = "Domaine et application indépendants du framework"
 type = "forbidden"
-source_modules = ["shared.domain", "shared.application", "contexts.identity.domain", "contexts.identity.application"]
+source_modules = ["shared.domain", "shared.application", "contexts.identity.domain", "contexts.identity.application",
+                  "contexts.exercises.domain", "contexts.exercises.application"]
 forbidden_modules = ["django", "rest_framework", "rest_framework_simplejwt", "psycopg"]

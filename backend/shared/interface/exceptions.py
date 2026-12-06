@@ -19,6 +19,7 @@ _STATUS: dict[type[errors.DomainError], int] = {
     errors.NotFound: status.HTTP_404_NOT_FOUND,
     errors.Conflict: status.HTTP_409_CONFLICT,
     errors.RateLimited: status.HTTP_429_TOO_MANY_REQUESTS,
+    errors.ServiceUnavailable: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
 

@@ -17,6 +17,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Echec du build du frontend.' }
 } finally { Pop-Location }
 
+# Service d'execution separe (127.0.0.1:9101). La cle est transmise par l'environnement herite, pas par la ligne de commande.
+$envValues = Read-DotEnv
+if (-not $envValues['EXECUTOR_API_KEY']) { throw 'EXECUTOR_API_KEY absente de backend\.env.' }
+$env:EXECUTOR_API_KEY = $envValues['EXECUTOR_API_KEY']
+$executorDir = Join-Path $Script:RepoRoot 'executor'
+Start-Process powershell -ArgumentList '-NoExit', '-Command', "Set-Location '$executorDir'; & '$Script:VenvPython' -m tek_executor.server"
+Remove-Item Env:EXECUTOR_API_KEY
+
 $api = "`$env:DJANGO_SETTINGS_MODULE='config.settings.public'; Set-Location '$Script:BackendDir'; " +
        "& '$Script:VenvPython' -m waitress --listen=127.0.0.1:8001 --trusted-proxy=127.0.0.1 " +
        "--trusted-proxy-headers=x-forwarded-proto config.wsgi:application"

@@ -45,3 +45,17 @@ def test_syntax_error_is_reported() -> None:
 def test_file_access_outside_sandbox_is_blocked() -> None:
     r = run("import os\n\ndef double(x):\n    os.listdir('C:/Users')\n    return x * 2\n")
     assert r["results"][0]["passed"] == 0
+
+
+def test_isolation_level_is_at_least_medium() -> None:
+    assert sandbox.detect_sandbox()["level"] in ("medium", "strong")
+
+
+def test_spawning_processes_is_blocked() -> None:
+    r = run("import subprocess, sys\n\ndef double(x):\n    subprocess.run([sys.executable, '-c', '0'])\n    return x * 2\n")
+    assert r["results"][0]["passed"] == 0
+
+
+def test_memory_bomb_is_stopped() -> None:
+    r = run("def double(x):\n    b = bytearray(1024 * 1024 * 1024)\n    return x * 2\n")
+    assert r["results"][0]["passed"] == 0

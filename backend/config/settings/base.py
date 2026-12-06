@@ -22,6 +22,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "shared.infrastructure.apps.SharedConfig",
     "contexts.identity.infrastructure.apps.IdentityConfig",
+    "contexts.exercises.infrastructure.apps.ExercisesConfig",
 ]
 
 MIDDLEWARE = [
@@ -108,6 +109,10 @@ SESSION_COOKIE_HTTPONLY = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 SECURE_REFERRER_POLICY = "same-origin"
+
+# Service d'exécution séparé (executor/) : Django n'exécute jamais de code étudiant
+EXECUTOR_URL = env("EXECUTOR_URL", default="http://127.0.0.1:9101")
+EXECUTOR_API_KEY = env("EXECUTOR_API_KEY", default="")
 
 LOGIN_THROTTLE = {"email": 5, "ip": 30, "window_minutes": 15, "lock_minutes": 15}
 PASSWORD_RESET_URL = f"{FRONTEND_ORIGIN}/reinitialiser-mot-de-passe"

@@ -41,3 +41,8 @@ class Conflict(DomainError):
 class RateLimited(DomainError):
     code = "rate_limited"
     default_message = "Trop de tentatives. Réessayez plus tard."
+
+
+class ServiceUnavailable(DomainError):
+    code = "service_unavailable"
+    default_message = "Service momentanément indisponible. Réessayez dans un instant."

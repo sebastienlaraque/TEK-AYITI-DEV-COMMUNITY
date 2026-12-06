@@ -1,6 +1,6 @@
 """Serveur HTTP minimal : GET /health, POST /execute (Authorization: Bearer <EXECUTOR_API_KEY>).
 
-Lancer : python -m tek_executor.server   (écoute 127.0.0.1:9001 par défaut, jamais exposé publiquement)
+Lancer : python -m tek_executor.server   (écoute 127.0.0.1:9101 par défaut, jamais exposé publiquement)
 """
 
 import hmac

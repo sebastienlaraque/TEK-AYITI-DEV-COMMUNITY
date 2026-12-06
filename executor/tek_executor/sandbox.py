@@ -24,6 +24,10 @@ from . import winjob
 if sys.platform != "win32":  # comptes système : POSIX uniquement
     import pwd
 
+# Sous Windows, le python.exe d'un environnement virtuel est un lanceur qui crée le vrai interpréteur comme
+# processus ENFANT : le Job Object (qui interdit les enfants) le ferait échouer. On lance donc l'interpréteur de base.
+PYTHON = getattr(sys, "_base_executable", sys.executable) if sys.platform == "win32" else sys.executable
+
 HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "harness.py")
 FILENAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\.py$")
 _RESERVED = set(getattr(sys, "stdlib_module_names", ())) | {"pytest", "unittest", "teacher_tests", "harness"}
@@ -112,7 +116,7 @@ def _winjob_selftest() -> bool:
     try:
         job = winjob.Job(mem_mb=128, cpu_s=5)
         env = {"SYSTEMROOT": os.environ.get("SYSTEMROOT", r"C:\Windows"), "PATH": os.environ.get("PATH", "")}
-        proc = subprocess.Popen([sys.executable, "-I", "-c", probe], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        proc = subprocess.Popen([PYTHON, "-I", "-c", probe], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 stdin=subprocess.DEVNULL, env=env,
                                 creationflags=winjob.CREATE_SUSPENDED | winjob.CREATE_NO_WINDOW)
         try:
@@ -196,7 +200,7 @@ def _chown(path: str) -> None:
 
 
 def _build_cmd(workdir: str, modname: str, tfile: str, mem: int, cpu: int, out_limit: int) -> list[str]:
-    base = [sys.executable, "-I", HARNESS, workdir, modname, tfile, str(mem), str(cpu), str(out_limit)]
+    base = [PYTHON, "-I", HARNESS, workdir, modname, tfile, str(mem), str(cpu), str(out_limit)]
     if _state["bwrap"]:
         return [
             "bwrap", "--unshare-all", "--die-with-parent", "--new-session",
