@@ -11,8 +11,8 @@ services:
     name: tekayiti-devcommunity
     runtime: python
     plan: free                # 512 Mo ; monter de plan si beaucoup d'étudiants simultanés
-    buildCommand: ./scripts/render-build.sh
-    startCommand: ./scripts/render-start.sh
+    buildCommand: bash scripts/render-build.sh
+    startCommand: bash scripts/render-start.sh
     healthCheckPath: /api/v1/health/
     envVars:
       - key: PYTHON_VERSION
