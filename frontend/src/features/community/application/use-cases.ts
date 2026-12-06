@@ -1,10 +1,22 @@
-import type { TopicInput } from '../domain/community'
+import type { CommunityInput, TopicInput } from '../domain/community'
 import type { CommunityRepository } from './ports'
 
 export function makeCommunityUseCases(repo: CommunityRepository) {
   const clean = (i: TopicInput): TopicInput => ({ ...i, title: i.title.trim(), body: i.body.trim() })
   return {
-    topics: (params: { search?: string; tag?: string; offset?: number }) => repo.topics(params),
+    topics: (params: { search?: string; tag?: string; offset?: number; community?: string }) => repo.topics(params),
+    communities: () => repo.communities(),
+    community: (id: string) => repo.community(id),
+    saveCommunity: (id: string | undefined, input: CommunityInput) => {
+      const clean = { ...input, name: input.name.trim(), description: input.description.trim() }
+      return id ? repo.updateCommunity(id, clean) : repo.createCommunity(clean)
+    },
+    deleteCommunity: (id: string) => repo.deleteCommunity(id),
+    join: (id: string) => repo.join(id),
+    leave: (id: string) => repo.leave(id),
+    members: (id: string) => repo.members(id),
+    addMember: (id: string, email: string) => repo.addMember(id, email.trim().toLowerCase()),
+    removeMember: (id: string, userId: string) => repo.removeMember(id, userId),
     topic: (id: string) => repo.topic(id),
     createTopic: (input: TopicInput) => repo.createTopic(clean(input)),
     updateTopic: (id: string, input: TopicInput) => repo.updateTopic(id, clean(input)),

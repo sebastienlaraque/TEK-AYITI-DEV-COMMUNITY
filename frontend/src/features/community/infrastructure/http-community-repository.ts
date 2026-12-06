@@ -2,12 +2,26 @@ import { camelize, query } from '@/shared/lib/camelize'
 import { http } from '@/shared/lib/http'
 
 import type { CommunityRepository } from '../application/ports'
-import type { TopicInput } from '../domain/community'
+import type { CommunityInput, TopicInput } from '../domain/community'
 
-const topicBody = (i: TopicInput) => ({ title: i.title, body: i.body, tags: i.tags, exercise_id: i.exerciseId ?? null })
+const topicBody = (i: TopicInput) => ({ title: i.title, body: i.body, tags: i.tags, exercise_id: i.exerciseId ?? null,
+  community_id: i.communityId ?? null })
+const communityBody = (i: CommunityInput) => ({ name: i.name, description: i.description, visibility: i.visibility,
+  archived: i.archived ?? null })
+const C = '/community/communities/'
 
 export const httpCommunityRepository: CommunityRepository = {
-  topics: async (p) => camelize(await http.get(`/community/topics/${query({ search: p.search, tag: p.tag, offset: p.offset })}`)),
+  topics: async (p) => camelize(await http.get(`/community/topics/${query({ search: p.search, tag: p.tag, offset: p.offset, community: p.community })}`)),
+  communities: async () => camelize(await http.get(C)),
+  community: async (id) => camelize(await http.get(`${C}${id}/`)),
+  createCommunity: async (i) => camelize(await http.post(C, communityBody(i))),
+  updateCommunity: async (id, i) => camelize(await http.request(`${C}${id}/`, 'PUT', communityBody(i))),
+  deleteCommunity: (id) => http.request(`${C}${id}/`, 'DELETE'),
+  join: (id) => http.request(`${C}${id}/membership/`, 'POST'),
+  leave: (id) => http.request(`${C}${id}/membership/`, 'DELETE'),
+  members: async (id) => camelize(await http.get(`${C}${id}/members/`)),
+  addMember: async (id, email) => camelize(await http.post(`${C}${id}/members/`, { email })),
+  removeMember: (id, userId) => http.request(`${C}${id}/members/${userId}/`, 'DELETE'),
   topic: async (id) => camelize(await http.get(`/community/topics/${id}/`)),
   createTopic: async (i) => camelize(await http.post('/community/topics/', topicBody(i))),
   updateTopic: async (id, i) => camelize(await http.request(`/community/topics/${id}/`, 'PUT', topicBody(i))),

@@ -1,5 +1,5 @@
 import {
-  BarChart3, BookOpen, Code2, FileUp, FolderGit2, GraduationCap, LayoutDashboard, Mail, MessagesSquare, ShieldCheck, Trophy, Users,
+  BarChart3, BookOpen, Code2, FileUp, FolderGit2, GraduationCap, LayoutDashboard, Mail, MessagesSquare, ShieldCheck, Trophy, Users, UsersRound,
   type LucideIcon,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -45,6 +45,7 @@ const TILES: Record<Role, Tile[]> = {
     { key: 'manageUsers', icon: Users, to: '/admin/utilisateurs' },
     { key: 'exercises', icon: Code2, to: '/gestion/exercices' },
     { key: 'content', icon: FileUp, to: '/gestion/import' },
+    { key: 'spaces', icon: UsersRound, to: '/communautes' },
     { key: 'mentoring', icon: GraduationCap, to: '/suivi' },
     { key: 'moderation', icon: ShieldCheck, to: '/moderation' },
     { key: 'learning', icon: BookOpen, to: '/parcours' },

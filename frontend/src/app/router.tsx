@@ -50,6 +50,8 @@ const P = {
   student: load(learning, (m) => m.StudentDetailPage),
   teachers: load(learning, (m) => m.TeachersPage),
   community: load(community, (m) => m.CommunityPage),
+  spaces: load(community, (m) => m.CommunitiesPage),
+  space: load(community, (m) => m.CommunitySpacePage),
   topic: load(community, (m) => m.TopicPage),
   topicEditor: load(community, (m) => m.TopicEditorPage),
   inbox: load(community, (m) => m.InboxPage),
@@ -111,6 +113,8 @@ export const routes: RouteObject[] = [
       auth('/suivi/etudiants/:id', P.student, STAFF),
       // communauté et projets
       auth('/communaute', P.community),
+      auth('/communautes', P.spaces),
+      auth('/communautes/:id', P.space),
       auth('/communaute/nouveau', P.topicEditor),
       auth('/communaute/:id', P.topic),
       auth('/communaute/:id/modifier', P.topicEditor),

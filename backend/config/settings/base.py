@@ -62,6 +62,10 @@ TEMPLATES = [  # admin Django et documentation de l'API (Swagger UI)
 STATIC_URL = "/django-static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 WHITENOISE_USE_FINDERS = True  # pas besoin de collectstatic en local
+# Frontend compilé (frontend/dist) : servi par Django à la même adresse que l'API quand il existe (déploiement Render)
+FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
+if (FRONTEND_DIST / "index.html").exists():
+    WHITENOISE_ROOT = FRONTEND_DIST
 SESSION_COOKIE_NAME = "tek_admin_session"
 SESSION_COOKIE_PATH = "/django-admin/"
 SESSION_COOKIE_AGE = 8 * 3600
@@ -69,18 +73,21 @@ SESSION_COOKIE_SAMESITE = "Lax"
 AUTHENTICATION_BACKENDS = ["contexts.identity.infrastructure.admin_auth.ThrottledSuperuserBackend"]
 AUTH_PASSWORD_VALIDATORS = [{"NAME": "contexts.identity.infrastructure.admin_auth.PasswordPolicyValidator"}]
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": env("DB_NAME"),
-        "USER": env("DB_USER"),
-        "PASSWORD": env("DB_PASSWORD"),
-        "HOST": env("DB_HOST", default="localhost"),
-        "PORT": env.int("DB_PORT", default=5432),
-        "CONN_MAX_AGE": 60,
-        "ATOMIC_REQUESTS": False,  # transactions explicites via UnitOfWork
+# Hébergé (Render…) : DATABASE_URL ; en local : DB_NAME / DB_USER / DB_PASSWORD (backend/.env)
+if env("DATABASE_URL", default=""):
+    DATABASES = {"default": env.db("DATABASE_URL")}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": env("DB_NAME"),
+            "USER": env("DB_USER"),
+            "PASSWORD": env("DB_PASSWORD"),
+            "HOST": env("DB_HOST", default="localhost"),
+            "PORT": env.int("DB_PORT", default=5432),
+        }
     }
-}
+DATABASES["default"].update({"CONN_MAX_AGE": 60, "ATOMIC_REQUESTS": False})  # transactions explicites via UnitOfWork
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "identity.User"
 

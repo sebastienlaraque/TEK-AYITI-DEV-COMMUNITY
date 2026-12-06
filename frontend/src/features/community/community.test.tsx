@@ -63,3 +63,39 @@ describe('community', () => {
     expect(await screen.findByText('Je bloque sur la boucle')).toBeInTheDocument()
   })
 })
+
+describe('communities', () => {
+  it('lets a student join an open community', async () => {
+    const community = new FakeCommunity()
+    renderApp('/communautes', new FakeIdentityRepository(makeUser()), undefined, featureDeps({ community }))
+    expect(await screen.findByRole('link', { name: 'Python L1' })).toHaveAttribute('href', '/communautes/c1')
+    expect(screen.queryByText('Nouvelle communauté')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Rejoindre' }))
+    await waitFor(() => expect(community.spaces[0]!.isMember).toBe(true))
+  })
+
+  it('lets an admin create a community and add a member', async () => {
+    const community = new FakeCommunity()
+    const admin = makeUser({ id: 'a1', role: 'admin' })
+    const { router } = renderApp('/communautes', new FakeIdentityRepository(admin), undefined, featureDeps({ community }))
+    await userEvent.type(await screen.findByLabelText('Nom'), 'Équipe pédagogique')
+    await userEvent.selectOptions(screen.getByLabelText('Visibilité'), 'closed')
+    await userEvent.click(screen.getByRole('button', { name: /créer la communauté/i }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/communautes/c2'))
+    expect(community.spaces[1]).toMatchObject({ name: 'Équipe pédagogique', visibility: 'closed' })
+    await userEvent.type(await screen.findByLabelText('Ajouter par e-mail'), 'prof@x.co')
+    await userEvent.click(screen.getByRole('button', { name: 'Ajouter' }))
+    expect(await screen.findByText('prof@x.co')).toBeInTheDocument()
+  })
+
+  it('posts a topic inside a community', async () => {
+    const community = new FakeCommunity()
+    community.spaces[0]!.isMember = true
+    renderApp('/communaute/nouveau?c=c1', new FakeIdentityRepository(makeUser()), undefined, featureDeps({ community }))
+    await userEvent.type(await screen.findByLabelText('Titre'), 'Bonjour la classe')
+    await userEvent.type(screen.getByLabelText('Détails'), 'Présentez-vous')
+    await waitFor(() => expect(screen.getByLabelText('Où publier ?')).toHaveValue('c1'))
+    await userEvent.click(screen.getByRole('button', { name: 'Publier' }))
+    await waitFor(() => expect(community.topic_.title).toBe('Bonjour la classe'))
+  })
+})

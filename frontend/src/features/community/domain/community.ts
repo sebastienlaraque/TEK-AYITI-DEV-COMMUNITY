@@ -13,6 +13,7 @@ export interface TopicSummary {
   tags: string[]
   author: Author
   exerciseId: string | null
+  communityId?: string | null
   createdAt: string
   lastActivityAt: string
   replyCount: number
@@ -75,6 +76,28 @@ export interface TopicInput {
   body: string
   tags: string[]
   exerciseId?: string | null
+  communityId?: string | null
+}
+
+export interface Community {
+  id: string
+  name: string
+  slug: string
+  description: string
+  visibility: 'open' | 'closed'
+  archived: boolean
+  memberCount: number
+  topicCount: number
+  createdAt: string
+  isMember: boolean
+  canManage: boolean
+}
+
+export interface CommunityInput {
+  name: string
+  description: string
+  visibility: 'open' | 'closed'
+  archived?: boolean
 }
 
 /** « python, listes » -> ["python", "listes"] (5 au plus, sans doublon). */

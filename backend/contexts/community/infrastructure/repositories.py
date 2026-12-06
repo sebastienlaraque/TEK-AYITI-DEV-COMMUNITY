@@ -2,12 +2,12 @@ from typing import Any
 from uuid import UUID
 
 from django.contrib.auth import get_user_model
-from django.db.models import Q
+from django.db.models import Count, Q, QuerySet
 from django.utils import timezone
 
 from contexts.exercises.infrastructure import models as ex
 
-from ..domain.model import ExerciseInfo, Message, Reply, Topic
+from ..domain.model import Community, CommunityVisibility, ExerciseInfo, Message, Reply, Topic
 from ..domain.ports import Author
 from . import models as m
 
@@ -28,6 +28,10 @@ class DjangoPeople:
 
     def is_student(self, user_id: UUID) -> bool:
         return get_user_model().objects.filter(pk=user_id, role="student").exists()
+
+    def find_by_email(self, email: str) -> UUID | None:
+        pk = get_user_model().objects.filter(email__iexact=email, status="active").values_list("pk", flat=True).first()
+        return pk if isinstance(pk, UUID) else None
 
 
 def _msg(r: m.Message) -> Message:
@@ -55,8 +59,8 @@ class DjangoMessageRepository:
         return [_msg(r) for r in qs]
 
 
-_TOPIC = ("title", "body", "tags", "exercise_id", "created_at", "updated_at", "last_activity_at", "pinned", "locked",
-          "hidden", "solution_id", "reply_count")
+_TOPIC = ("title", "body", "tags", "exercise_id", "community_id", "created_at", "updated_at", "last_activity_at",
+          "pinned", "locked", "hidden", "solution_id", "reply_count")
 
 
 def _topic(r: m.Topic) -> Topic:
@@ -79,8 +83,13 @@ class DjangoTopicRepository:
         m.Topic.objects.filter(pk=topic_id).delete()
 
     def search(self, *, search: str | None, tag: str | None, include_hidden: bool, viewer_id: UUID,
-               offset: int, limit: int) -> tuple[list[Topic], int]:
+               offset: int, limit: int, community_id: UUID | None = None,
+               readable_communities: set[UUID] | None = None) -> tuple[list[Topic], int]:
         qs = m.Topic.objects.all()
+        if community_id is not None:
+            qs = qs.filter(community_id=community_id)
+        if readable_communities is not None:
+            qs = qs.filter(Q(community__isnull=True) | Q(community_id__in=readable_communities))
         if not include_hidden:
             qs = qs.filter(Q(hidden=False) | Q(author_id=viewer_id))
         if search:
@@ -114,3 +123,60 @@ class DjangoReplyRepository:
         m.Reply.objects.filter(pk=reply_id).delete()
 
 
+
+
+def _community(r: m.Community) -> Community:
+    return Community(id=r.id, name=r.name, slug=r.slug, description=r.description,
+                     visibility=CommunityVisibility(r.visibility), created_by=r.created_by_id, created_at=r.created_at,
+                     archived=r.archived, member_count=getattr(r, "n_members", 0), topic_count=getattr(r, "n_topics", 0))
+
+
+class DjangoCommunityRepository:
+    def _qs(self) -> QuerySet[m.Community]:
+        return m.Community.objects.annotate(n_members=Count("memberships", distinct=True),
+                                            n_topics=Count("topics", distinct=True))
+
+    def get(self, community_id: UUID) -> Community | None:
+        r = self._qs().filter(pk=community_id).first()
+        return _community(r) if r else None
+
+    def slug_exists(self, slug: str, exclude: UUID | None = None) -> bool:
+        qs = m.Community.objects.filter(slug=slug)
+        return (qs.exclude(pk=exclude) if exclude else qs).exists()
+
+    def add(self, c: Community) -> None:
+        m.Community.objects.create(id=c.id, name=c.name, slug=c.slug, description=c.description,
+                                   visibility=c.visibility.value, archived=c.archived, created_by_id=c.created_by,
+                                   created_at=c.created_at or timezone.now())
+
+    def save(self, c: Community) -> None:
+        m.Community.objects.filter(pk=c.id).update(name=c.name, slug=c.slug, description=c.description,
+                                                   visibility=c.visibility.value, archived=c.archived)
+
+    def delete(self, community_id: UUID) -> None:
+        m.Community.objects.filter(pk=community_id).delete()
+
+    def all(self, *, include_archived: bool) -> list[Community]:
+        qs = self._qs()
+        if not include_archived:
+            qs = qs.filter(archived=False)
+        return [_community(r) for r in qs]
+
+    def memberships(self, user_id: UUID) -> set[UUID]:
+        return set(m.Membership.objects.filter(user_id=user_id).values_list("community_id", flat=True))
+
+    def is_member(self, community_id: UUID, user_id: UUID) -> bool:
+        return m.Membership.objects.filter(community_id=community_id, user_id=user_id).exists()
+
+    def add_member(self, community_id: UUID, user_id: UUID) -> None:
+        m.Membership.objects.get_or_create(community_id=community_id, user_id=user_id)
+
+    def remove_member(self, community_id: UUID, user_id: UUID) -> None:
+        m.Membership.objects.filter(community_id=community_id, user_id=user_id).delete()
+
+    def members(self, community_id: UUID) -> list[UUID]:
+        return list(m.Membership.objects.filter(community_id=community_id).order_by("joined_at")
+                    .values_list("user_id", flat=True))
+
+    def closed_ids(self) -> set[UUID]:
+        return set(m.Community.objects.filter(visibility="closed").values_list("id", flat=True))

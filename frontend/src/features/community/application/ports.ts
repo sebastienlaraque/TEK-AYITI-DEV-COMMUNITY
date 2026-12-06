@@ -1,9 +1,9 @@
 import type { Page } from '@/features/identity/domain/user'
 
-import type { Conversation, Message, Reply, Thread, Topic, TopicInput, TopicSummary } from '../domain/community'
+import type { Author, Community, CommunityInput, Conversation, Message, Reply, Thread, Topic, TopicInput, TopicSummary } from '../domain/community'
 
 export interface CommunityRepository {
-  topics(params: { search?: string; tag?: string; offset?: number }): Promise<Page<TopicSummary>>
+  topics(params: { search?: string; tag?: string; offset?: number; community?: string }): Promise<Page<TopicSummary>>
   topic(id: string): Promise<Topic>
   createTopic(input: TopicInput): Promise<Topic>
   updateTopic(id: string, input: TopicInput): Promise<Topic>
@@ -18,5 +18,15 @@ export interface CommunityRepository {
   send(exerciseId: string, content: string, studentId?: string): Promise<Message>
   inbox(): Promise<Conversation[]>
   unread(): Promise<number>
+  communities(): Promise<Community[]>
+  community(id: string): Promise<Community>
+  createCommunity(input: CommunityInput): Promise<Community>
+  updateCommunity(id: string, input: CommunityInput): Promise<Community>
+  deleteCommunity(id: string): Promise<void>
+  join(id: string): Promise<void>
+  leave(id: string): Promise<void>
+  members(id: string): Promise<Author[]>
+  addMember(id: string, email: string): Promise<Author>
+  removeMember(id: string, userId: string): Promise<void>
   report(targetType: 'topic' | 'reply' | 'project' | 'feedback', targetId: string, reason: string): Promise<void>
 }

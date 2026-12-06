@@ -5,7 +5,8 @@ const frExtra = {
     messages: 'Messages', messagesUnread: 'Messages, {{count}} non lu(s)', admin: 'Administration',
   },
   dashboard: {
-    content: 'Importer et générer', progress: 'Ma progression', leaderboard: 'Palmarès', messages: 'Messages', admin: 'Administration',
+    content: 'Importer et générer', progress: 'Ma progression', leaderboard: 'Palmarès', messages: 'Messages', spaces: 'Communautés', spacesHelp: 'Créer et gérer les classes, promotions et groupes.',
+    admin: 'Administration',
     learningHelp: 'Cours et chapitres, avec votre avancement.', exercisesHelp: 'Écrire, tester et soumettre votre code.',
     progressHelp: 'Exercices réussis, points et temps passé.', leaderboardHelp: 'Le classement de la promotion.',
     communityHelp: 'Questions, réponses et entraide.', projectsHelp: 'Présentez vos réalisations, recevez des retours.',
@@ -68,6 +69,18 @@ const frExtra = {
     bestAnswer: 'Meilleure réponse', yourReply: 'Votre réponse', markSolution: 'Meilleure réponse', unmarkSolution: 'Retirer',
     deleteReplyConfirm: 'Supprimer cette réponse ?', deleteConfirm: 'Supprimer cette question et ses réponses ?',
     replies: '{{count}} réponse(s)', lockedHelp: 'Ce sujet est fermé : les réponses ne sont plus possibles.', sendReply: 'Répondre',
+  },
+  spaces: {
+    title: 'Communautés', intro: 'Les espaces de discussion de la plateforme : classes, promotions, thèmes.',
+    empty: 'Aucune communauté pour le moment.', new: 'Nouvelle communauté', create: 'Créer la communauté',
+    name: 'Nom', description: 'Description', visibility: 'Visibilité', open: 'Ouverte', closed: 'Fermée',
+    visibilityHelp: { open: 'Tout le monde peut la voir et la rejoindre.', closed: 'Visible et accessible uniquement aux membres ajoutés par un administrateur.' },
+    archived: 'Archivée', member: 'Membre', join: 'Rejoindre', leave: 'Quitter', counts: '{{members}} membre(s) · {{topics}} sujet(s)',
+    members: 'Membres ({{count}})', addByEmail: 'Ajouter par e-mail', add: 'Ajouter', remove: 'Retirer {{name}}',
+    manage: 'Gérer la communauté', archive: 'Archiver', unarchive: 'Désarchiver',
+    deleteConfirm: 'Supprimer cette communauté ? (possible seulement si elle ne contient aucun sujet)',
+    post: 'Publier ici', joinToPost: 'Rejoignez la communauté pour y publier.', topics: 'Sujets', noTopics: 'Aucun sujet dans cette communauté.',
+    where: 'Où publier ?', whereHint: 'Une communauté dont vous êtes membre, ou l’espace général.', general: 'Espace général',
   },
   moderation: {
     title: 'Modération', intro: 'Contenus signalés par la communauté.', report: 'Signaler', reported: 'Signalement envoyé, merci.',

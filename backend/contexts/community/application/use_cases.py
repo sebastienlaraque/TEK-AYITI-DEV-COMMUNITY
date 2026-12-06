@@ -5,7 +5,7 @@ from uuid import UUID
 
 from shared.application.ports import Clock, UnitOfWork
 from shared.domain.actor import Actor
-from shared.domain.errors import NotFound, PermissionDenied
+from shared.domain.errors import Conflict, NotFound, PermissionDenied, ValidationError
 from shared.domain.ids import new_id
 
 from ..domain.model import (
@@ -13,6 +13,8 @@ from ..domain.model import (
     MESSAGE_MAX,
     TITLE_MAX,
     TITLE_MIN,
+    Community,
+    CommunityVisibility,
     ExerciseInfo,
     Message,
     Reply,
@@ -21,8 +23,17 @@ from ..domain.model import (
     clean_text,
     conversation_student,
     is_unread_for,
+    slugify,
 )
-from ..domain.ports import ConversationRow, ExerciseLookup, MessageRepository, People, ReplyRepository, TopicRepository
+from ..domain.ports import (
+    CommunityRepository,
+    ConversationRow,
+    ExerciseLookup,
+    MessageRepository,
+    People,
+    ReplyRepository,
+    TopicRepository,
+)
 
 
 class Conversations:
@@ -96,11 +107,32 @@ class TopicInput:
     body: str
     tags: list[str]
     exercise_id: UUID | None = None
+    community_id: UUID | None = None
 
 
 class Forum:
-    def __init__(self, topics: TopicRepository, replies: ReplyRepository, uow: UnitOfWork, clock: Clock) -> None:
-        self.topics, self.replies, self.uow, self.clock = topics, replies, uow, clock
+    def __init__(self, topics: TopicRepository, replies: ReplyRepository, uow: UnitOfWork, clock: Clock,
+                 communities: CommunityRepository | None = None) -> None:
+        self.topics, self.replies, self.uow, self.clock, self.communities = topics, replies, uow, clock, communities
+
+    def _community(self, community_id: UUID) -> Community:
+        c = self.communities.get(community_id) if self.communities else None
+        if c is None:
+            raise NotFound("Communauté introuvable.")
+        return c
+
+    def _is_member(self, community_id: UUID, actor: Actor) -> bool:
+        return bool(self.communities and self.communities.is_member(community_id, actor.id))
+
+    def _ensure_readable(self, actor: Actor, community_id: UUID | None) -> None:
+        if community_id is None:
+            return
+        if not self._community(community_id).can_read(actor, self._is_member(community_id, actor)):
+            raise PermissionDenied("Cette communauté est réservée à ses membres.")
+
+    def _ensure_can_post(self, actor: Actor, community_id: UUID | None) -> None:
+        if community_id is not None:
+            self._community(community_id).ensure_can_post(actor, self._is_member(community_id, actor))
 
     def _topic(self, topic_id: UUID) -> Topic:
         t = self.topics.get(topic_id)
@@ -114,23 +146,33 @@ class Forum:
             raise NotFound("Réponse introuvable.")
         return r
 
-    def search(self, actor: Actor, *, search: str | None, tag: str | None, offset: int, limit: int) -> tuple[list[Topic], int]:
+    def search(self, actor: Actor, *, search: str | None, tag: str | None, offset: int, limit: int,
+               community_id: UUID | None = None) -> tuple[list[Topic], int]:
+        self._ensure_readable(actor, community_id)
+        readable: set[UUID] | None = None
+        if not actor.is_staff and self.communities is not None:  # communautés fermées : membres seulement
+            mine = self.communities.memberships(actor.id)
+            every = {c.id for c in self.communities.all(include_archived=True)}
+            readable = every - (self.communities.closed_ids() - mine)
         return self.topics.search(search=(search or "").strip()[:100] or None, tag=(tag or "").strip().lower() or None,
                                   include_hidden=actor.is_staff, viewer_id=actor.id, offset=max(offset, 0),
-                                  limit=max(1, min(limit, 50)))
+                                  limit=max(1, min(limit, 50)), community_id=community_id, readable_communities=readable)
 
     def get(self, actor: Actor, topic_id: UUID) -> tuple[Topic, list[Reply]]:
         t = self._topic(topic_id)
         t.ensure_visible_to(actor)
+        self._ensure_readable(actor, t.community_id)
         replies = [r for r in self.replies.for_topic(t.id) if not r.hidden or actor.is_staff or r.author_id == actor.id]
         return t, replies
 
     def create(self, actor: Actor, data: TopicInput) -> Topic:
+        self._ensure_can_post(actor, data.community_id)
         now = self.clock.now()
         t = Topic(id=new_id(), author_id=actor.id,
                   title=clean_text(data.title, field_name="title", max_len=TITLE_MAX, min_len=TITLE_MIN),
                   body=clean_text(data.body, field_name="body", max_len=BODY_MAX), tags=clean_tags(data.tags),
-                  exercise_id=data.exercise_id, created_at=now, updated_at=now, last_activity_at=now)
+                  exercise_id=data.exercise_id, community_id=data.community_id, created_at=now, updated_at=now,
+                  last_activity_at=now)
         with self.uow():
             self.topics.add(t)
         return t
@@ -169,6 +211,7 @@ class Forum:
             t = self._topic(topic_id)
             t.ensure_visible_to(actor)
             t.ensure_accepts_replies(actor)
+            self._ensure_can_post(actor, t.community_id)
             now = self.clock.now()
             r = Reply(id=new_id(), topic_id=t.id, author_id=actor.id,
                       body=clean_text(body, field_name="body", max_len=BODY_MAX), created_at=now, updated_at=now)
@@ -211,3 +254,114 @@ class Forum:
             t.mark_solution(actor, self._reply(reply_id) if reply_id else None)
             self.topics.save(t)
         return t
+
+
+@dataclass
+class CommunityInput:
+    name: str
+    description: str = ""
+    visibility: str = "open"
+
+
+class Communities:
+    """Espaces de discussion créés et gérés par les administrateurs ; les membres y publient."""
+
+    def __init__(self, communities: CommunityRepository, people: People, uow: UnitOfWork, clock: Clock) -> None:
+        self.repo, self.people, self.uow, self.clock = communities, people, uow, clock
+
+    def _get(self, community_id: UUID) -> Community:
+        c = self.repo.get(community_id)
+        if c is None:
+            raise NotFound("Communauté introuvable.")
+        return c
+
+    @staticmethod
+    def _visibility(value: str) -> CommunityVisibility:
+        try:
+            return CommunityVisibility(value)
+        except ValueError as e:
+            raise ValidationError("Visibilité inconnue.", details={"visibility": ["invalid"]}) from e
+
+    def _unique_slug(self, name: str, exclude: UUID | None = None) -> str:
+        base = slugify(name)
+        slug, n = base, 2
+        while self.repo.slug_exists(slug, exclude):
+            slug, n = f"{base}-{n}", n + 1
+        return slug
+
+    def list_all(self, actor: Actor) -> tuple[list[Community], set[UUID]]:
+        mine = self.repo.memberships(actor.id)
+        items = [c for c in self.repo.all(include_archived=actor.is_admin)
+                 if c.visibility is CommunityVisibility.OPEN or c.id in mine or actor.is_staff]
+        return items, mine
+
+    def get(self, actor: Actor, community_id: UUID) -> tuple[Community, bool]:
+        c = self._get(community_id)
+        member = self.repo.is_member(c.id, actor.id)
+        if not c.can_read(actor, member) or (c.archived and not actor.is_admin and not member):
+            raise NotFound("Communauté introuvable.")
+        return c, member
+
+    def create(self, actor: Actor, data: CommunityInput) -> Community:
+        if not actor.is_admin:
+            raise PermissionDenied("Seuls les administrateurs créent des communautés.")
+        name, description = Community.clean(data.name, data.description)
+        with self.uow():
+            c = Community(id=new_id(), name=name, slug=self._unique_slug(name), description=description,
+                          visibility=self._visibility(data.visibility), created_by=actor.id, created_at=self.clock.now())
+            self.repo.add(c)
+            self.repo.add_member(c.id, actor.id)  # le créateur en est membre
+        return self._get(c.id)
+
+    def update(self, actor: Actor, community_id: UUID, data: CommunityInput, archived: bool | None = None) -> Community:
+        with self.uow():
+            c = self._get(community_id)
+            c.ensure_managed_by(actor)
+            name, description = Community.clean(data.name, data.description)
+            if name != c.name:
+                c.name, c.slug = name, self._unique_slug(name, exclude=c.id)
+            c.description, c.visibility = description, self._visibility(data.visibility)
+            if archived is not None:
+                c.archived = archived
+            self.repo.save(c)
+        return self._get(c.id)
+
+    def delete(self, actor: Actor, community_id: UUID) -> None:
+        with self.uow():
+            c = self._get(community_id)
+            c.ensure_managed_by(actor)
+            if c.topic_count:
+                raise Conflict("Cette communauté contient des sujets : archivez-la plutôt que de la supprimer.")
+            self.repo.delete(c.id)
+
+    def join(self, actor: Actor, community_id: UUID) -> None:
+        with self.uow():
+            c = self._get(community_id)
+            c.ensure_joinable()
+            self.repo.add_member(c.id, actor.id)
+
+    def leave(self, actor: Actor, community_id: UUID) -> None:
+        with self.uow():
+            self.repo.remove_member(self._get(community_id).id, actor.id)
+
+    def members(self, actor: Actor, community_id: UUID) -> list[UUID]:
+        c, member = self.get(actor, community_id)
+        if not (member or actor.is_staff):
+            raise PermissionDenied("Réservé aux membres.")
+        return self.repo.members(c.id)
+
+    def add_member(self, actor: Actor, community_id: UUID, email: str) -> UUID:
+        with self.uow():
+            c = self._get(community_id)
+            c.ensure_managed_by(actor)
+            user_id = self.people.find_by_email((email or "").strip())
+            if user_id is None:
+                raise NotFound("Aucun compte actif avec cette adresse e-mail.")
+            self.repo.add_member(c.id, user_id)
+        return user_id
+
+    def remove_member(self, actor: Actor, community_id: UUID, user_id: UUID) -> None:
+        with self.uow():
+            c = self._get(community_id)
+            c.ensure_managed_by(actor)
+            self.repo.remove_member(c.id, user_id)

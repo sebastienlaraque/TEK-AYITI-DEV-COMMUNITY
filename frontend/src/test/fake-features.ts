@@ -2,7 +2,7 @@ import type { AdminRepository } from '@/features/admin/application/ports'
 import { makeAdminUseCases } from '@/features/admin/application/use-cases'
 import type { CommunityRepository } from '@/features/community/application/ports'
 import { makeCommunityUseCases } from '@/features/community/application/use-cases'
-import type { Author, Reply, Topic } from '@/features/community/domain/community'
+import type { Author, Community, CommunityInput, Reply, Topic } from '@/features/community/domain/community'
 import type { LearningRepository } from '@/features/learning/application/ports'
 import { makeLearningUseCases } from '@/features/learning/application/use-cases'
 import type { ProjectsRepository } from '@/features/projects/application/ports'
@@ -91,6 +91,27 @@ export class FakeCommunity implements CommunityRepository {
       lastMine: false, lastAt: '2026-01-01T00:00:00Z' }]
   }
   async unread() { return 3 }
+  spaces: Community[] = [{ id: 'c1', name: 'Python L1', slug: 'python-l1', description: 'Classe de L1', visibility: 'open', archived: false,
+    memberCount: 3, topicCount: 1, createdAt: '2026-01-01T00:00:00Z', isMember: false, canManage: false }]
+  memberList: Author[] = [author()]
+  async communities() { return structuredClone(this.spaces) }
+  async community(id: string) { return structuredClone(this.spaces.find((c) => c.id === id)!) }
+  async createCommunity(i: CommunityInput) {
+    const c: Community = { ...this.spaces[0]!, ...i, id: `c${this.spaces.length + 1}`, archived: false, memberCount: 1, topicCount: 0, isMember: true, canManage: true }
+    this.spaces.push(c)
+    return c
+  }
+  async updateCommunity(id: string, i: CommunityInput) {
+    const c = this.spaces.find((x) => x.id === id)!
+    Object.assign(c, i)
+    return c
+  }
+  async deleteCommunity(id: string) { this.spaces = this.spaces.filter((c) => c.id !== id) }
+  async join(id: string) { this.spaces.find((c) => c.id === id)!.isMember = true }
+  async leave(id: string) { this.spaces.find((c) => c.id === id)!.isMember = false }
+  async members() { return this.memberList }
+  async addMember(_id: string, email: string) { const a = author({ id: 'u9', fullName: email }); this.memberList.push(a); return a }
+  async removeMember() {}
   async report(type: string, id: string, reason: string) { this.reports.push(`${type}:${id}:${reason}`) }
 }
 

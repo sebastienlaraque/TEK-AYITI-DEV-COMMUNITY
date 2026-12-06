@@ -64,3 +64,28 @@ def test_set_role_superuser_flag() -> None:
     call_command("set_role", "me@example.com", "admin", "--superuser")
     row.refresh_from_db()
     assert row.role == "admin" and row.is_superuser and row.is_staff
+
+
+def test_ensure_superadmin(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("SUPERADMIN_EMAIL", "Boss@Example.com")
+    monkeypatch.setenv("SUPERADMIN_PASSWORD", "court")
+    call_command("ensure_superadmin")
+    assert not User.objects.filter(is_superuser=True).exists()  # mot de passe refusé : rien de créé, pas d'erreur
+    monkeypatch.setenv("SUPERADMIN_PASSWORD", PASSWORD)
+    call_command("ensure_superadmin")
+    u = User.objects.get(email="boss@example.com")
+    assert u.is_superuser and u.role == "admin"
+    monkeypatch.setenv("SUPERADMIN_EMAIL", "other@example.com")
+    call_command("ensure_superadmin")  # idempotent : un super admin existe déjà
+    assert User.objects.filter(is_superuser=True).count() == 1
+
+
+def test_spa_fallback_serves_index(tmp_path, settings) -> None:  # type: ignore[no-untyped-def]
+    (tmp_path / "index.html").write_text("<div id=root></div>", encoding="utf-8")
+    settings.FRONTEND_DIST = tmp_path
+    c = Client()
+    r = c.get("/communautes/abc")
+    assert r.status_code == 200 and b"root" in r.content and r["Cache-Control"] == "no-cache"
+    assert c.get("/api/v1/nope/").status_code == 404  # l'API n'est jamais avalée par le frontend
+    settings.FRONTEND_DIST = tmp_path / "absent"
+    assert c.get("/parcours").status_code == 404

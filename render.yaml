@@ -1,0 +1,43 @@
+# Blueprint Render : base PostgreSQL + un service web (API Django + frontend React + service d'exécution local).
+# Déploiement : Render > New > Blueprint > choisir ce dépôt GitHub.
+databases:
+  - name: tekayiti-db
+    plan: free                # le plan gratuit expire : passer à un plan payant pour la production
+    databaseName: tekayiti_devcommunity
+    user: tekayiti_app        # compte applicatif propre (jamais « postgres »)
+
+services:
+  - type: web
+    name: tekayiti-devcommunity
+    runtime: python
+    plan: free                # 512 Mo ; monter de plan si beaucoup d'étudiants simultanés
+    buildCommand: ./scripts/render-build.sh
+    startCommand: ./scripts/render-start.sh
+    healthCheckPath: /api/v1/health/
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.render
+      - key: DATABASE_URL
+        fromDatabase:
+          name: tekayiti-db
+          property: connectionString
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: EXECUTOR_API_KEY   # partagée par Django et le service d'exécution (même conteneur)
+        generateValue: true
+      - key: MAX_CONCURRENT_RUNS
+        value: "2"
+      - key: STRICT_SANDBOX
+        value: "0"
+      # Premier super administrateur, créé au premier démarrage s'il n'en existe aucun.
+      # Le mot de passe est généré par Render : lisible dans Render > Environment, à changer après la 1re connexion.
+      - key: SUPERADMIN_EMAIL
+        value: admin@edulink.ht
+      - key: SUPERADMIN_NAME
+        value: Administrateur EduLink
+      - key: SUPERADMIN_PASSWORD
+        generateValue: true

@@ -74,3 +74,23 @@ def test_topic_rules() -> None:
         t.mark_solution(Actor(author, "student"), Reply(uuid4(), uuid4(), uuid4(), "x"))
     with pytest.raises(PermissionDenied):
         Reply(uuid4(), t.id, uuid4(), "x").ensure_editable_by(student)
+
+
+def test_community_rules() -> None:
+    from contexts.community.domain.model import Community, CommunityVisibility, slugify
+    assert slugify("Équipe pédagogique L1 !") == "equipe-pedagogique-l1" and slugify("***") == "communaute"
+    admin, student = Actor(uuid4(), "admin"), Actor(uuid4(), "student")
+    c = Community(id=uuid4(), name="Classe", slug="classe", description="", visibility=CommunityVisibility.CLOSED,
+                  created_by=admin.id)
+    assert not c.can_read(student, False) and c.can_read(student, True) and c.can_read(Actor(uuid4(), "mentor"), False)
+    with pytest.raises(PermissionDenied):
+        c.ensure_joinable()
+    with pytest.raises(PermissionDenied):
+        c.ensure_can_post(student, False)
+    with pytest.raises(PermissionDenied):
+        c.ensure_managed_by(Actor(uuid4(), "mentor"))
+    c.archived = True
+    with pytest.raises(Conflict):
+        c.ensure_can_post(student, True)
+    with pytest.raises(ValidationError):
+        Community.clean("ab", "")

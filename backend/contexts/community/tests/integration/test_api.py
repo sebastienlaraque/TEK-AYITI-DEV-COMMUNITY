@@ -70,3 +70,45 @@ def test_reply_edit_and_delete(login_as) -> None:  # type: ignore[no-untyped-def
     assert student.delete(f"/api/v1/community/replies/{reply['id']}/").status_code == 204
     assert student.get(f"/api/v1/community/topics/{topic['id']}/").json()["reply_count"] == 0
     assert student.delete(f"/api/v1/community/topics/{topic['id']}/").status_code == 204
+
+
+def test_admin_creates_communities_and_members_post(login_as) -> None:  # type: ignore[no-untyped-def]
+    admin, _ = login_as("admin")
+    student, _ = login_as("student", email="eleve@example.com")
+    mentor, _ = login_as("mentor")
+    assert mentor.post("/api/v1/community/communities/", {"name": "Python L1"}, format="json").status_code == 403
+    r = admin.post("/api/v1/community/communities/", {"name": "Python L1", "description": "Classe de L1"}, format="json")
+    assert r.status_code == 201, r.json()
+    open_c = r.json()
+    assert open_c["slug"] == "python-l1" and open_c["member_count"] == 1
+    closed_c = admin.post("/api/v1/community/communities/", {"name": "Équipe pédagogique", "visibility": "closed"},
+                          format="json").json()
+    assert closed_c["slug"] == "equipe-pedagogique"
+
+    # communauté ouverte : il faut la rejoindre pour publier
+    body = {"title": "Bonjour la classe !", "body": "Présentez-vous", "community_id": open_c["id"]}
+    assert student.post("/api/v1/community/topics/", body, format="json").status_code == 403
+    assert student.post(f"/api/v1/community/communities/{open_c['id']}/membership/").status_code == 204
+    assert student.post("/api/v1/community/topics/", body, format="json").status_code == 201
+    listing = student.get(f"/api/v1/community/topics/?community={open_c['id']}").json()
+    assert listing["count"] == 1
+
+    # communauté fermée : invisible et non rejoignable ; l'admin ajoute le membre par e-mail
+    assert all(c["id"] != closed_c["id"] for c in student.get("/api/v1/community/communities/").json())
+    assert student.post(f"/api/v1/community/communities/{closed_c['id']}/membership/").status_code in (403, 404)
+    secret = admin.post("/api/v1/community/topics/", {"title": "Réunion vendredi", "body": "Ordre du jour",
+                                                       "community_id": closed_c["id"]}, format="json").json()
+    assert student.get(f"/api/v1/community/topics/{secret['id']}/").status_code == 403
+    assert all(t["id"] != secret["id"] for t in student.get("/api/v1/community/topics/").json()["results"])
+    assert admin.post(f"/api/v1/community/communities/{closed_c['id']}/members/", {"email": "eleve@example.com"},
+                      format="json").status_code == 201
+    assert student.get(f"/api/v1/community/topics/{secret['id']}/").status_code == 200
+    assert len(student.get(f"/api/v1/community/communities/{closed_c['id']}/members/").json()) == 2
+
+    # archivage : plus de nouvelles publications ; suppression refusée tant qu'il y a des sujets
+    assert admin.put(f"/api/v1/community/communities/{open_c['id']}/",
+                     {"name": "Python L1", "archived": True}, format="json").json()["archived"]
+    assert student.post("/api/v1/community/topics/", body, format="json").status_code == 409
+    assert admin.delete(f"/api/v1/community/communities/{open_c['id']}/").status_code == 409
+    empty = admin.post("/api/v1/community/communities/", {"name": "Vide"}, format="json").json()
+    assert admin.delete(f"/api/v1/community/communities/{empty['id']}/").status_code == 204

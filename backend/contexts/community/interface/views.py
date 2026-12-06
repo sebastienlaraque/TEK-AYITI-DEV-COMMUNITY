@@ -13,8 +13,8 @@ from shared.domain.actor import Actor
 from shared.interface.actor import actor_of
 from shared.interface.audit import audit
 
-from ..application.use_cases import TopicInput
-from ..domain.model import Message, Reply, Topic
+from ..application.use_cases import CommunityInput, TopicInput
+from ..domain.model import Community, Message, Reply, Topic
 from ..domain.ports import Author
 from ..infrastructure import container
 
@@ -29,6 +29,18 @@ class TopicIn(serializers.Serializer):  # type: ignore[type-arg]
     body = serializers.CharField(max_length=20_000)
     tags = serializers.ListField(child=serializers.CharField(max_length=60), required=False, default=list, max_length=10)
     exercise_id = serializers.UUIDField(required=False, allow_null=True)
+    community_id = serializers.UUIDField(required=False, allow_null=True)
+
+
+class CommunityIn(serializers.Serializer):  # type: ignore[type-arg]
+    name = serializers.CharField(max_length=200)
+    description = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
+    visibility = serializers.ChoiceField(choices=["open", "closed"], required=False, default="open")
+    archived = serializers.BooleanField(required=False, allow_null=True, default=None)
+
+
+class MemberIn(serializers.Serializer):  # type: ignore[type-arg]
+    email = serializers.CharField(max_length=254)
 
 
 class ModerateIn(serializers.Serializer):  # type: ignore[type-arg]
@@ -110,7 +122,8 @@ class UnreadView(APIView):
 # ---------------------------------------------------------------- forum
 def _topic(t: Topic, me: Actor, authors: dict[UUID, Author], *, full: bool = False) -> dict[str, Any]:
     out = {"id": str(t.id), "title": t.title, "tags": t.tags, "author": _author(authors.get(t.author_id)),
-           "exercise_id": str(t.exercise_id) if t.exercise_id else None, "created_at": t.created_at,
+           "exercise_id": str(t.exercise_id) if t.exercise_id else None,
+           "community_id": str(t.community_id) if t.community_id else None, "created_at": t.created_at,
            "last_activity_at": t.last_activity_at, "reply_count": t.reply_count, "pinned": t.pinned, "locked": t.locked,
            "hidden": t.hidden, "solved": t.solution_id is not None, "can_edit": t.can_edit(me),
            "can_moderate": me.is_staff}
@@ -139,8 +152,14 @@ class TopicListView(APIView):
     def get(self, request: Request) -> Response:
         a = actor_of(request)
         offset, limit = _page(request)
+        raw = request.query_params.get("community")
+        try:
+            community_id = UUID(raw) if raw else None
+        except ValueError:
+            community_id = None
         items, total = container.forum().search(a, search=request.query_params.get("search"),
-                                                tag=request.query_params.get("tag"), offset=offset, limit=limit)
+                                                tag=request.query_params.get("tag"), offset=offset, limit=limit,
+                                                community_id=community_id)
         authors = container.people.authors({t.author_id for t in items})
         return Response({"count": total, "results": [_topic(t, a, authors) for t in items]})
 
@@ -216,3 +235,82 @@ class ReplyHideView(APIView):
         a = actor_of(request)
         r = container.forum().hide_reply(a, reply_id, valid(HiddenIn, request)["hidden"])
         return Response(_reply(r, a, container.people.authors({r.author_id})))
+
+
+# ---------------------------------------------------------------- communautés
+def _community(c: Community, me: Actor, member: bool) -> dict[str, Any]:
+    return {"id": str(c.id), "name": c.name, "slug": c.slug, "description": c.description,
+            "visibility": c.visibility.value, "archived": c.archived, "member_count": c.member_count,
+            "topic_count": c.topic_count, "created_at": c.created_at, "is_member": member, "can_manage": me.is_admin}
+
+
+class CommunityListView(APIView):
+    @extend_schema(responses={200: dict})
+    def get(self, request: Request) -> Response:
+        a = actor_of(request)
+        items, mine = container.communities().list_all(a)
+        return Response([_community(c, a, c.id in mine) for c in items])
+
+    @extend_schema(request=CommunityIn, responses={201: dict})
+    def post(self, request: Request) -> Response:
+        a = actor_of(request)
+        d = valid(CommunityIn, request)
+        c = container.communities().create(a, CommunityInput(d["name"], d["description"], d["visibility"]))
+        audit(request, "community.create", target_type="community", target_id=c.id, detail=c.name)
+        return Response(_community(c, a, True), status=status.HTTP_201_CREATED)
+
+
+class CommunityDetailView(APIView):
+    @extend_schema(responses={200: dict})
+    def get(self, request: Request, community_id: UUID) -> Response:
+        a = actor_of(request)
+        c, member = container.communities().get(a, community_id)
+        return Response(_community(c, a, member))
+
+    @extend_schema(request=CommunityIn, responses={200: dict})
+    def put(self, request: Request, community_id: UUID) -> Response:
+        a = actor_of(request)
+        d = valid(CommunityIn, request)
+        c = container.communities().update(a, community_id, CommunityInput(d["name"], d["description"], d["visibility"]),
+                                           archived=d["archived"])
+        audit(request, "community.update", target_type="community", target_id=c.id, detail=c.name)
+        return Response(_community(c, a, True))
+
+    @extend_schema(responses={204: None})
+    def delete(self, request: Request, community_id: UUID) -> Response:
+        container.communities().delete(actor_of(request), community_id)
+        audit(request, "community.delete", target_type="community", target_id=community_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CommunityJoinView(APIView):
+    @extend_schema(request=None, responses={204: None})
+    def post(self, request: Request, community_id: UUID) -> Response:
+        container.communities().join(actor_of(request), community_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request: Request, community_id: UUID) -> Response:
+        container.communities().leave(actor_of(request), community_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CommunityMembersView(APIView):
+    @extend_schema(responses={200: dict})
+    def get(self, request: Request, community_id: UUID) -> Response:
+        ids = container.communities().members(actor_of(request), community_id)
+        people = container.people.authors(set(ids))
+        return Response([_author(people.get(i)) for i in ids])
+
+    @extend_schema(request=MemberIn, responses={201: dict})
+    def post(self, request: Request, community_id: UUID) -> Response:
+        user_id = container.communities().add_member(actor_of(request), community_id, valid(MemberIn, request)["email"])
+        audit(request, "community.add_member", target_type="community", target_id=community_id, detail=str(user_id))
+        return Response(_author(container.people.authors({user_id}).get(user_id)), status=status.HTTP_201_CREATED)
+
+
+class CommunityMemberDetailView(APIView):
+    @extend_schema(responses={204: None})
+    def delete(self, request: Request, community_id: UUID, user_id: UUID) -> Response:
+        container.communities().remove_member(actor_of(request), community_id, user_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)

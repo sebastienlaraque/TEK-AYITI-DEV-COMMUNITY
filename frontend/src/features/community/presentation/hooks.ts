@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useDependencies } from '@/app/dependencies'
 
-import type { TopicInput } from '../domain/community'
+import type { CommunityInput, TopicInput } from '../domain/community'
 
 export const communityKeys = {
   topics: (search: string, tag: string, offset: number) => ['community', 'topics', search, tag, offset] as const,
@@ -12,12 +12,41 @@ export const communityKeys = {
   unread: ['community', 'unread'] as const,
 }
 
-export function useTopics(search: string, tag: string, offset: number) {
+export function useTopics(search: string, tag: string, offset: number, space = '') {
   const { community } = useDependencies()
   return useQuery({
-    queryKey: communityKeys.topics(search, tag, offset),
-    queryFn: () => community.topics({ search: search || undefined, tag: tag || undefined, offset }),
+    queryKey: [...communityKeys.topics(search, tag, offset), space],
+    queryFn: () => community.topics({ search: search || undefined, tag: tag || undefined, offset, community: space || undefined }),
   })
+}
+
+export function useCommunities() {
+  const { community } = useDependencies()
+  return useQuery({ queryKey: ['community', 'spaces'], queryFn: () => community.communities() })
+}
+
+export function useCommunity(id: string) {
+  const { community } = useDependencies()
+  return useQuery({ queryKey: ['community', 'space', id], queryFn: () => community.community(id), enabled: !!id })
+}
+
+export function useCommunityMembers(id: string, enabled: boolean) {
+  const { community } = useDependencies()
+  return useQuery({ queryKey: ['community', 'space', id, 'members'], queryFn: () => community.members(id), enabled })
+}
+
+export function useCommunityActions() {
+  const { community } = useDependencies()
+  const qc = useQueryClient()
+  const onSuccess = () => qc.invalidateQueries({ queryKey: ['community'] })
+  return {
+    save: useMutation({ mutationFn: (v: { id?: string; input: CommunityInput }) => community.saveCommunity(v.id, v.input), onSuccess }),
+    remove: useMutation({ mutationFn: (id: string) => community.deleteCommunity(id), onSuccess }),
+    join: useMutation({ mutationFn: (id: string) => community.join(id), onSuccess }),
+    leave: useMutation({ mutationFn: (id: string) => community.leave(id), onSuccess }),
+    addMember: useMutation({ mutationFn: (v: { id: string; email: string }) => community.addMember(v.id, v.email), onSuccess }),
+    removeMember: useMutation({ mutationFn: (v: { id: string; userId: string }) => community.removeMember(v.id, v.userId), onSuccess }),
+  }
 }
 
 export function useTopic(id: string) {

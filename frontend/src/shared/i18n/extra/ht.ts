@@ -6,7 +6,8 @@ const htExtra: ExtraMessages = {
     messages: 'Mesaj', messagesUnread: 'Mesaj, {{count}} poko li', admin: 'Administrasyon',
   },
   dashboard: {
-    content: 'Enpòte ak jenere', progress: 'Pwogrè mwen', leaderboard: 'Klasman', messages: 'Mesaj', admin: 'Administrasyon',
+    content: 'Enpòte ak jenere', progress: 'Pwogrè mwen', leaderboard: 'Klasman', messages: 'Mesaj', spaces: 'Kominote yo', spacesHelp: 'Kreye epi jere klas, pwomosyon ak gwoup.',
+    admin: 'Administrasyon',
     learningHelp: 'Kou ak chapit, ak pwogrè ou.', exercisesHelp: 'Ekri, teste epi soumèt kòd ou.',
     progressHelp: 'Egzèsis ou reyisi, pwen ak tan ou pase.', leaderboardHelp: 'Klasman pwomosyon an.',
     communityHelp: 'Kesyon, repons ak koudmen.', projectsHelp: 'Montre travay ou, resevwa kòmantè.',
@@ -63,6 +64,18 @@ const htExtra: ExtraMessages = {
     yourReply: 'Repons ou', markSolution: 'Pi bon repons', unmarkSolution: 'Retire', deleteReplyConfirm: 'Efase repons sa a ?',
     deleteConfirm: 'Efase kesyon sa a ak repons li yo ?', replies: '{{count}} repons',
     lockedHelp: 'Sijè sa a fèmen : pa gen repons ankò.', sendReply: 'Reponn',
+  },
+  spaces: {
+    title: 'Kominote yo', intro: 'Espas diskisyon platfòm nan : klas, pwomosyon, tèm.',
+    empty: 'Poko gen kominote.', new: 'Nouvo kominote', create: 'Kreye kominote a',
+    name: 'Non', description: 'Deskripsyon', visibility: 'Vizibilite', open: 'Louvri', closed: 'Fèmen',
+    visibilityHelp: { open: 'Tout moun ka wè l epi antre ladan l.', closed: 'Sèlman manm yon administratè ajoute ka wè l.' },
+    archived: 'Achive', member: 'Manm', join: 'Antre', leave: 'Kite', counts: '{{members}} manm · {{topics}} sijè',
+    members: 'Manm ({{count}})', addByEmail: 'Ajoute ak imèl', add: 'Ajoute', remove: 'Retire {{name}}',
+    manage: 'Jere kominote a', archive: 'Achive', unarchive: 'Dezachive',
+    deleteConfirm: 'Efase kominote sa a ? (sèlman si pa gen okenn sijè ladan l)',
+    post: 'Pibliye la a', joinToPost: 'Antre nan kominote a pou w ka pibliye.', topics: 'Sijè', noTopics: 'Pa gen sijè nan kominote sa a.',
+    where: 'Ki kote pou pibliye ?', whereHint: 'Yon kominote ou manm, oswa espas jeneral la.', general: 'Espas jeneral',
   },
   moderation: {
     title: 'Moderasyon', intro: 'Kontni kominote a siyale.', report: 'Siyale', reported: 'Siyalman an ale, mèsi.',

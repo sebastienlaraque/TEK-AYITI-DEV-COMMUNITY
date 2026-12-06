@@ -1,7 +1,8 @@
 from django.contrib import admin
-from django.urls import URLPattern, URLResolver, include, path
+from django.urls import URLPattern, URLResolver, include, path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from shared.interface.spa import spa_index
 from shared.interface.views import health
 
 api_v1: list[URLPattern | URLResolver] = [
@@ -16,4 +17,9 @@ api_v1: list[URLPattern | URLResolver] = [
     path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),
 ]
 
-urlpatterns = [path("api/v1/", include(api_v1)), path("django-admin/", admin.site.urls)]
+urlpatterns = [
+    path("api/v1/", include(api_v1)),
+    path("django-admin/", admin.site.urls),
+    # Toute autre adresse : l'application React (le routeur du navigateur affiche la bonne page)
+    re_path(r"^(?!api/|django-admin/|django-static/).*$", spa_index, name="spa"),
+]

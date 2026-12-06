@@ -1,0 +1,34 @@
+"""Déploiement Render : un service web unique (API + frontend compilé) derrière le proxy HTTPS de Render.
+
+Variables attendues (render.yaml) : DATABASE_URL, DJANGO_SECRET_KEY, EXECUTOR_API_KEY, RENDER_EXTERNAL_HOSTNAME
+(fournie par Render), et facultativement DJANGO_ALLOWED_HOSTS / FRONTEND_ORIGIN pour un domaine personnalisé.
+"""
+
+import os
+
+from .base import *  # noqa: F403
+from .base import AUTH_COOKIES, env
+
+DEBUG = False
+_render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME", "")
+ALLOWED_HOSTS = [h for h in [_render_host, *env.list("DJANGO_ALLOWED_HOSTS", default=[])] if h]
+FRONTEND_ORIGIN = env("FRONTEND_ORIGIN", default=f"https://{_render_host}" if _render_host else "")
+CSRF_TRUSTED_ORIGINS = [f"https://{h}" for h in ALLOWED_HOSTS]
+PASSWORD_RESET_URL = f"{FRONTEND_ORIGIN}/reinitialiser-mot-de-passe"
+
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # TLS terminé par Render
+SECURE_SSL_REDIRECT = True
+SECURE_REDIRECT_EXEMPT = [r"^api/v1/health/$"]  # contrôle de santé interne de Render (HTTP)
+AUTH_COOKIES["SECURE"] = True
+CSRF_COOKIE_SECURE = True
+SESSION_COOKIE_SECURE = True
+SECURE_HSTS_SECONDS = 31_536_000
+
+WHITENOISE_USE_FINDERS = False  # fichiers collectés au build (collectstatic)
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
+
+# Service d'exécution lancé dans le même conteneur, sur la boucle locale uniquement (scripts/render-start.sh)
+EXECUTOR_URL = env("EXECUTOR_URL", default="http://127.0.0.1:9101")

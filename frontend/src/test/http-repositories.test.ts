@@ -51,7 +51,7 @@ describe('HTTP repositories call the documented endpoints', () => {
     expect(last().url).toBe('/api/v1/community/topics/?search=a&tag=py&offset=20')
     await r.topic('t')
     await r.createTopic({ title: 'T', body: 'B', tags: ['x'] })
-    expect(last().body).toEqual({ title: 'T', body: 'B', tags: ['x'], exercise_id: null })
+    expect(last().body).toEqual({ title: 'T', body: 'B', tags: ['x'], exercise_id: null, community_id: null })
     await r.updateTopic('t', { title: 'T', body: 'B', tags: [] })
     expect(last().method).toBe('PUT')
     await r.deleteTopic('t')

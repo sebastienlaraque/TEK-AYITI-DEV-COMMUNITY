@@ -31,7 +31,10 @@ export function CommunityPage() {
       <PageHeader
         title={t('community.title')}
         intro={t('community.intro')}
-        actions={<Button asChild variant="accent"><Link to="/communaute/nouveau"><Plus className="size-4" aria-hidden />{t('community.ask')}</Link></Button>}
+        actions={<>
+          <Button asChild variant="outline"><Link to="/communautes">{t('spaces.title')}</Link></Button>
+          <Button asChild variant="accent"><Link to="/communaute/nouveau"><Plus className="size-4" aria-hidden />{t('community.ask')}</Link></Button>
+        </>}
       />
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Input type="search" aria-label={t('community.search')} placeholder={t('community.search')} value={search} onChange={(e) => { setSearch(e.target.value); setOffset(0) }} />

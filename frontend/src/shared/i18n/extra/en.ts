@@ -6,7 +6,8 @@ const enExtra: ExtraMessages = {
     messages: 'Messages', messagesUnread: 'Messages, {{count}} unread', admin: 'Admin',
   },
   dashboard: {
-    content: 'Import & generate', progress: 'My progress', leaderboard: 'Leaderboard', messages: 'Messages', admin: 'Administration',
+    content: 'Import & generate', progress: 'My progress', leaderboard: 'Leaderboard', messages: 'Messages', spaces: 'Communities', spacesHelp: 'Create and manage classes, cohorts and groups.',
+    admin: 'Administration',
     learningHelp: 'Courses and chapters, with your progress.', exercisesHelp: 'Write, test and submit your code.',
     progressHelp: 'Exercises passed, points and time spent.', leaderboardHelp: 'The class ranking.',
     communityHelp: 'Questions, answers and peer help.', projectsHelp: 'Show your work, get feedback.',
@@ -63,6 +64,18 @@ const enExtra: ExtraMessages = {
     yourReply: 'Your answer', markSolution: 'Best answer', unmarkSolution: 'Remove', deleteReplyConfirm: 'Delete this answer?',
     deleteConfirm: 'Delete this question and its answers?', replies: '{{count}} answer(s)',
     lockedHelp: 'This topic is closed: answers are no longer possible.', sendReply: 'Answer',
+  },
+  spaces: {
+    title: 'Communities', intro: 'The platform’s discussion spaces: classes, cohorts, topics.',
+    empty: 'No communities yet.', new: 'New community', create: 'Create community',
+    name: 'Name', description: 'Description', visibility: 'Visibility', open: 'Open', closed: 'Closed',
+    visibilityHelp: { open: 'Everyone can see and join it.', closed: 'Visible and accessible only to members added by an administrator.' },
+    archived: 'Archived', member: 'Member', join: 'Join', leave: 'Leave', counts: '{{members}} member(s) · {{topics}} topic(s)',
+    members: 'Members ({{count}})', addByEmail: 'Add by email', add: 'Add', remove: 'Remove {{name}}',
+    manage: 'Manage community', archive: 'Archive', unarchive: 'Unarchive',
+    deleteConfirm: 'Delete this community? (only possible if it has no topics)',
+    post: 'Post here', joinToPost: 'Join the community to post in it.', topics: 'Topics', noTopics: 'No topics in this community.',
+    where: 'Where to post?', whereHint: 'A community you belong to, or the general space.', general: 'General space',
   },
   moderation: {
     title: 'Moderation', intro: 'Content reported by the community.', report: 'Report', reported: 'Report sent, thank you.',

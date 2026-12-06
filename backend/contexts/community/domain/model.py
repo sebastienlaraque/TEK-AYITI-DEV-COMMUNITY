@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import StrEnum
 from uuid import UUID
 
 from shared.domain.actor import Actor
@@ -91,6 +92,7 @@ class Topic:
     body: str
     tags: list[str] = field(default_factory=list)
     exercise_id: UUID | None = None
+    community_id: UUID | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
     last_activity_at: datetime | None = None
@@ -138,3 +140,57 @@ class Reply:
     def ensure_editable_by(self, actor: Actor) -> None:
         if not (actor.id == self.author_id or actor.is_admin):
             raise PermissionDenied("Seul l'auteur (ou un administrateur) peut modifier cette réponse.")
+
+
+# ---------------------------------------------------------------- communautés (espaces créés par les administrateurs)
+class CommunityVisibility(StrEnum):
+    OPEN = "open"  # tout le monde peut rejoindre
+    CLOSED = "closed"  # seuls les administrateurs ajoutent les membres ; contenu réservé aux membres
+
+
+_SLUG = re.compile(r"[^a-z0-9]+")
+
+
+def slugify(name: str) -> str:
+    import unicodedata
+
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return _SLUG.sub("-", plain).strip("-")[:60] or "communaute"
+
+
+@dataclass
+class Community:
+    id: UUID
+    name: str
+    slug: str
+    description: str
+    visibility: CommunityVisibility
+    created_by: UUID
+    created_at: datetime | None = None
+    archived: bool = False
+    member_count: int = 0
+    topic_count: int = 0
+
+    @staticmethod
+    def clean(name: str, description: str) -> tuple[str, str]:
+        return (clean_text(name, field_name="name", max_len=80, min_len=3),
+                _CONTROL.sub("", description or "").strip()[:500])
+
+    def ensure_managed_by(self, actor: Actor) -> None:
+        if not actor.is_admin:
+            raise PermissionDenied("Seuls les administrateurs gèrent les communautés.")
+
+    def can_read(self, actor: Actor, is_member: bool) -> bool:
+        return self.visibility is CommunityVisibility.OPEN or is_member or actor.is_staff
+
+    def ensure_can_post(self, actor: Actor, is_member: bool) -> None:
+        if self.archived:
+            raise Conflict("Cette communauté est archivée : les nouvelles publications sont fermées.")
+        if not (is_member or actor.is_staff):
+            raise PermissionDenied("Rejoignez la communauté pour y publier.")
+
+    def ensure_joinable(self) -> None:
+        if self.archived:
+            raise Conflict("Cette communauté est archivée.")
+        if self.visibility is CommunityVisibility.CLOSED:
+            raise PermissionDenied("Communauté fermée : un administrateur doit vous y ajouter.")

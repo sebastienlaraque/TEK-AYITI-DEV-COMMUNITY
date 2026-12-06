@@ -8,3 +8,4 @@ django-environ>=0.11,<1
 waitress>=3.0,<4
 whitenoise>=6.8,<7
 pillow>=11,<12
+gunicorn>=23,<24; sys_platform != "win32"  # serveur de production (Render, Linux)

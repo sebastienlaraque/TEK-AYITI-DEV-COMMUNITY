@@ -30,6 +30,7 @@ class Topic(models.Model):
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="topics")
     exercise = models.ForeignKey("exercises.Exercise", null=True, blank=True, on_delete=models.SET_NULL,
                                  related_name="topics")
+    community = models.ForeignKey("Community", null=True, blank=True, on_delete=models.PROTECT, related_name="topics")
     title = models.CharField(max_length=200)
     body = models.TextField()
     tags = models.JSONField(default=list, blank=True)
@@ -67,3 +68,39 @@ class Reply(models.Model):
 
     def __str__(self) -> str:
         return self.body[:40]
+
+
+class Community(models.Model):
+    """Espace de discussion créé par un administrateur (classe, promotion, thème…)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=80)
+    slug = models.SlugField(max_length=70, unique=True)
+    description = models.CharField(max_length=500, blank=True, default="")
+    visibility = models.CharField(max_length=10, default="open")
+    archived = models.BooleanField(default=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="communities_created")
+    created_at = models.DateTimeField()
+    members = models.ManyToManyField(settings.AUTH_USER_MODEL, through="Membership", related_name="communities")
+
+    class Meta:
+        db_table = "community_community"
+        ordering = ["name"]
+        constraints = [models.CheckConstraint(condition=models.Q(visibility__in=["open", "closed"]),
+                                              name="community_visibility_valid")]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Membership(models.Model):
+    community = models.ForeignKey(Community, on_delete=models.CASCADE, related_name="memberships")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="community_memberships")
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "community_membership"
+        constraints = [models.UniqueConstraint(fields=["community", "user"], name="community_membership_unique")]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} ∈ {self.community_id}"
