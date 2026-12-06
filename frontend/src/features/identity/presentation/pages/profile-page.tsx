@@ -1,0 +1,123 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
+import type { z } from 'zod'
+
+import { useUiStore } from '@/shared/stores/ui-store'
+import { errorMessage } from '@/shared/lib/error-message'
+import { LANGUAGES } from '@/shared/i18n'
+import { Alert } from '@/shared/ui/alert'
+import { Button } from '@/shared/ui/button'
+import { Card, CardTitle } from '@/shared/ui/card'
+import { FormField } from '@/shared/ui/form-field'
+import { Input, Textarea } from '@/shared/ui/input'
+import { LoadingState } from '@/shared/ui/states'
+
+import { initials, type User } from '../../domain/user'
+import { useChangePassword, useCurrentUser, useUpdateProfile } from '../hooks'
+import { changePasswordSchema, profileSchema, type ProfileValues } from '../schemas'
+import { applyServerErrors } from '../server-errors'
+
+const tr = (t: (k: string) => string, k?: string) => (k ? (k.startsWith('validation.') ? t(k) : k) : undefined)
+
+function ProfileForm({ user }: { user: User }) {
+  const { t } = useTranslation()
+  const setLanguage = useUiStore((s) => s.setLanguage)
+  const update = useUpdateProfile()
+  const { register, handleSubmit, formState, setError, reset } = useForm<ProfileValues>({
+    resolver: zodResolver(profileSchema),
+    defaultValues: { fullName: user.fullName, bio: user.bio, preferredLanguage: user.preferredLanguage },
+  })
+  const onSubmit = handleSubmit((values) =>
+    update.mutate(values, {
+      onSuccess: (u) => {
+        reset({ fullName: u.fullName, bio: u.bio, preferredLanguage: u.preferredLanguage })
+        setLanguage(u.preferredLanguage)
+      },
+      onError: (e) => applyServerErrors(e, setError, { full_name: 'fullName', bio: 'bio', preferred_language: 'preferredLanguage' }),
+    }),
+  )
+  return (
+    <form noValidate onSubmit={onSubmit} className="space-y-4">
+      {update.isSuccess && !formState.isDirty && <Alert tone="success">{t('common.saved')}</Alert>}
+      {update.isError && <Alert tone="error">{errorMessage(update.error, t)}</Alert>}
+      <FormField label={t('auth.fullName')} error={tr(t, formState.errors.fullName?.message)}>
+        <Input autoComplete="name" {...register('fullName')} />
+      </FormField>
+      <FormField label={t('profile.bio')} error={tr(t, formState.errors.bio?.message)}>
+        <Textarea rows={4} {...register('bio')} />
+      </FormField>
+      <FormField label={t('profile.language')}>
+        <select className="min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm" {...register('preferredLanguage')}>
+          {LANGUAGES.map((l) => (
+            <option key={l.code} value={l.code}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+      </FormField>
+      <Button type="submit" loading={update.isPending} disabled={!formState.isDirty}>
+        {t('common.save')}
+      </Button>
+    </form>
+  )
+}
+
+function PasswordForm() {
+  const { t } = useTranslation()
+  const change = useChangePassword()
+  const { register, handleSubmit, formState, setError, reset } = useForm<z.infer<typeof changePasswordSchema>>({
+    resolver: zodResolver(changePasswordSchema),
+  })
+  const onSubmit = handleSubmit((v) =>
+    change.mutate(v, {
+      onSuccess: () => reset({ current: '', next: '' }),
+      onError: (e) => applyServerErrors(e, setError, { password: 'next' }),
+    }),
+  )
+  return (
+    <form noValidate onSubmit={onSubmit} className="space-y-4">
+      {change.isSuccess && <Alert tone="success">{t('auth.passwordChanged')}</Alert>}
+      {change.isError && <Alert tone="error">{errorMessage(change.error, t)}</Alert>}
+      <FormField label={t('auth.currentPassword')} error={tr(t, formState.errors.current?.message)}>
+        <Input type="password" autoComplete="current-password" {...register('current')} />
+      </FormField>
+      <FormField label={t('auth.newPassword')} hint={t('auth.passwordHint')} error={tr(t, formState.errors.next?.message)}>
+        <Input type="password" autoComplete="new-password" {...register('next')} />
+      </FormField>
+      <Button type="submit" variant="outline" loading={change.isPending}>
+        {t('auth.changePassword')}
+      </Button>
+    </form>
+  )
+}
+
+export function ProfilePage() {
+  const { t, i18n } = useTranslation()
+  const { data: user } = useCurrentUser()
+  if (!user) return <LoadingState />
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <header className="flex items-center gap-4">
+        <span aria-hidden className="grid size-16 place-items-center rounded-full bg-accent text-xl font-bold text-accent-foreground">
+          {initials(user.fullName)}
+        </span>
+        <div>
+          <h1 className="text-2xl font-extrabold">{t('profile.title')}</h1>
+          <p className="text-sm text-muted-foreground">
+            {user.email} · {t(`roles.${user.role}`)}
+            {user.createdAt && <> · {t('profile.memberSince', { date: user.createdAt.toLocaleDateString(i18n.language) })}</>}
+          </p>
+        </div>
+      </header>
+      <Card className="space-y-4">
+        <CardTitle>{t('profile.title')}</CardTitle>
+        <ProfileForm user={user} />
+      </Card>
+      <Card className="space-y-4">
+        <CardTitle>{t('auth.changePassword')}</CardTitle>
+        <PasswordForm />
+      </Card>
+    </div>
+  )
+}

@@ -1,0 +1,65 @@
+import type { IdentityRepository } from '@/features/identity/application/ports'
+import type { User } from '@/features/identity/domain/user'
+import { ApiError } from '@/shared/lib/http'
+
+export const PASSWORD = 'Kokoye-Lanmè-2026!'
+
+export function makeUser(over: Partial<User> = {}): User {
+  return {
+    id: '11111111-1111-4111-8111-111111111111', email: 'ana@example.com', fullName: 'Ana Pierre', role: 'student',
+    status: 'active', bio: '', preferredLanguage: 'fr', createdAt: new Date('2026-01-01T00:00:00Z'), ...over,
+  }
+}
+
+/** Repository en mémoire pour tester la présentation sans réseau. */
+export class FakeIdentityRepository implements IdentityRepository {
+  current: User | null
+  users: User[]
+  calls: string[] = []
+
+  constructor(current: User | null = null, users: User[] = []) {
+    this.current = current
+    this.users = users
+  }
+
+  async currentUser() { return this.current }
+  async login(email: string, password: string) {
+    this.calls.push(`login:${email}`)
+    const user = this.users.find((u) => u.email === email)
+    if (!user || password !== PASSWORD) {
+      throw new ApiError(400, { code: 'invalid_credentials', message: 'E-mail ou mot de passe incorrect.', details: {} })
+    }
+    this.current = user
+    return user
+  }
+  async register(input: { email: string; fullName: string; password: string }) {
+    if (this.users.some((u) => u.email === input.email)) {
+      throw new ApiError(409, { code: 'email_already_used', message: 'Un compte existe déjà avec cette adresse e-mail.', details: { email: ['Déjà utilisée.'] } })
+    }
+    const user = makeUser({ id: crypto.randomUUID(), email: input.email, fullName: input.fullName })
+    this.users.push(user)
+    this.current = user
+    return user
+  }
+  async logout() { this.current = null }
+  async updateProfile(input: { fullName?: string; bio?: string }) {
+    this.current = { ...(this.current as User), ...input }
+    return this.current
+  }
+  async changePassword() {}
+  async requestPasswordReset(email: string) { this.calls.push(`reset:${email}`) }
+  async confirmPasswordReset() {}
+  async listUsers({ offset, limit }: { offset: number; limit: number }) {
+    return { count: this.users.length, results: this.users.slice(offset, offset + limit) }
+  }
+  async changeRole(userId: string, role: User['role']) {
+    const u = this.users.find((x) => x.id === userId)!
+    u.role = role
+    return u
+  }
+  async changeStatus(userId: string, status: User['status']) {
+    const u = this.users.find((x) => x.id === userId)!
+    u.status = status
+    return u
+  }
+}

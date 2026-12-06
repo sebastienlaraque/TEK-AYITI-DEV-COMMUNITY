@@ -1,0 +1,88 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+
+import { useDependencies } from '@/app/dependencies'
+
+import type { ProfileInput, RegisterInput, UserQuery } from '../application/ports'
+import type { Role, User, UserStatus } from '../domain/user'
+
+export const identityKeys = {
+  me: ['identity', 'me'] as const,
+  users: (q: UserQuery) => ['identity', 'users', q] as const,
+}
+
+export function useCurrentUser() {
+  const { identity } = useDependencies()
+  return useQuery({ queryKey: identityKeys.me, queryFn: identity.getCurrentUser, staleTime: 60_000, retry: false })
+}
+
+export function useLogin() {
+  const { identity } = useDependencies()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ email, password }: { email: string; password: string }) => identity.login(email, password),
+    onSuccess: (user) => qc.setQueryData(identityKeys.me, user),
+  })
+}
+
+export function useRegister() {
+  const { identity } = useDependencies()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: RegisterInput) => identity.register(input),
+    onSuccess: (user) => qc.setQueryData(identityKeys.me, user),
+  })
+}
+
+export function useLogout() {
+  const { identity } = useDependencies()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: identity.logout,
+    onSettled: () => {
+      qc.clear() // aucune donnée d'un compte ne doit survivre à la déconnexion
+      qc.setQueryData(identityKeys.me, null)
+    },
+  })
+}
+
+export function useUpdateProfile() {
+  const { identity } = useDependencies()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: ProfileInput) => identity.updateProfile(input),
+    onSuccess: (user) => qc.setQueryData(identityKeys.me, user),
+  })
+}
+
+export function useChangePassword() {
+  const { identity } = useDependencies()
+  return useMutation({ mutationFn: ({ current, next }: { current: string; next: string }) => identity.changePassword(current, next) })
+}
+
+export function useRequestPasswordReset() {
+  const { identity } = useDependencies()
+  return useMutation({ mutationFn: (email: string) => identity.requestPasswordReset(email) })
+}
+
+export function useConfirmPasswordReset() {
+  const { identity } = useDependencies()
+  return useMutation({
+    mutationFn: ({ uid, token, password }: { uid: string; token: string; password: string }) =>
+      identity.confirmPasswordReset(uid, token, password),
+  })
+}
+
+export function useUsers(query: UserQuery) {
+  const { identity } = useDependencies()
+  return useQuery({ queryKey: identityKeys.users(query), queryFn: () => identity.listUsers(query), placeholderData: keepPreviousData })
+}
+
+export function useUpdateUser() {
+  const { identity } = useDependencies()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (change: { userId: string; role?: Role; status?: UserStatus }): Promise<User> =>
+      change.role ? identity.changeRole(change.userId, change.role) : identity.changeStatus(change.userId, change.status ?? 'active'),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['identity', 'users'] }),
+  })
+}

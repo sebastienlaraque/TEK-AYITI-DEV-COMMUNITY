@@ -1,0 +1,36 @@
+import { z } from 'zod'
+
+import { ROLES, USER_STATUSES, type Page, type User } from '../domain/user'
+
+export const userDtoSchema = z.object({
+  id: z.string().uuid(),
+  email: z.string(),
+  full_name: z.string(),
+  role: z.enum(ROLES),
+  status: z.enum(USER_STATUSES),
+  bio: z.string(),
+  preferred_language: z.enum(['fr', 'en', 'ht']),
+  created_at: z.string().nullable(),
+})
+export type UserDto = z.infer<typeof userDtoSchema>
+
+export const userPageDtoSchema = z.object({ count: z.number().int().nonnegative(), results: z.array(userDtoSchema) })
+
+export function toUser(raw: unknown): User {
+  const dto = userDtoSchema.parse(raw)
+  return {
+    id: dto.id,
+    email: dto.email,
+    fullName: dto.full_name,
+    role: dto.role,
+    status: dto.status,
+    bio: dto.bio,
+    preferredLanguage: dto.preferred_language,
+    createdAt: dto.created_at ? new Date(dto.created_at) : null,
+  }
+}
+
+export function toUserPage(raw: unknown): Page<User> {
+  const dto = userPageDtoSchema.parse(raw)
+  return { count: dto.count, results: dto.results.map(toUser) }
+}

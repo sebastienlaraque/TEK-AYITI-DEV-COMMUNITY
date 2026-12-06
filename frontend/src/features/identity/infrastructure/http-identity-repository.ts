@@ -1,0 +1,39 @@
+import { ApiError, http } from '@/shared/lib/http'
+
+import type { IdentityRepository } from '../application/ports'
+import { toUser, toUserPage } from './dto'
+
+export const httpIdentityRepository: IdentityRepository = {
+  async currentUser() {
+    try {
+      return toUser(await http.get('/me/'))
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return null
+      throw err
+    }
+  },
+  login: async (email, password) => toUser(await http.post('/auth/login/', { email, password })),
+  register: async ({ email, fullName, password }) =>
+    toUser(await http.post('/auth/register/', { email, full_name: fullName, password })),
+  logout: () => http.post('/auth/logout/'),
+  updateProfile: async ({ fullName, bio, preferredLanguage }) =>
+    toUser(
+      await http.patch('/me/', {
+        ...(fullName !== undefined && { full_name: fullName }),
+        ...(bio !== undefined && { bio }),
+        ...(preferredLanguage !== undefined && { preferred_language: preferredLanguage }),
+      }),
+    ),
+  changePassword: (current, next) => http.post('/me/password/', { current_password: current, new_password: next }),
+  requestPasswordReset: (email) => http.post('/auth/password-reset/', { email }),
+  confirmPasswordReset: (uid, token, password) =>
+    http.post('/auth/password-reset/confirm/', { uid, token, new_password: password }),
+  async listUsers({ role, search, offset, limit }) {
+    const params = new URLSearchParams({ offset: String(offset), limit: String(limit) })
+    if (role) params.set('role', role)
+    if (search) params.set('search', search)
+    return toUserPage(await http.get(`/users/?${params.toString()}`))
+  },
+  changeRole: async (userId, role) => toUser(await http.post(`/users/${userId}/role/`, { role })),
+  changeStatus: async (userId, status) => toUser(await http.post(`/users/${userId}/status/`, { status })),
+}
