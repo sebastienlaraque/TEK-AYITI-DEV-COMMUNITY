@@ -19,8 +19,8 @@
 | 13 | Admin Content | ✅ (modération, import, réglages, audit, tableau de bord) |
 | 14 | Intégration complète | ✅ (plus aucune tuile « Bientôt disponible ») |
 | 15 | Tests et audit de sécurité | ⏳ (tests ✅ : 140 backend, 79 frontend, e2e ; audit de sécurité à faire) |
-| 16 | Documentation | ⏳ |
-| 17 | Publication GitHub | ⏳ |
+| 16 | Documentation | ⏳ (README, déploiement ✅ ; erd, api, security, testing à faire) |
+| 17 | Publication GitHub | ✅ (main, Blueprint Render) |
 
 ## Parité avec l'ancien projet tek-ayiti (décision du 2026-12-06 : reprendre TOUTES ses fonctionnalités)
 
