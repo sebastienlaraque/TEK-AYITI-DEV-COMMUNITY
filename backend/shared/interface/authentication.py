@@ -1,0 +1,54 @@
+"""JWT lu depuis un cookie HttpOnly, avec contrôle CSRF sur les méthodes non sûres."""
+
+from typing import Any
+from uuid import UUID
+
+from django.http import HttpRequest, HttpResponse
+from django.middleware.csrf import CsrfViewMiddleware
+from rest_framework import exceptions
+from rest_framework.request import Request
+from rest_framework_simplejwt.authentication import JWTAuthentication
+
+from shared.domain.errors import AuthenticationFailed
+
+from .cookies import read_access_cookie
+
+
+class _CSRFCheck(CsrfViewMiddleware):
+    def _reject(self, request: HttpRequest, reason: str) -> Any:
+        return reason
+
+
+def _noop(_request: HttpRequest) -> HttpResponse:
+    return HttpResponse()
+
+
+def enforce_csrf(request: Request) -> None:
+    check = _CSRFCheck(_noop)
+    check.process_request(request)
+    reason = check.process_view(request, None, (), {})  # type: ignore[arg-type]
+    if reason:
+        raise exceptions.PermissionDenied(f"Contrôle CSRF refusé : {reason}")
+
+
+class CookieJWTAuthentication(JWTAuthentication):
+    def authenticate(self, request: Request) -> tuple[Any, Any] | None:
+        raw = read_access_cookie(request)
+        if raw is None:
+            return None
+        validated = self.get_validated_token(raw.encode())
+        user = self.get_user(validated)
+        if not getattr(user, "is_active", False):
+            raise exceptions.AuthenticationFailed("Compte inactif.", code="account_inactive")
+        enforce_csrf(request)
+        return user, validated
+
+    def authenticate_header(self, request: Request) -> str:
+        return 'Cookie realm="api"'
+
+
+def current_user_id(request: Request) -> UUID:
+    pk = getattr(request.user, "pk", None)
+    if not isinstance(pk, UUID):
+        raise AuthenticationFailed()
+    return pk

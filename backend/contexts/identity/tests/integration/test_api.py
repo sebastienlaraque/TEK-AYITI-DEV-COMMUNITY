@@ -1,0 +1,137 @@
+import re
+
+import pytest
+from django.core import mail
+from rest_framework.test import APIClient
+
+from contexts.identity.infrastructure.models import LoginFailure, User
+from contexts.identity.tests.factories import PASSWORD, UserFactory
+
+pytestmark = [pytest.mark.django_db, pytest.mark.integration]
+
+
+def login(client, email: str, password: str = PASSWORD):  # type: ignore[no-untyped-def]
+    return client.post("/api/v1/auth/login/", {"email": email, "password": password}, format="json")
+
+
+def test_health(client) -> None:  # type: ignore[no-untyped-def]
+    r = client.get("/api/v1/health/")
+    assert r.status_code == 200 and r.json() == {"status": "ok"}
+    assert r["Cache-Control"] == "no-store"
+
+
+def test_register_sets_httponly_cookies_and_me_works(client) -> None:  # type: ignore[no-untyped-def]
+    r = client.post("/api/v1/auth/register/",
+                    {"email": "New@Example.com", "full_name": "Jean Baptiste", "password": PASSWORD}, format="json")
+    assert r.status_code == 201, r.json()
+    assert r.json()["role"] == "student" and r.json()["email"] == "new@example.com"
+    assert r.cookies["tek_access"]["httponly"] and r.cookies["tek_refresh"]["httponly"]
+    assert "password" not in r.json()
+    me = client.get("/api/v1/me/")
+    assert me.status_code == 200 and me.json()["full_name"] == "Jean Baptiste"
+    assert User.objects.get(email="new@example.com").password.startswith(("md5$", "argon2"))
+
+
+def test_register_errors_use_central_format(client) -> None:  # type: ignore[no-untyped-def]
+    UserFactory(email="dup@example.com")
+    r = client.post("/api/v1/auth/register/", {"email": "dup@example.com", "full_name": "Jean B", "password": PASSWORD},
+                    format="json")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "email_already_used"
+    r = client.post("/api/v1/auth/register/", {"email": "x@example.com", "full_name": "Jean B", "password": "court"},
+                    format="json")
+    assert r.status_code == 400 and r.json()["error"]["code"] == "weak_password"
+    r = client.post("/api/v1/auth/register/", {"email": "x@example.com"}, format="json")
+    assert r.status_code == 400 and r.json()["error"]["code"] == "validation_error"
+
+
+def test_post_without_csrf_token_is_rejected() -> None:
+    raw = APIClient(enforce_csrf_checks=True)
+    r = raw.post("/api/v1/auth/login/", {"email": "a@example.com", "password": PASSWORD}, format="json")
+    assert r.status_code == 403
+
+
+def test_authenticated_write_requires_csrf(client) -> None:  # type: ignore[no-untyped-def]
+    u = UserFactory()
+    assert login(client, u.email).status_code == 200
+    r = client.patch("/api/v1/me/", {"bio": "Salut"}, format="json", HTTP_X_CSRFTOKEN="forged")
+    assert r.status_code == 403
+    assert client.patch("/api/v1/me/", {"bio": "Salut"}, format="json").json()["bio"] == "Salut"
+
+
+def test_login_failure_lockout(client, settings) -> None:  # type: ignore[no-untyped-def]
+    settings.LOGIN_THROTTLE = {**settings.LOGIN_THROTTLE, "email": 3}
+    u = UserFactory()
+    for _ in range(3):
+        assert login(client, u.email, "mauvais-mot-de-passe").status_code == 400
+    r = login(client, u.email)
+    assert r.status_code == 429 and r.json()["error"]["details"]["retry_after"] > 0
+    assert LoginFailure.objects.filter(key=f"email:{u.email}").exists()
+
+
+def test_unauthenticated_access_is_401(client) -> None:  # type: ignore[no-untyped-def]
+    assert client.get("/api/v1/me/").status_code == 401
+
+
+def test_refresh_rotates_and_logout_revokes(client) -> None:  # type: ignore[no-untyped-def]
+    u = UserFactory()
+    login(client, u.email)
+    old_refresh = client.cookies["tek_refresh"].value
+    r = client.post("/api/v1/auth/refresh/")
+    assert r.status_code == 204 and client.cookies["tek_refresh"].value != old_refresh
+    client.post("/api/v1/auth/logout/")
+    assert client.get("/api/v1/me/").status_code == 401
+    replay = APIClient(enforce_csrf_checks=False)
+    replay.cookies["tek_refresh"] = old_refresh
+    assert replay.post("/api/v1/auth/refresh/").status_code in (401, 403)
+
+
+def test_disabling_user_revokes_refresh(make_client) -> None:  # type: ignore[no-untyped-def]
+    admin, victim = UserFactory(role="admin"), UserFactory()
+    victim_client, admin_client = make_client(), make_client()
+    login(victim_client, victim.email)
+    login(admin_client, admin.email)
+    r = admin_client.post(f"/api/v1/users/{victim.id}/status/", {"status": "disabled"}, format="json")
+    assert r.status_code == 200 and r.json()["status"] == "disabled"
+    assert victim_client.get("/api/v1/me/").status_code == 401  # access refusé : compte inactif
+    assert victim_client.post("/api/v1/auth/refresh/").status_code == 401
+
+
+def test_admin_endpoints_are_forbidden_to_students(client) -> None:  # type: ignore[no-untyped-def]
+    u = UserFactory()
+    login(client, u.email)
+    assert client.get("/api/v1/users/").status_code == 403
+    assert client.post(f"/api/v1/users/{u.id}/role/", {"role": "admin"}, format="json").status_code == 403
+
+
+def test_admin_lists_and_last_admin_guard(client) -> None:  # type: ignore[no-untyped-def]
+    admin = UserFactory(role="admin")
+    UserFactory.create_batch(3)
+    login(client, admin.email)
+    r = client.get("/api/v1/users/?role=student&limit=2")
+    assert r.status_code == 200 and r.json()["count"] == 3 and len(r.json()["results"]) == 2
+    r = client.post(f"/api/v1/users/{admin.id}/role/", {"role": "student"}, format="json")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "last_admin"
+
+
+def test_password_reset_flow(client) -> None:  # type: ignore[no-untyped-def]
+    u = UserFactory()
+    assert client.post("/api/v1/auth/password-reset/", {"email": u.email}, format="json").status_code == 202
+    assert client.post("/api/v1/auth/password-reset/", {"email": "ghost@example.com"}, format="json").status_code == 202
+    assert len(mail.outbox) == 1
+    uid, token = re.search(r"uid=([0-9a-f-]+)&token=(\S+)", mail.outbox[0].body).groups()  # type: ignore[union-attr]
+    r = client.post("/api/v1/auth/password-reset/confirm/",
+                    {"uid": uid, "token": token, "new_password": "Brand-New-Pass-77"}, format="json")
+    assert r.status_code == 204
+    assert login(client, u.email, "Brand-New-Pass-77").status_code == 200
+    r = client.post("/api/v1/auth/password-reset/confirm/",
+                    {"uid": uid, "token": token, "new_password": "Other-New-Pass-88"}, format="json")
+    assert r.status_code == 400  # jeton à usage unique
+
+
+def test_change_password(client) -> None:  # type: ignore[no-untyped-def]
+    u = UserFactory()
+    login(client, u.email)
+    r = client.post("/api/v1/me/password/", {"current_password": PASSWORD, "new_password": "Brand-New-Pass-77"},
+                    format="json")
+    assert r.status_code == 204
+    assert client.get("/api/v1/me/").status_code == 200  # nouvelle session émise

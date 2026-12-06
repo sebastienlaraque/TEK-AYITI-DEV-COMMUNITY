@@ -1,0 +1,158 @@
+"""Vues minces : validation de forme → use case → réponse."""
+
+from typing import Any
+from uuid import UUID
+
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import ensure_csrf_cookie
+from drf_spectacular.utils import extend_schema
+from rest_framework import status
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from shared.interface.authentication import current_user_id, enforce_csrf
+from shared.interface.cookies import clear_auth_cookies, read_refresh_cookie, set_auth_cookies
+from shared.interface.permissions import IsAdmin
+
+from ..application.use_cases import LoginCommand, RegisterCommand, UpdateProfileCommand
+from ..infrastructure import container, tokens
+from . import serializers as s
+
+
+def _client_ip(request: Request) -> str:
+    return str(request.META.get("REMOTE_ADDR", "unknown"))
+
+
+def _valid(serializer_cls: type[Any], request: Request) -> dict[str, Any]:
+    ser = serializer_cls(data=request.data)
+    ser.is_valid(raise_exception=True)
+    return dict(ser.validated_data)
+
+
+class PublicView(APIView):
+    """Routes accessibles sans session, mais protégées par CSRF (connexion, inscription…)."""
+
+    authentication_classes: list[Any] = []
+    permission_classes = [AllowAny]
+
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        super().initial(request, *args, **kwargs)
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            enforce_csrf(request)
+
+
+@method_decorator(ensure_csrf_cookie, name="dispatch")
+class CsrfView(PublicView):
+    @extend_schema(responses={204: None})
+    def get(self, request: Request) -> Response:
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class RegisterView(PublicView):
+    @extend_schema(request=s.RegisterIn, responses={201: s.UserOut})
+    def post(self, request: Request) -> Response:
+        user = container.register().execute(RegisterCommand(**_valid(s.RegisterIn, request)))
+        response = Response(s.user_to_dict(user), status=status.HTTP_201_CREATED)
+        set_auth_cookies(response, *tokens.issue_tokens(user.id))
+        return response
+
+
+class LoginView(PublicView):
+    @extend_schema(request=s.LoginIn, responses={200: s.UserOut})
+    def post(self, request: Request) -> Response:
+        data = _valid(s.LoginIn, request)
+        user = container.authenticate().execute(LoginCommand(ip=_client_ip(request), **data))
+        response = Response(s.user_to_dict(user))
+        set_auth_cookies(response, *tokens.issue_tokens(user.id))
+        return response
+
+
+class RefreshView(PublicView):
+    @extend_schema(request=None, responses={204: None})
+    def post(self, request: Request) -> Response:
+        access, refresh = tokens.rotate(read_refresh_cookie(request))
+        response = Response(status=status.HTTP_204_NO_CONTENT)
+        set_auth_cookies(response, access, refresh)
+        return response
+
+
+class LogoutView(PublicView):
+    @extend_schema(request=None, responses={204: None})
+    def post(self, request: Request) -> Response:
+        tokens.blacklist(read_refresh_cookie(request))
+        response = Response(status=status.HTTP_204_NO_CONTENT)
+        clear_auth_cookies(response)
+        return response
+
+
+class PasswordResetRequestView(PublicView):
+    @extend_schema(request=s.ResetRequestIn, responses={202: None})
+    def post(self, request: Request) -> Response:
+        container.request_password_reset().execute(_valid(s.ResetRequestIn, request)["email"])
+        return Response(status=status.HTTP_202_ACCEPTED)  # identique que le compte existe ou non
+
+
+class PasswordResetConfirmView(PublicView):
+    @extend_schema(request=s.ResetConfirmIn, responses={204: None})
+    def post(self, request: Request) -> Response:
+        data = _valid(s.ResetConfirmIn, request)
+        container.reset_password().execute(data["uid"], data["token"], data["new_password"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MeView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses={200: s.UserOut})
+    def get(self, request: Request) -> Response:
+        return Response(s.user_to_dict(container.get_user().execute(current_user_id(request))))
+
+    @extend_schema(request=s.ProfileIn, responses={200: s.UserOut})
+    def patch(self, request: Request) -> Response:
+        ser = s.ProfileIn(data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        user = container.update_profile().execute(UpdateProfileCommand(user_id=current_user_id(request), **ser.validated_data))
+        return Response(s.user_to_dict(user))
+
+
+class ChangePasswordView(APIView):
+    @extend_schema(request=s.ChangePasswordIn, responses={204: None})
+    def post(self, request: Request) -> Response:
+        data = _valid(s.ChangePasswordIn, request)
+        container.change_password().execute(current_user_id(request), data["current_password"], data["new_password"])
+        response = Response(status=status.HTTP_204_NO_CONTENT)
+        set_auth_cookies(response, *tokens.issue_tokens(current_user_id(request)))  # nouvelle session, les autres sont révoquées
+        return response
+
+
+class UserListView(APIView):
+    permission_classes = [IsAdmin]
+
+    @extend_schema(responses={200: s.UserOut(many=True)})
+    def get(self, request: Request) -> Response:
+        q = request.query_params
+        offset = int(q.get("offset", 0)) if q.get("offset", "0").isdigit() else 0
+        limit = int(q.get("limit", 20)) if q.get("limit", "20").isdigit() else 20
+        users, total = container.list_users().execute(
+            current_user_id(request), role=q.get("role") or None, search=q.get("search") or None, offset=offset, limit=limit)
+        return Response({"count": total, "results": [s.user_to_dict(u) for u in users]})
+
+
+class UserRoleView(APIView):
+    permission_classes = [IsAdmin]
+
+    @extend_schema(request=s.RoleIn, responses={200: s.UserOut})
+    def post(self, request: Request, user_id: UUID) -> Response:
+        user = container.change_role().execute(current_user_id(request), user_id, _valid(s.RoleIn, request)["role"])
+        return Response(s.user_to_dict(user))
+
+
+class UserStatusView(APIView):
+    permission_classes = [IsAdmin]
+
+    @extend_schema(request=s.StatusIn, responses={200: s.UserOut})
+    def post(self, request: Request, user_id: UUID) -> Response:
+        user = container.change_status().execute(current_user_id(request), user_id, _valid(s.StatusIn, request)["status"])
+        return Response(s.user_to_dict(user))

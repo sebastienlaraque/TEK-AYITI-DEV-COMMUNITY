@@ -1,0 +1,18 @@
+from django.urls import path
+
+from . import views as v
+
+urlpatterns = [
+    path("auth/csrf/", v.CsrfView.as_view(), name="auth-csrf"),
+    path("auth/register/", v.RegisterView.as_view(), name="auth-register"),
+    path("auth/login/", v.LoginView.as_view(), name="auth-login"),
+    path("auth/refresh/", v.RefreshView.as_view(), name="auth-refresh"),
+    path("auth/logout/", v.LogoutView.as_view(), name="auth-logout"),
+    path("auth/password-reset/", v.PasswordResetRequestView.as_view(), name="auth-password-reset"),
+    path("auth/password-reset/confirm/", v.PasswordResetConfirmView.as_view(), name="auth-password-reset-confirm"),
+    path("me/", v.MeView.as_view(), name="me"),
+    path("me/password/", v.ChangePasswordView.as_view(), name="me-password"),
+    path("users/", v.UserListView.as_view(), name="users"),
+    path("users/<uuid:user_id>/role/", v.UserRoleView.as_view(), name="user-role"),
+    path("users/<uuid:user_id>/status/", v.UserStatusView.as_view(), name="user-status"),
+]

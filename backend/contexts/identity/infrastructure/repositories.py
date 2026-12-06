@@ -1,0 +1,79 @@
+from uuid import UUID
+
+from django.db.models import Q
+
+from ..domain.model import Email, Role, User, UserStatus
+from ..domain.throttle import FailureCounter
+from . import models as m
+
+
+def to_domain(row: m.User) -> User:
+    return User(
+        id=row.id, email=Email(row.email), full_name=row.full_name, role=Role(row.role),
+        status=UserStatus(row.status), bio=row.bio, created_at=row.created_at,
+        preferred_language=row.preferred_language,
+    )
+
+
+class DjangoUserRepository:
+    def get(self, user_id: UUID) -> User | None:
+        row = m.User.objects.filter(pk=user_id).first()
+        return to_domain(row) if row else None
+
+    def get_by_email(self, email: Email) -> User | None:
+        row = m.User.objects.filter(email__iexact=email.value).first()
+        return to_domain(row) if row else None
+
+    def email_exists(self, email: Email) -> bool:
+        return m.User.objects.filter(email__iexact=email.value).exists()
+
+    def add(self, user: User, password_hash: str) -> None:
+        m.User.objects.create(
+            id=user.id, email=user.email.value, full_name=user.full_name, role=user.role.value,
+            status=user.status.value, bio=user.bio, preferred_language=user.preferred_language,
+            password=password_hash,
+        )
+
+    def save(self, user: User) -> None:
+        m.User.objects.filter(pk=user.id).update(
+            full_name=user.full_name, role=user.role.value, status=user.status.value, bio=user.bio,
+            preferred_language=user.preferred_language,
+        )
+
+    def lock_for_update(self, user_id: UUID) -> User | None:
+        row = m.User.objects.select_for_update().filter(pk=user_id).first()
+        return to_domain(row) if row else None
+
+    def password_hash(self, user_id: UUID) -> str | None:
+        return m.User.objects.filter(pk=user_id).values_list("password", flat=True).first()
+
+    def set_password_hash(self, user_id: UUID, password_hash: str) -> None:
+        m.User.objects.filter(pk=user_id).update(password=password_hash)
+
+    def count_active_with_role(self, role: Role) -> int:
+        return m.User.objects.filter(role=role.value, status=UserStatus.ACTIVE.value).count()
+
+    def list(self, *, role: Role | None, search: str | None, offset: int, limit: int) -> tuple[list[User], int]:
+        qs = m.User.objects.all().order_by("full_name", "id")
+        if role:
+            qs = qs.filter(role=role.value)
+        if search:
+            qs = qs.filter(Q(full_name__icontains=search) | Q(email__icontains=search))
+        return [to_domain(r) for r in qs[offset:offset + limit]], qs.count()
+
+
+class DjangoFailureCounterRepository:
+    def get(self, key: str) -> FailureCounter | None:
+        row = m.LoginFailure.objects.select_for_update().filter(pk=key).first()
+        if row is None:
+            return None
+        return FailureCounter(key=row.key, count=row.count, window_start=row.window_start, locked_until=row.locked_until)
+
+    def save(self, counter: FailureCounter) -> None:
+        m.LoginFailure.objects.update_or_create(
+            key=counter.key,
+            defaults={"count": counter.count, "window_start": counter.window_start, "locked_until": counter.locked_until},
+        )
+
+    def delete(self, keys: list[str]) -> None:
+        m.LoginFailure.objects.filter(key__in=keys).delete()

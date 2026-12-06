@@ -1,0 +1,73 @@
+[project]
+name = "tekayiti-devcommunity-backend"
+version = "1.0.0"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+python_files = ["test_*.py"]
+testpaths = ["shared", "contexts"]
+addopts = "-q --strict-markers --no-migrations"
+markers = ["integration: nécessite PostgreSQL"]
+
+[tool.coverage.run]
+source = ["shared", "contexts"]
+omit = ["*/migrations/*", "*/tests/*", "*/apps.py"]
+
+[tool.coverage.report]
+skip_covered = true
+show_missing = true
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+extend-exclude = ["*/migrations/*", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "DJ"]
+ignore = ["S101"]  # assert dans les tests
+
+[tool.ruff.lint.per-file-ignores]
+"*/tests/*" = ["S105", "S106"]
+"config/settings/*" = ["F405"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
+exclude = ["migrations/", ".venv/"]
+disallow_subclassing_any = false
+disallow_untyped_decorators = false
+
+[[tool.mypy.overrides]]
+module = ["environ.*", "factory.*", "drf_spectacular.*"]
+ignore_missing_imports = true
+
+# Tests : typage non strict (fixtures pytest et factory_boy non typés). Le code de production reste en strict.
+[[tool.mypy.overrides]]
+module = ["*.tests.*", "conftest"]
+ignore_errors = true
+
+[tool.django-stubs]
+django_settings_module = "config.settings.test"
+
+[tool.importlinter]
+root_packages = ["shared", "contexts"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Couches Identity (interface > infrastructure > application > domain)"
+type = "layers"
+layers = [
+    "contexts.identity.interface",
+    "contexts.identity.infrastructure",
+    "contexts.identity.application",
+    "contexts.identity.domain",
+]
+ignore_imports = ["contexts.identity.tests.** -> **"]
+
+[[tool.importlinter.contracts]]
+name = "Domaine et application indépendants du framework"
+type = "forbidden"
+source_modules = ["shared.domain", "shared.application", "contexts.identity.domain", "contexts.identity.application"]
+forbidden_modules = ["django", "rest_framework", "rest_framework_simplejwt", "psycopg"]

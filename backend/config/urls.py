@@ -1,0 +1,13 @@
+from django.urls import URLPattern, URLResolver, include, path
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+
+from shared.interface.views import health
+
+api_v1: list[URLPattern | URLResolver] = [
+    path("health/", health, name="health"),
+    path("", include("contexts.identity.interface.urls")),
+    path("schema/", SpectacularAPIView.as_view(), name="schema"),
+    path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),
+]
+
+urlpatterns = [path("api/v1/", include(api_v1))]
