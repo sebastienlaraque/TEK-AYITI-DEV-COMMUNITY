@@ -28,7 +28,12 @@ $port = if ($envValues['DB_PORT']) { [int]$envValues['DB_PORT'] } else { 5432 }
 Assert-Identifier $dbName; Assert-Identifier $appUser
 if ($appUser -eq 'postgres') { throw "Le compte applicatif ne doit pas etre 'postgres'." }
 
-$adminPassword = ConvertTo-PlainText (Read-Host "Mot de passe de l'administrateur PostgreSQL '$AdminUser'" -AsSecureString)
+# Mode non interactif : PGADMIN_PASSWORD (variable du processus uniquement, jamais ecrite sur disque).
+if ($env:PGADMIN_PASSWORD) {
+    $adminPassword = $env:PGADMIN_PASSWORD
+} else {
+    $adminPassword = ConvertTo-PlainText (Read-Host "Mot de passe de l'administrateur PostgreSQL '$AdminUser'" -AsSecureString)
+}
 $admin = @{ User = $AdminUser; Password = $adminPassword; DbHost = $dbHost; Port = $port }
 
 # 1. Role applicatif
