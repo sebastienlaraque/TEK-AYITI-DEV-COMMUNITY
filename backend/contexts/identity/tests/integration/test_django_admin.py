@@ -1,0 +1,66 @@
+import pytest
+from django.contrib.auth import authenticate
+from django.core.management import call_command
+from django.test import Client
+
+from contexts.identity.infrastructure.models import LoginFailure, User
+from contexts.identity.infrastructure.repositories import DjangoUserRepository
+from contexts.identity.tests.factories import PASSWORD, UserFactory
+
+pytestmark = [pytest.mark.django_db, pytest.mark.integration]
+
+
+def test_create_superuser_is_platform_admin() -> None:
+    u = User.objects.create_superuser("Root@Example.com", PASSWORD, full_name="Super Admin")
+    assert u.email == "root@example.com" and u.role == "admin" and u.is_superuser and u.is_staff
+
+
+def test_create_superuser_rejects_weak_password() -> None:
+    with pytest.raises(ValueError):
+        User.objects.create_superuser("root@example.com", "court", full_name="Super Admin")
+
+
+def test_admin_login_only_for_superusers() -> None:
+    UserFactory(email="admin@example.com", role="admin", is_superuser=True)
+    UserFactory(email="plain-admin@example.com", role="admin")
+    UserFactory(email="student@example.com", is_superuser=True)  # incohérent : refusé quand même
+    assert authenticate(None, username="admin@example.com", password=PASSWORD) is not None
+    assert authenticate(None, username="plain-admin@example.com", password=PASSWORD) is None
+    assert authenticate(None, username="student@example.com", password=PASSWORD) is None
+
+
+def test_admin_login_is_throttled() -> None:
+    UserFactory(email="admin@example.com", role="admin", is_superuser=True)
+    for _ in range(5):
+        assert authenticate(None, username="admin@example.com", password="mauvais-mot-de-passe") is None
+    assert LoginFailure.objects.filter(key="email:admin@example.com").exists()
+    assert authenticate(None, username="admin@example.com", password=PASSWORD) is None  # verrouillé
+
+
+def test_admin_site_reachable_by_superuser() -> None:
+    UserFactory(email="admin@example.com", role="admin", is_superuser=True)
+    c = Client()
+    assert c.get("/django-admin/").status_code == 302  # vers la page de connexion
+    assert c.login(username="admin@example.com", password=PASSWORD)
+    assert c.get("/django-admin/").status_code == 200
+    assert c.get("/django-admin/identity/user/").status_code == 200
+    assert c.get("/django-admin/exercises/exercise/").status_code == 200
+
+
+def test_demotion_removes_superuser() -> None:
+    row = UserFactory(role="admin", is_superuser=True)
+    repo = DjangoUserRepository()
+    user = repo.get(row.pk)
+    assert user is not None
+    from contexts.identity.domain.model import Role
+    user.role = Role.MENTOR
+    repo.save(user)
+    row.refresh_from_db()
+    assert not row.is_superuser
+
+
+def test_set_role_superuser_flag() -> None:
+    row = UserFactory(email="me@example.com")
+    call_command("set_role", "me@example.com", "admin", "--superuser")
+    row.refresh_from_db()
+    assert row.role == "admin" and row.is_superuser and row.is_staff

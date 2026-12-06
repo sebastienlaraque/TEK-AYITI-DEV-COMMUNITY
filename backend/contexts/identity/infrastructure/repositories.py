@@ -39,6 +39,8 @@ class DjangoUserRepository:
             full_name=user.full_name, role=user.role.value, status=user.status.value, bio=user.bio,
             preferred_language=user.preferred_language,
         )
+        if user.role is not Role.ADMIN:  # un compte rétrogradé perd aussi l'accès à l'admin Django
+            m.User.objects.filter(pk=user.id, is_superuser=True).update(is_superuser=False)
 
     def lock_for_update(self, user_id: UUID) -> User | None:
         row = m.User.objects.select_for_update().filter(pk=user_id).first()

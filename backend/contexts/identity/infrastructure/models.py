@@ -2,6 +2,7 @@ import uuid
 from typing import Any, ClassVar
 
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
+from django.contrib.auth.models import PermissionsMixin
 from django.db import models
 from django.db.models.functions import Lower
 
@@ -13,8 +14,17 @@ class UserManager(BaseUserManager["User"]):
         user.save(using=self._db)
         return user
 
+    def create_superuser(self, email: str, password: str | None = None, **extra: Any) -> "User":
+        """`manage.py createsuperuser` : compte administrateur de la plateforme ET de l'admin Django."""
+        from contexts.identity.domain.password_policy import password_problems
 
-class User(AbstractBaseUser):
+        if not password or password_problems(password):
+            raise ValueError("Mot de passe trop faible : 12 caractères minimum, lettres et chiffres.")
+        extra.update(role="admin", status="active", is_superuser=True)
+        return self.create_user(email, password, **extra)
+
+
+class User(AbstractBaseUser, PermissionsMixin):
     """Modèle de persistance. L'entité métier est contexts.identity.domain.model.User."""
 
     ROLES = (("student", "Étudiant"), ("mentor", "Mentor"), ("admin", "Administrateur"))
@@ -27,6 +37,11 @@ class User(AbstractBaseUser):
     status = models.CharField(max_length=16, choices=STATUSES, default="active")
     bio = models.CharField(max_length=500, blank=True, default="")
     preferred_language = models.CharField(max_length=2, default="fr")
+    group_name = models.CharField(max_length=100, blank=True, default="")  # classe ou groupe (étudiants)
+    avatar = models.BinaryField(null=True, blank=True, editable=False)  # image déjà redimensionnée (PNG/JPEG/WebP)
+    avatar_mime = models.CharField(max_length=20, blank=True, default="", editable=False)
+    avatar_version = models.PositiveIntegerField(default=0, editable=False)
+    last_activity_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -50,6 +65,11 @@ class User(AbstractBaseUser):
     @property
     def is_active(self) -> bool:  # type: ignore[override]
         return self.status == "active"
+
+    @property
+    def is_staff(self) -> bool:
+        """Accès à l'admin Django : super administrateurs actifs uniquement."""
+        return self.is_active and self.is_superuser and self.role == "admin"
 
     def __str__(self) -> str:
         return self.email
