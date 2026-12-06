@@ -115,6 +115,7 @@ EXECUTOR_URL = env("EXECUTOR_URL", default="http://127.0.0.1:9101")
 EXECUTOR_API_KEY = env("EXECUTOR_API_KEY", default="")
 
 LOGIN_THROTTLE = {"email": 5, "ip": 30, "window_minutes": 15, "lock_minutes": 15}
+DEMO_PASSWORD = env("DEMO_PASSWORD", default="")
 PASSWORD_RESET_URL = f"{FRONTEND_ORIGIN}/reinitialiser-mot-de-passe"
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = "TEK-AYITI DevCommunity <no-reply@tekayiti.local>"

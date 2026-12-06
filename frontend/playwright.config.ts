@@ -3,6 +3,7 @@ import { defineConfig, devices } from '@playwright/test'
 /**
  * Tests de bout en bout sur l'application lancée (vite preview + API), navigateur Edge installé sur le poste.
  * Lancer : npm run build ; npx vite preview (dans un autre terminal) ; npm run e2e
+ * Parcours exercice réel : python manage.py seed_demo --reset-student, puis E2E_PASSWORD et E2E_BASE_URL (HTTPS).
  */
 export default defineConfig({
   testDir: './e2e',

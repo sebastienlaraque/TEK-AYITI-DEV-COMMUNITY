@@ -1,4 +1,4 @@
-import { BookOpen, ClipboardCheck, Code2, FolderGit2, GraduationCap, Layers, MessagesSquare, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import { BookOpen, Code2, FolderGit2, GraduationCap, Layers, MessagesSquare, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
@@ -17,18 +17,19 @@ interface Tile {
 const TILES: Record<Role, Tile[]> = {
   student: [
     { key: 'learning', icon: BookOpen },
-    { key: 'exercises', icon: Code2 },
+    { key: 'exercises', icon: Code2, to: '/exercices' },
     { key: 'community', icon: MessagesSquare },
     { key: 'projects', icon: FolderGit2 },
   ],
   mentor: [
+    { key: 'exercises', icon: Code2, to: '/gestion/exercices' },
     { key: 'mentoring', icon: GraduationCap },
-    { key: 'reviews', icon: ClipboardCheck },
     { key: 'community', icon: MessagesSquare },
     { key: 'projects', icon: FolderGit2 },
   ],
   admin: [
     { key: 'manageUsers', icon: Users, to: '/admin/utilisateurs' },
+    { key: 'exercises', icon: Code2, to: '/gestion/exercices' },
     { key: 'content', icon: Layers },
     { key: 'moderation', icon: ShieldCheck },
     { key: 'projects', icon: FolderGit2 },

@@ -54,6 +54,8 @@ export function AppLayout() {
   const links = user ? (
     <>
       <NavLink to="/tableau-de-bord" className={navClass} onClick={close}>{t('nav.dashboard')}</NavLink>
+      {hasRole(user, 'student') && <NavLink to="/exercices" className={navClass} onClick={close}>{t('nav.exercises')}</NavLink>}
+      {hasRole(user, 'mentor', 'admin') && <NavLink to="/gestion/exercices" className={navClass} onClick={close}>{t('nav.manage')}</NavLink>}
       {hasRole(user, 'admin') && <NavLink to="/admin/utilisateurs" className={navClass} onClick={close}>{t('nav.users')}</NavLink>}
       <NavLink to="/profil" className={navClass} onClick={close}>{t('nav.profile')}</NavLink>
     </>

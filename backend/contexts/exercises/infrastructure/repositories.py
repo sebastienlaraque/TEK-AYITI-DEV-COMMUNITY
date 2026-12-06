@@ -1,5 +1,6 @@
 from uuid import UUID
 
+from django.contrib.auth import get_user_model
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 
@@ -30,6 +31,12 @@ def _workspace(row: m.Workspace) -> Workspace:
 def _submission(row: m.Submission) -> Submission:
     return Submission(id=row.id, student_id=row.student_id, exercise_id=row.exercise_id, code=row.code, score=row.score,
                       results=row.results, verification=Verification(row.verification), created_at=row.created_at)
+
+
+def student_names(ids: set[UUID]) -> dict[UUID, tuple[str, str]]:
+    """Noms et e-mails des étudiants (vues professeur uniquement)."""
+    rows = get_user_model().objects.filter(pk__in=ids).values_list("id", "full_name", "email")
+    return {pk: (name, email) for pk, name, email in rows}
 
 
 class DjangoExerciseRepository:

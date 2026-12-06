@@ -114,6 +114,7 @@ export async function request<T>(path: string, init: { method?: string; body?: u
 }
 
 export const http = {
+  request: <T = void>(path: string, method: string, body?: unknown) => request<T>(path, { method, body }),
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) => request<T>(path, { method: 'POST', body }),
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body }),

@@ -14,6 +14,7 @@ from shared.interface.authentication import current_user_id
 
 from ..domain.model import Actor
 from ..infrastructure import container
+from ..infrastructure.repositories import student_names
 from . import serializers as s
 
 
@@ -106,7 +107,9 @@ class ExerciseSubmissionsView(APIView):
     @extend_schema(responses={200: dict})
     def get(self, request: Request, exercise_id: UUID) -> Response:
         subs = container.submissions().for_exercise(actor(request), exercise_id)
-        return Response([s.submission_summary(x) for x in subs])
+        names = student_names({x.student_id for x in subs})
+        return Response([{**s.submission_summary(x), "student_name": names.get(x.student_id, ("", ""))[0],
+                          "student_email": names.get(x.student_id, ("", ""))[1]} for x in subs])
 
 
 class ReopenView(APIView):

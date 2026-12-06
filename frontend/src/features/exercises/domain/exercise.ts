@@ -1,0 +1,137 @@
+/** Domaine Exercises côté client : types et règles d'affichage pures. */
+
+export const DIFFICULTIES = ['easy', 'medium', 'hard'] as const
+export type Difficulty = (typeof DIFFICULTIES)[number]
+export const EXERCISE_STATUSES = ['draft', 'published', 'archived'] as const
+export type ExerciseStatus = (typeof EXERCISE_STATUSES)[number]
+export type Visibility = 'public' | 'hidden'
+
+export interface Exercise {
+  id: string
+  title: string
+  shortDescription: string
+  instructions: string
+  difficulty: Difficulty
+  studentFilename: string
+  maxAttempts: number
+  status: ExerciseStatus
+  isActive: boolean
+  timeLimitMinutes: number | null
+  hints: string[]
+}
+
+export interface CatalogEntry extends Exercise {
+  bestScore: number | null
+  attemptsUsed: number
+}
+
+export interface ManagedExercise extends Exercise {
+  starterCode: string
+  solutionCode: string
+  authorId: string
+  version: number
+  canEdit: boolean
+}
+
+export interface TestFile {
+  id: string
+  name: string
+  visibility: Visibility
+  weight: number
+  teacherMessage: string
+  content?: string
+}
+
+export interface SubmissionSummary {
+  id: string
+  score: number
+  createdAt: Date | null
+  status: string
+  verification: 'server_verified' | 'client_reported'
+  studentId: string
+  exerciseId: string
+  studentName?: string
+  studentEmail?: string
+}
+
+export interface WorkspaceState {
+  timeSpentSeconds: number
+  locked: boolean
+  submittedAt: Date | null
+  finalSeconds: number | null
+  savedAt: Date | null
+}
+
+export interface Workspace extends WorkspaceState {
+  exercise: Exercise
+  code: string
+  starterCode: string
+  publicTests: TestFile[]
+  hiddenTestCount: number
+  attemptsUsed: number
+  attemptsAllowed: number
+  bestScore: number | null
+  submissions: SubmissionSummary[]
+}
+
+/** Résultat d'un test individuel (navigateur ou serveur). */
+export interface TestOutcome {
+  name: string
+  outcome: 'passed' | 'failed' | 'error' | string
+  message: string
+}
+
+export interface PublicFileResult {
+  name: string
+  teacherMessage: string
+  stdout: string
+  tests: TestOutcome[]
+}
+
+/** Vue étudiante d'une correction serveur (jamais le contenu des tests cachés). */
+export interface GradedResult {
+  status: string
+  score: number | null
+  message: string | null
+  error: { type: string; message: string; detail: string } | null
+  public: PublicFileResult[]
+  hidden: { passed: number; total: number } | null
+  hints: string[]
+}
+
+/** Résultat d'un « Exécuter » dans le navigateur : indicatif, jamais une note. */
+export interface LocalRunResult {
+  status: 'completed' | 'compile_error' | 'runtime_error' | 'timeout' | 'unavailable'
+  detail: string
+  files: PublicFileResult[]
+  passed: number
+  total: number
+}
+
+export function attemptsLeft(w: Pick<Workspace, 'attemptsAllowed' | 'attemptsUsed'>): number {
+  return Math.max(0, w.attemptsAllowed - w.attemptsUsed)
+}
+
+export function canSubmit(w: Workspace): boolean {
+  return w.exercise.status === 'published' && w.exercise.isActive && !w.locked && attemptsLeft(w) > 0
+}
+
+export function formatDuration(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const sec = s % 60
+  const mm = String(m).padStart(2, '0')
+  const ss = String(sec).padStart(2, '0')
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
+}
+
+export function remainingSeconds(w: Pick<Workspace, 'exercise' | 'timeSpentSeconds'>): number | null {
+  return w.exercise.timeLimitMinutes ? Math.max(0, w.exercise.timeLimitMinutes * 60 - w.timeSpentSeconds) : null
+}
+
+export function scoreTone(score: number | null): 'success' | 'warning' | 'danger' | 'none' {
+  if (score === null) return 'none'
+  if (score >= 100) return 'success'
+  return score >= 60 ? 'warning' : 'danger'
+}

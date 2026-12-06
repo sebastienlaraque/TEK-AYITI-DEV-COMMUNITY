@@ -65,7 +65,8 @@ def test_full_student_flow_never_leaks_solution_or_hidden_tests(make_client, exe
 
     full = mentor.get(f"/api/v1/submissions/{sub_id}/").json()
     assert "files" in full["result"]
-    assert len(mentor.get(f"/api/v1/manage/exercises/{ex['id']}/submissions/").json()) == 2
+    listing = mentor.get(f"/api/v1/manage/exercises/{ex['id']}/submissions/").json()
+    assert len(listing) == 2 and listing[0]["student_name"] and "@" in listing[0]["student_email"]
 
 
 def test_quota_and_outage(make_client, executor) -> None:  # type: ignore[no-untyped-def]

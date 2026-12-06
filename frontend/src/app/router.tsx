@@ -1,6 +1,12 @@
 import { useTranslation } from 'react-i18next'
 import { createBrowserRouter, Link, type RouteObject } from 'react-router-dom'
 
+import { CatalogPage } from '@/features/exercises/presentation/pages/catalog-page'
+import { ExerciseEditorPage } from '@/features/exercises/presentation/pages/exercise-editor-page'
+import { ExerciseSubmissionsPage } from '@/features/exercises/presentation/pages/exercise-submissions-page'
+import { ManageListPage } from '@/features/exercises/presentation/pages/manage-list-page'
+import { SubmissionPage } from '@/features/exercises/presentation/pages/submission-page'
+import { WorkspacePage } from '@/features/exercises/presentation/pages/workspace-page'
 import { GuestOnly, RequireAuth } from '@/features/identity/presentation/guards'
 import { AdminUsersPage } from '@/features/identity/presentation/pages/admin-users-page'
 import { DashboardPage } from '@/features/identity/presentation/pages/dashboard-page'
@@ -33,6 +39,13 @@ export const routes: RouteObject[] = [
       { path: '/reinitialiser-mot-de-passe', element: <ResetPasswordPage /> },
       { path: '/tableau-de-bord', element: <RequireAuth><DashboardPage /></RequireAuth> },
       { path: '/profil', element: <RequireAuth><ProfilePage /></RequireAuth> },
+      { path: '/exercices', element: <RequireAuth><CatalogPage /></RequireAuth> },
+      { path: '/exercices/:id', element: <RequireAuth roles={['student']}><WorkspacePage /></RequireAuth> },
+      { path: '/soumissions/:id', element: <RequireAuth><SubmissionPage /></RequireAuth> },
+      { path: '/gestion/exercices', element: <RequireAuth roles={['mentor', 'admin']}><ManageListPage /></RequireAuth> },
+      { path: '/gestion/exercices/nouveau', element: <RequireAuth roles={['mentor', 'admin']}><ExerciseEditorPage /></RequireAuth> },
+      { path: '/gestion/exercices/:id', element: <RequireAuth roles={['mentor', 'admin']}><ExerciseEditorPage /></RequireAuth> },
+      { path: '/gestion/exercices/:id/soumissions', element: <RequireAuth roles={['mentor', 'admin']}><ExerciseSubmissionsPage /></RequireAuth> },
       { path: '/admin/utilisateurs', element: <RequireAuth roles={['admin']}><AdminUsersPage /></RequireAuth> },
       { path: '*', element: <NotFound /> },
     ],

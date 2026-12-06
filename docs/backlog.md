@@ -7,13 +7,13 @@
 | 1 | Audit de la source | ✅ `docs/source-audit.md` |
 | 2 | Documentation des fonctionnalités existantes | ✅ `docs/source-audit.md` §3 |
 | 3 | Architecture cible | ✅ `docs/architecture.md` |
-| 4 | Structure du nouveau projet | ⏳ |
-| 5 | Environnement (venv, Node, outils qualité) | ⏳ |
-| 6 | PostgreSQL (scripts, base, utilisateur) | ⏳ — nécessite un accès administrateur PostgreSQL |
-| 7 | Shared Kernel + design system | ⏳ |
-| 8 | Identity | ⏳ |
+| 4 | Structure du nouveau projet | ✅ |
+| 5 | Environnement (venv, Node, outils qualité) | ✅ |
+| 6 | PostgreSQL (scripts, base, utilisateur) | ✅ |
+| 7 | Shared Kernel + design system | ✅ |
+| 8 | Identity | ✅ |
 | 9 | Learning | ⏳ |
-| 10 | Exercises (Pyodide) | ⏳ |
+| 10 | Exercises (Pyodide) | ✅ (backend, écrans, exécuteur) |
 | 11 | Community | ⏳ |
 | 12 | Projects | ⏳ |
 | 13 | Admin Content | ⏳ |
@@ -31,11 +31,11 @@ dans le service `executor/` (processus séparé de Django, bac à sable repris d
 |---|---|---|---|
 | 1 | Comptes, rôles, sessions, anti force brute, profil | identity | ✅ |
 | 2 | Service d'exécution isolé (bac à sable Windows/Linux) | executor/ | ✅ |
-| 3 | Exercices : consigne, difficulté, code de départ, solution cachée, fichier étudiant, tentatives, brouillon/publié/archivé, actif/inactif, verrou optimiste | exercises | ⏳ |
-| 4 | Fichiers de test publics/cachés, poids, message du mentor | exercises | ⏳ |
-| 5 | Espace étudiant : brouillon auto, chronomètre serveur, Exécuter, Soumettre, quota, soumission finale verrouillée, limite de temps + soumission auto | exercises | ⏳ |
-| 6 | Notation pondérée, meilleur score, historique et détail des soumissions | exercises | ⏳ |
-| 7 | Mentor : soumissions par exercice, rouvrir une tentative, suppression de soumission (admin) | exercises | ⏳ |
+| 3 | Exercices : consigne, difficulté, code de départ, solution cachée, fichier étudiant, tentatives, brouillon/publié/archivé, actif/inactif, verrou optimiste | exercises | ✅ |
+| 4 | Fichiers de test publics/cachés, poids, message du mentor | exercises | ✅ |
+| 5 | Espace étudiant : brouillon auto, chronomètre serveur, Exécuter, Soumettre, quota, soumission finale verrouillée, limite de temps + soumission auto | exercises | ✅ |
+| 6 | Notation pondérée, meilleur score, historique et détail des soumissions | exercises | ✅ |
+| 7 | Mentor : soumissions par exercice, rouvrir une tentative, suppression de soumission (admin) | exercises | ✅ |
 | 8 | Dossiers imbriqués d'exercices | learning (parcours/modules) | ⏳ |
 | 9 | Ma progression, palmarès | learning / exercises | ⏳ |
 | 10 | Suivi en direct (code de l'élève, dernier essai, inactivité) | exercises (mentor) | ⏳ |
