@@ -1,28 +1,28 @@
 import { cn } from '@/shared/lib/cn'
 
-/** Logo TA : monogramme et montagne (pics bleus, sommet enneigé). */
-export function LogoMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 64 64" className={cn('size-10', className)} role="img" aria-label="TEK-AYITI">
-      <rect width="64" height="64" rx="14" fill="#0B1F3B" />
-      <path d="M6 52 24 24l8 12 7-9 19 25Z" fill="#2563EB" />
-      <path d="m24 24 4.5 7-4.5 2.5-4.5-2.5Z" fill="#F8FAFC" />
-      <path d="m39 27 3.5 4.5-3.5 2-3-2Z" fill="#F8FAFC" opacity=".85" />
-      <text x="32" y="19" fontFamily="Montserrat, Arial, sans-serif" fontSize="15" fontWeight="800" fill="#F8FAFC" textAnchor="middle">
-        TA
-      </text>
-    </svg>
-  )
+/**
+ * Logo officiel TEK-AYITI DevCommunity (fichiers dans public/brand, générés depuis docs/brand).
+ * Deux variantes : texte bleu marine sur fond clair, texte blanc sur fond sombre (mode sombre ou bandeau).
+ */
+type Variant = 'horizontal' | 'full' | 'mark'
+
+const SIZES: Record<Variant, { w: number; h: number }> = {
+  horizontal: { w: 887, h: 300 },
+  full: { w: 1000, h: 640 },
+  mark: { w: 260, h: 300 },
 }
 
-export function Logo({ className }: { className?: string }) {
+export function Logo({ variant = 'horizontal', onDark = false, className }: { variant?: Variant; onDark?: boolean; className?: string }) {
+  const file = variant === 'full' ? 'logo-full' : variant === 'mark' ? 'mark' : 'logo-horizontal'
+  const { w, h } = SIZES[variant]
+  const alt = 'TEK-AYITI DevCommunity'
+  if (onDark) {
+    return <img src={`/brand/${file}-on-dark.png`} width={w} height={h} alt={alt} className={cn('h-10 w-auto', className)} />
+  }
   return (
-    <span className={cn('inline-flex items-center gap-2.5', className)}>
-      <LogoMark />
-      <span className="leading-tight">
-        <span className="block text-base font-extrabold tracking-tight">TEK-AYITI</span>
-        <span className="block text-xs font-medium text-muted-foreground">DevCommunity</span>
-      </span>
-    </span>
+    <>
+      <img src={`/brand/${file}-on-light.png`} width={w} height={h} alt={alt} className={cn('h-10 w-auto dark:hidden', className)} />
+      <img src={`/brand/${file}-on-dark.png`} width={w} height={h} alt={alt} className={cn('hidden h-10 w-auto dark:block', className)} />
+    </>
   )
 }

@@ -10,7 +10,7 @@ const ht: Messages = {
     home: 'Akèy', dashboard: 'Tablo bò', profile: 'Pwofil mwen', users: 'Itilizatè', login: 'Konekte', register: 'Kreye yon kont',
     logout: 'Dekonekte', menu: 'Meni', theme: 'Chanje tèm', language: 'Lang', mainNav: 'Navigasyon prensipal',
   },
-  roles: { student: 'Etidyan', mentor: 'Mantò', admin: 'Administratè' },
+  roles: { student: 'Etidyan', mentor: 'Pwofesè', admin: 'Administratè' },
   statuses: { active: 'Aktif', pending: 'An atant', disabled: 'Dezaktive' },
   landing: {
     title: 'Aprann kode, ansanm.',

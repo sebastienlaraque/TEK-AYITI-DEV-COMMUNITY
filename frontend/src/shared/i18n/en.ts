@@ -10,7 +10,7 @@ const en: Messages = {
     home: 'Home', dashboard: 'Dashboard', profile: 'My profile', users: 'Users', login: 'Sign in', register: 'Create account',
     logout: 'Sign out', menu: 'Menu', theme: 'Toggle theme', language: 'Language', mainNav: 'Main navigation',
   },
-  roles: { student: 'Student', mentor: 'Mentor', admin: 'Administrator' },
+  roles: { student: 'Student', mentor: 'Teacher', admin: 'Administrator' },
   statuses: { active: 'Active', pending: 'Pending', disabled: 'Disabled' },
   landing: {
     title: 'Learn to code, together.',

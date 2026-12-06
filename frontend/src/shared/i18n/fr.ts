@@ -9,11 +9,11 @@ const fr = {
     register: 'Créer un compte', logout: 'Déconnexion', menu: 'Menu', theme: 'Changer de thème', language: 'Langue',
     mainNav: 'Navigation principale',
   },
-  roles: { student: 'Étudiant', mentor: 'Mentor', admin: 'Administrateur' },
+  roles: { student: 'Étudiant', mentor: 'Professeur', admin: 'Administrateur' },
   statuses: { active: 'Actif', pending: 'En attente', disabled: 'Désactivé' },
   landing: {
     title: 'Apprendre à coder, ensemble.',
-    subtitle: 'Parcours guidés, exercices Python corrigés dans le navigateur, entraide et projets collectifs pour la communauté tech haïtienne.',
+    subtitle: 'La plateforme des étudiants et des professeurs : exercices Python corrigés automatiquement, suivi en direct, entraide et projets pour la communauté tech haïtienne.',
     cta: 'Commencer gratuitement', ctaLogin: "J'ai déjà un compte",
     f1: 'Parcours structurés', f1d: 'Modules et leçons progressifs, reprise là où vous vous êtes arrêté.',
     f2: 'Exercices Python', f2d: 'Éditeur Monaco, tests visibles, indices et historique de vos soumissions.',
@@ -38,7 +38,7 @@ const fr = {
   },
   dashboard: {
     hello: 'Bonjour {{name}}', studentIntro: 'Voici où vous en êtes dans votre apprentissage.',
-    mentorIntro: 'Accompagnez vos étudiants et suivez leurs progrès.', adminIntro: 'Vue d’ensemble de la plateforme.',
+    mentorIntro: 'Créez vos exercices, accompagnez vos étudiants et suivez leurs progrès.', adminIntro: 'Vue d’ensemble de la plateforme.',
     comingSoon: 'Bientôt disponible', learning: 'Mes parcours', exercises: 'Exercices', community: 'Communauté',
     projects: 'Projets', mentoring: 'Mes étudiants', reviews: 'Évaluations', manageUsers: 'Gérer les utilisateurs',
     content: 'Contenus pédagogiques', moderation: 'Modération',

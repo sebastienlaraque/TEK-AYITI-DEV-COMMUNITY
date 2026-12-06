@@ -74,7 +74,7 @@ export function AppLayout() {
       <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2">
           <Link to={user ? '/tableau-de-bord' : '/'} aria-label="TEK-AYITI DevCommunity — accueil">
-            <Logo />
+            <Logo className="h-9 sm:h-10" />
           </Link>
           <nav aria-label={t('nav.mainNav')} className="hidden items-center gap-1 md:flex">
             {links}
@@ -122,7 +122,8 @@ export function AppLayout() {
         <Outlet />
       </main>
       <footer className="border-t border-border py-6 text-center text-xs text-muted-foreground">
-        © {YEAR} TEK-AYITI DevCommunity
+        <p className="font-semibold tracking-wide">Learn Together. Build Together.</p>
+        <p className="mt-1">© {YEAR} TEK-AYITI DevCommunity</p>
       </footer>
     </div>
   )

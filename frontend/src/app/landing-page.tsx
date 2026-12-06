@@ -5,6 +5,7 @@ import { Link, Navigate } from 'react-router-dom'
 import { useCurrentUser } from '@/features/identity/presentation/hooks'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
+import { Logo } from '@/shared/ui/logo'
 
 export function LandingPage() {
   const { t } = useTranslation()
@@ -21,7 +22,9 @@ export function LandingPage() {
         <svg aria-hidden viewBox="0 0 800 200" className="pointer-events-none absolute inset-x-0 bottom-0 w-full opacity-40" preserveAspectRatio="none">
           <path d="M0 200 180 60l90 80 120-110 160 130 90-60 160 100v0Z" fill="#2563EB" />
         </svg>
-        <div className="relative max-w-2xl space-y-5">
+        <div className="relative grid items-center gap-8 lg:grid-cols-[1fr_auto]">
+        <div className="max-w-2xl space-y-5">
+          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-blue-300">Learn Together. Build Together.</p>
           <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">{t('landing.title')}</h1>
           <p className="text-base text-slate-200 sm:text-lg">{t('landing.subtitle')}</p>
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -30,6 +33,8 @@ export function LandingPage() {
               <Link to="/connexion">{t('landing.ctaLogin')}</Link>
             </Button>
           </div>
+        </div>
+        <Logo variant="full" onDark className="hidden h-56 lg:block" />
         </div>
       </section>
       <section className="grid gap-4 md:grid-cols-3">
