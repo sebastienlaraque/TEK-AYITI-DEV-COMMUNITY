@@ -1,0 +1,65 @@
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+
+import { parseTags } from '@/features/community/domain/community'
+import { FakeCommunity, featureDeps, makeTopic } from '@/test/fake-features'
+import { FakeIdentityRepository, makeUser } from '@/test/fake-identity'
+import { renderApp } from '@/test/render'
+
+describe('community', () => {
+  it('parses tags', () => {
+    expect(parseTags('Python, listes; python,\n, a,b,c,d,e')).toEqual(['python', 'listes', 'a', 'b', 'c'])
+  })
+
+  it('lists topics and shows the unread badge', async () => {
+    renderApp('/communaute', new FakeIdentityRepository(makeUser()), undefined, featureDeps())
+    expect(await screen.findByRole('link', { name: 'Comment trier une liste ?' })).toHaveAttribute('href', '/communaute/t1')
+    expect(await screen.findByRole('link', { name: 'Messages, 3 non lu(s)' })).toBeInTheDocument()
+  })
+
+  it('creates a topic', async () => {
+    const community = new FakeCommunity()
+    const { router } = renderApp('/communaute/nouveau', new FakeIdentityRepository(makeUser()), undefined, featureDeps({ community }))
+    await userEvent.type(await screen.findByLabelText('Titre'), 'Pourquoi mon test échoue ?')
+    await userEvent.type(screen.getByLabelText('Détails'), 'AssertionError')
+    await userEvent.type(screen.getByLabelText('Étiquettes'), 'Python, Tests')
+    await userEvent.click(screen.getByRole('button', { name: 'Publier' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/communaute/new'))
+    expect(community.topic_.tags).toEqual(['python', 'tests'])
+  })
+
+  it('replies, marks the best answer and never renders HTML', async () => {
+    const community = new FakeCommunity()
+    community.topic_ = makeTopic({ body: '<img src=x onerror=alert(1)>' })
+    renderApp('/communaute/t1', new FakeIdentityRepository(makeUser()), undefined, featureDeps({ community }))
+    expect(await screen.findByText('<img src=x onerror=alert(1)>')).toBeInTheDocument()
+    expect(document.querySelector('img[src="x"]')).toBeNull()
+    await userEvent.type(screen.getByLabelText('Votre réponse'), 'Utilisez sorted().')
+    await userEvent.click(screen.getByRole('button', { name: 'Répondre' }))
+    expect(await screen.findByText('Utilisez sorted().')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Meilleure réponse' }))
+    await waitFor(() => expect(community.topic_.solutionId).toBe('r1'))
+  })
+
+  it('reports a topic', async () => {
+    const community = new FakeCommunity()
+    community.topic_ = makeTopic({ canEdit: false, canMarkSolution: false })
+    renderApp('/communaute/t1', new FakeIdentityRepository(makeUser()), undefined, featureDeps({ community }))
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Signaler' }))[0]!)
+    await userEvent.type(screen.getByLabelText('Motif'), 'Hors sujet')
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+    await waitFor(() => expect(community.reports).toEqual(['topic:t1:Hors sujet']))
+  })
+
+  it('shows the inbox and sends a private message', async () => {
+    const community = new FakeCommunity()
+    const { unmount } = renderApp('/messages', new FakeIdentityRepository(makeUser()), undefined, featureDeps({ community }))
+    expect(await screen.findByText('Somme')).toBeInTheDocument()
+    unmount()
+    renderApp('/messages/e1', new FakeIdentityRepository(makeUser()), undefined, featureDeps({ community }))
+    await userEvent.type(await screen.findByLabelText(/votre message/i), 'Je bloque sur la boucle')
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+    expect(await screen.findByText('Je bloque sur la boucle')).toBeInTheDocument()
+  })
+})

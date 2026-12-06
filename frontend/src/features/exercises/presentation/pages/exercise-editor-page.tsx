@@ -160,6 +160,7 @@ function Management({ exercise, tests }: { exercise: ManagedExercise; tests: Tes
           <Button size="sm" variant="outline" disabled={busy} onClick={() => actions.setActive.mutate(!exercise.isActive)}>{exercise.isActive ? t('exercises.deactivate') : t('exercises.activate')}</Button>
           <Button size="sm" variant="outline" loading={actions.verify.isPending} onClick={() => actions.verify.mutate()}>{t('exercises.verify')}</Button>
           <Button asChild size="sm" variant="ghost"><Link to={`/gestion/exercices/${exercise.id}/soumissions`}>{t('exercises.submissions')}</Link></Button>
+          <Button asChild size="sm" variant="ghost"><Link to={`/gestion/exercices/${exercise.id}/direct`}>{t('live.short')}</Link></Button>
           <Button size="sm" variant="danger" className="ml-auto" loading={actions.remove.isPending}
             onClick={() => window.confirm(t('exercises.deleteConfirm')) && actions.remove.mutate(undefined, { onSuccess: () => navigate('/gestion/exercices') })}>
             {t('exercises.deleteExercise')}

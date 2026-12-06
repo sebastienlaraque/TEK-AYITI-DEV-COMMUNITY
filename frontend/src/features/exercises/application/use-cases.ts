@@ -45,6 +45,7 @@ export function makeExercisesUseCases(repo: ExercisesRepository, runner: PythonR
     verifySolution: (id: string) => repo.verifySolution(id),
     exerciseSubmissions: (id: string) => repo.exerciseSubmissions(id),
     reopen: (exerciseId: string, studentId: string) => repo.reopen(exerciseId, studentId),
+    live: (exerciseId: string) => repo.live(exerciseId),
   }
 }
 

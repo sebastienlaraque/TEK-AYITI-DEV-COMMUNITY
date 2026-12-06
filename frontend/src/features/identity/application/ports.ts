@@ -1,4 +1,4 @@
-import type { Language, Page, Role, User, UserStatus } from '../domain/user'
+import type { Language, Page, PublicProfile, Role, User, UserStatus } from '../domain/user'
 
 export interface RegisterInput {
   email: string
@@ -10,6 +10,7 @@ export interface ProfileInput {
   fullName?: string
   bio?: string
   preferredLanguage?: Language
+  groupName?: string
 }
 
 export interface UserQuery {
@@ -32,4 +33,7 @@ export interface IdentityRepository {
   listUsers(query: UserQuery): Promise<Page<User>>
   changeRole(userId: string, role: Role): Promise<User>
   changeStatus(userId: string, status: UserStatus): Promise<User>
+  uploadAvatar(dataUrl: string): Promise<number>
+  removeAvatar(): Promise<void>
+  publicProfile(userId: string): Promise<PublicProfile>
 }

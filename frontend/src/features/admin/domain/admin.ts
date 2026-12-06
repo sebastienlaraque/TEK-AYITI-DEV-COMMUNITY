@@ -1,0 +1,100 @@
+export interface Dashboard {
+  usersByRole: Record<string, number>
+  usersByStatus: Record<string, number>
+  exercisesByStatus: Record<string, number>
+  submissionsTotal: number
+  submissions7d: number
+  averageScore7d: number | null
+  activeToday: number
+  onlineNow: number
+  topics: number
+  projectsPublished: number
+  openReports: number
+  dailySubmissions: { day: string; count: number }[]
+}
+
+export interface ReportItem {
+  id: string
+  targetType: 'topic' | 'reply' | 'project' | 'feedback'
+  targetId: string
+  reason: string
+  status: 'open' | 'resolved' | 'dismissed'
+  createdAt: string
+  resolvedAt: string | null
+  note: string
+  content: { excerpt: string; author: string; link: string; hidden: boolean } | null
+}
+
+export interface AuditEntry {
+  createdAt: string
+  actorEmail: string
+  action: string
+  targetType: string
+  targetId: string
+  detail: string
+}
+
+export interface ImportFile {
+  path: string
+  content: string
+}
+
+export interface PlannedExercise {
+  key: string
+  path: string
+  folderPath: string[]
+  title: string
+  shortDescription: string
+  instructions: string
+  difficulty: 'easy' | 'medium' | 'hard'
+  maxAttempts: number
+  studentFilename: string
+  starterCode: string
+  starterSource: string | null
+  hasSolution: boolean
+  generated: boolean
+  tests: { path: string; name: string; visibility: 'public' | 'hidden'; weight: number; format: string | null; testCount: number }[]
+  warnings: string[]
+}
+
+export interface ImportPreview {
+  exercises: PlannedExercise[]
+  folders: string[]
+  warnings: string[]
+  filesRead: number
+}
+
+export interface ImportChoice {
+  include: boolean
+  title: string
+  difficulty: 'easy' | 'medium' | 'hard'
+  maxAttempts: number
+}
+
+export interface CreatedExercise {
+  id: string
+  title: string
+  tests: number
+  status: 'draft' | 'published'
+  verified: number | null
+  message: string
+}
+
+export interface Generated {
+  title: string
+  description: string
+  instructions: string
+  starterCode: string
+  studentFilename: string
+  testCount: number
+  reviewReasons: string[]
+  needsReview: boolean
+}
+
+const TEXT_EXT = /\.(py|md|markdown|txt|json|ya?ml|rst)$/i
+const SKIP = /(^|\/)(__pycache__|\.git|\.venv|venv|node_modules|\.idea|\.vscode)(\/|$)/
+
+/** Filtre les fichiers d'un dossier choisi par le professeur avant l'envoi (le serveur refiltre). */
+export function keepForImport(path: string, size: number): boolean {
+  return TEXT_EXT.test(path) && !SKIP.test(path) && size <= 300 * 1024
+}

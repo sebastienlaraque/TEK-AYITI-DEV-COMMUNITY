@@ -84,6 +84,16 @@ export class FakeExercisesRepository implements ExercisesRepository {
   async verifySolution() { return { score: 100 } }
   async exerciseSubmissions() { return [] }
   async reopen() { this.ws.locked = false }
+  async live() {
+    return {
+      exercise: { id: EX_ID, title: this.ws.exercise.title, starterCode: this.ws.starterCode },
+      students: [{
+        studentId: 's1', studentName: 'Carla Live', studentEmail: 'carla@example.com', code: 'print("en cours")',
+        editedAt: new Date().toISOString(), startedAt: null, timeSpentSeconds: 90, locked: false, runsCount: 2,
+        lastRunAt: null, lastRunPassed: 1, lastRunTotal: 2, lastRunStatus: 'completed', bestScore: 50, attempts: 1, attemptsAllowed: 2,
+      }],
+    }
+  }
 }
 
 export class FakeRunner implements PythonRunner {

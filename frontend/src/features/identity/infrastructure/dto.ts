@@ -11,6 +11,8 @@ export const userDtoSchema = z.object({
   bio: z.string(),
   preferred_language: z.enum(['fr', 'en', 'ht']),
   created_at: z.string().nullable(),
+  group_name: z.string().default(''),
+  avatar_version: z.number().int().nonnegative().default(0),
 })
 export type UserDto = z.infer<typeof userDtoSchema>
 
@@ -27,6 +29,8 @@ export function toUser(raw: unknown): User {
     bio: dto.bio,
     preferredLanguage: dto.preferred_language,
     createdAt: dto.created_at ? new Date(dto.created_at) : null,
+    groupName: dto.group_name,
+    avatarVersion: dto.avatar_version,
   }
 }
 

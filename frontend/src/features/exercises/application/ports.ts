@@ -68,6 +68,31 @@ export interface ExercisesRepository {
   verifySolution(id: string): Promise<{ score: number }>
   exerciseSubmissions(id: string): Promise<SubmissionSummary[]>
   reopen(exerciseId: string, studentId: string): Promise<void>
+  live(exerciseId: string): Promise<LiveView>
+}
+
+export interface LiveStudent {
+  studentId: string
+  studentName: string
+  studentEmail: string
+  code: string
+  editedAt: string | null
+  startedAt: string | null
+  timeSpentSeconds: number
+  locked: boolean
+  runsCount: number
+  lastRunAt: string | null
+  lastRunPassed: number | null
+  lastRunTotal: number | null
+  lastRunStatus: string
+  bestScore: number | null
+  attempts: number
+  attemptsAllowed: number
+}
+
+export interface LiveView {
+  exercise: { id: string; title: string; starterCode: string }
+  students: LiveStudent[]
 }
 
 /** Exécute du Python côté navigateur (Pyodide). Indicatif : ne remplace jamais la correction serveur. */

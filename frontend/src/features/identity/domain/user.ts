@@ -17,6 +17,20 @@ export interface User {
   bio: string
   preferredLanguage: Language
   createdAt: Date | null
+  groupName: string
+  avatarVersion: number
+}
+
+export interface PublicProfile {
+  id: string
+  fullName: string
+  role: Role
+  bio: string
+  groupName: string
+  avatarVersion: number
+  createdAt: string | null
+  stats: { exercisesDone: number; points: number; authoredExercises: number; topics: number; projects: number }
+  projects: { id: string; title: string; summary: string; tech: string[] }[]
 }
 
 export function hasRole(user: User | null | undefined, ...roles: Role[]): boolean {

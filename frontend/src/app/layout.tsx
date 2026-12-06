@@ -2,11 +2,13 @@ import { LogOut, Menu, Moon, Sun, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 
-import { hasRole, initials } from '@/features/identity/domain/user'
+import { useUnread } from '@/features/community/presentation/hooks'
+import { hasRole } from '@/features/identity/domain/user'
 import { useCurrentUser, useLogout } from '@/features/identity/presentation/hooks'
 import { LANGUAGES, type Language } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
 import { useUiStore } from '@/shared/stores/ui-store'
+import { Avatar } from '@/shared/ui/avatar'
 import { Button } from '@/shared/ui/button'
 import { Logo } from '@/shared/ui/logo'
 
@@ -51,13 +53,22 @@ export function AppLayout() {
   const { mobileNavOpen, setMobileNavOpen } = useUiStore()
   const close = () => setMobileNavOpen(false)
 
+  const unread = useUnread(!!user).data ?? 0
   const links = user ? (
     <>
       <NavLink to="/tableau-de-bord" className={navClass} onClick={close}>{t('nav.dashboard')}</NavLink>
+      <NavLink to="/parcours" className={navClass} onClick={close}>{t('nav.paths')}</NavLink>
       {hasRole(user, 'student') && <NavLink to="/exercices" className={navClass} onClick={close}>{t('nav.exercises')}</NavLink>}
-      {hasRole(user, 'mentor', 'admin') && <NavLink to="/gestion/exercices" className={navClass} onClick={close}>{t('nav.manage')}</NavLink>}
-      {hasRole(user, 'admin') && <NavLink to="/admin/utilisateurs" className={navClass} onClick={close}>{t('nav.users')}</NavLink>}
-      <NavLink to="/profil" className={navClass} onClick={close}>{t('nav.profile')}</NavLink>
+      {hasRole(user, 'mentor', 'admin') && <NavLink to="/gestion/exercices" className={navClass} onClick={close}>{t('nav.manageShort')}</NavLink>}
+      {hasRole(user, 'mentor', 'admin') && <NavLink to="/suivi" className={navClass} onClick={close}>{t('nav.students')}</NavLink>}
+      <NavLink to="/communaute" className={navClass} onClick={close}>{t('nav.community')}</NavLink>
+      <NavLink to="/projets" className={navClass} onClick={close}>{t('nav.projects')}</NavLink>
+      <NavLink to="/messages" className={navClass} onClick={close} aria-label={unread ? t('nav.messagesUnread', { count: unread }) : undefined}>
+        {t('nav.messages')}
+        {unread > 0 && <span aria-hidden className="ml-1 rounded-full bg-accent px-1.5 text-xs font-bold text-accent-foreground">{unread}</span>}
+      </NavLink>
+      {hasRole(user, 'admin') && <NavLink to="/admin" end className={navClass} onClick={close}>{t('nav.admin')}</NavLink>}
+      <NavLink to="/profil" className={cn(navClass({ isActive: false }), 'lg:hidden')} onClick={close}>{t('nav.profile')}</NavLink>
     </>
   ) : (
     <>
@@ -74,20 +85,20 @@ export function AppLayout() {
         {t('common.skipToContent')}
       </a>
       <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2">
           <Link to={user ? '/tableau-de-bord' : '/'} aria-label="TEK-AYITI DevCommunity — accueil">
             <Logo className="h-9 sm:h-10" />
           </Link>
-          <nav aria-label={t('nav.mainNav')} className="hidden items-center gap-1 md:flex">
+          <nav aria-label={t('nav.mainNav')} className="hidden items-center gap-0.5 lg:flex">
             {links}
           </nav>
-          <div className="hidden items-center gap-2 md:flex">
+          <div className="hidden items-center gap-2 lg:flex">
             <Controls />
             {user && (
               <>
-                <span aria-hidden className="grid size-9 place-items-center rounded-full bg-accent text-xs font-bold text-accent-foreground">
-                  {initials(user.fullName)}
-                </span>
+                <Link to="/profil" aria-label={t('nav.profile')} className="rounded-full">
+                  <Avatar userId={user.id} name={user.fullName} version={user.avatarVersion} size="sm" />
+                </Link>
                 <Button variant="ghost" size="icon" aria-label={t('nav.logout')} onClick={onLogout} loading={logout.isPending}>
                   {!logout.isPending && <LogOut className="size-5" aria-hidden />}
                 </Button>
@@ -97,7 +108,7 @@ export function AppLayout() {
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden"
+            className="lg:hidden"
             aria-label={t('nav.menu')}
             aria-expanded={mobileNavOpen}
             aria-controls="menu-mobile"
@@ -107,7 +118,7 @@ export function AppLayout() {
           </Button>
         </div>
         {mobileNavOpen && (
-          <nav id="menu-mobile" aria-label={t('nav.mainNav')} className="flex flex-col gap-1 border-t border-border px-4 py-3 md:hidden">
+          <nav id="menu-mobile" aria-label={t('nav.mainNav')} className="flex flex-col gap-1 border-t border-border px-4 py-3 lg:hidden">
             {links}
             <div className="flex items-center justify-between pt-2">
               <Controls />
@@ -120,7 +131,7 @@ export function AppLayout() {
           </nav>
         )}
       </header>
-      <main id="contenu" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:py-10">
+      <main id="contenu" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:py-10">
         <Outlet />
       </main>
       <footer className="border-t border-border py-6 text-center text-xs text-muted-foreground">

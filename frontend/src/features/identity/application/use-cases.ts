@@ -18,6 +18,12 @@ export function makeIdentityUseCases(repo: IdentityRepository) {
       repo.listUsers({ ...query, search: query.search?.trim() || undefined, limit: Math.min(Math.max(query.limit, 1), 100) }),
     changeRole: (userId: string, role: Role) => repo.changeRole(userId, role),
     changeStatus: (userId: string, status: UserStatus) => repo.changeStatus(userId, status),
+    uploadAvatar: (dataUrl: string) => {
+      if (!/^data:image\/(png|jpeg|webp|gif);base64,/.test(dataUrl)) throw new Error('avatar_format')
+      return repo.uploadAvatar(dataUrl)
+    },
+    removeAvatar: () => repo.removeAvatar(),
+    publicProfile: (userId: string) => repo.publicProfile(userId),
   }
 }
 

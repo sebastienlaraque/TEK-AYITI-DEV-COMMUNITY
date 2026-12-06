@@ -1,0 +1,29 @@
+import { camelize, query } from '@/shared/lib/camelize'
+import { http } from '@/shared/lib/http'
+
+import type { CommunityRepository } from '../application/ports'
+import type { TopicInput } from '../domain/community'
+
+const topicBody = (i: TopicInput) => ({ title: i.title, body: i.body, tags: i.tags, exercise_id: i.exerciseId ?? null })
+
+export const httpCommunityRepository: CommunityRepository = {
+  topics: async (p) => camelize(await http.get(`/community/topics/${query({ search: p.search, tag: p.tag, offset: p.offset })}`)),
+  topic: async (id) => camelize(await http.get(`/community/topics/${id}/`)),
+  createTopic: async (i) => camelize(await http.post('/community/topics/', topicBody(i))),
+  updateTopic: async (id, i) => camelize(await http.request(`/community/topics/${id}/`, 'PUT', topicBody(i))),
+  deleteTopic: (id) => http.request(`/community/topics/${id}/`, 'DELETE'),
+  moderate: async (id, changes) => camelize(await http.post(`/community/topics/${id}/moderate/`, changes)),
+  markSolution: async (id, replyId) => camelize(await http.post(`/community/topics/${id}/solution/`, { reply_id: replyId })),
+  reply: async (topicId, body) => camelize(await http.post(`/community/topics/${topicId}/replies/`, { body })),
+  editReply: async (id, body) => camelize(await http.request(`/community/replies/${id}/`, 'PUT', { body })),
+  deleteReply: (id) => http.request(`/community/replies/${id}/`, 'DELETE'),
+  hideReply: async (id, hidden) => camelize(await http.post(`/community/replies/${id}/hide/`, { hidden })),
+  thread: async (exerciseId, studentId) => camelize(await http.get(`/exercises/${exerciseId}/messages/${query({ student_id: studentId })}`)),
+  send: async (exerciseId, content, studentId) =>
+    camelize(await http.post(`/exercises/${exerciseId}/messages/`, { content, student_id: studentId ?? null })),
+  inbox: async () => camelize(await http.get('/conversations/')),
+  unread: async () => (await http.get<{ unread: number }>('/conversations/unread/')).unread,
+  report: async (targetType, targetId, reason) => {
+    await http.post('/reports/', { target_type: targetType, target_id: targetId, reason })
+  },
+}

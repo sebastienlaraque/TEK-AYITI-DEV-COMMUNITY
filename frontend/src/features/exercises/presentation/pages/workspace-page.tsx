@@ -1,9 +1,10 @@
-import { ArrowLeft, Clock, Lightbulb, Play, RotateCcw, Send } from 'lucide-react'
+import { ArrowLeft, Clock, Lightbulb, MessageSquare, Play, RotateCcw, Send } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 
 import { useDependencies } from '@/app/dependencies'
+import { ThreadPanel } from '@/features/community/presentation/thread-panel'
 import { errorMessage } from '@/shared/lib/error-message'
 import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
@@ -91,6 +92,16 @@ function Editor({ w, onLocked }: { w: Workspace; onLocked: () => void }) {
               ))}
             </ul>
           )}
+        </Card>
+        <Card className="p-0">
+          <details>
+            <summary className="flex cursor-pointer items-center gap-2 p-4 text-sm font-bold">
+              <MessageSquare className="size-4" aria-hidden /> {t('messages.askTeacher')}
+            </summary>
+            <div className="border-t border-border p-4">
+              <ThreadPanel exerciseId={w.exercise.id} compact />
+            </div>
+          </details>
         </Card>
       </div>
 

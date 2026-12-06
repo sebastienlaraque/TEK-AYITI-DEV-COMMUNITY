@@ -29,8 +29,25 @@ export function useRegister() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: RegisterInput) => identity.register(input),
-    onSuccess: (user) => qc.setQueryData(identityKeys.me, user),
+    onSuccess: (user) => {
+      if (user.status === 'active') qc.setQueryData(identityKeys.me, user)  // compte en attente : pas de session
+    },
   })
+}
+
+export function useAvatar() {
+  const { identity } = useDependencies()
+  const qc = useQueryClient()
+  const onSuccess = () => qc.invalidateQueries({ queryKey: identityKeys.me })
+  return {
+    upload: useMutation({ mutationFn: (dataUrl: string) => identity.uploadAvatar(dataUrl), onSuccess }),
+    remove: useMutation({ mutationFn: () => identity.removeAvatar(), onSuccess }),
+  }
+}
+
+export function usePublicProfile(userId: string) {
+  const { identity } = useDependencies()
+  return useQuery({ queryKey: ['identity', 'profile', userId], queryFn: () => identity.publicProfile(userId) })
 }
 
 export function useLogout() {

@@ -1,5 +1,5 @@
 import type { IdentityRepository } from '@/features/identity/application/ports'
-import type { User } from '@/features/identity/domain/user'
+import type { PublicProfile, User } from '@/features/identity/domain/user'
 import { ApiError } from '@/shared/lib/http'
 
 export const PASSWORD = 'Kokoye-Lanmè-2026!'
@@ -7,7 +7,8 @@ export const PASSWORD = 'Kokoye-Lanmè-2026!'
 export function makeUser(over: Partial<User> = {}): User {
   return {
     id: '11111111-1111-4111-8111-111111111111', email: 'ana@example.com', fullName: 'Ana Pierre', role: 'student',
-    status: 'active', bio: '', preferredLanguage: 'fr', createdAt: new Date('2026-01-01T00:00:00Z'), ...over,
+    status: 'active', bio: '', preferredLanguage: 'fr', createdAt: new Date('2026-01-01T00:00:00Z'), groupName: '',
+    avatarVersion: 0, ...over,
   }
 }
 
@@ -61,5 +62,17 @@ export class FakeIdentityRepository implements IdentityRepository {
     const u = this.users.find((x) => x.id === userId)!
     u.status = status
     return u
+  }
+  async uploadAvatar() {
+    this.current = { ...(this.current as User), avatarVersion: (this.current?.avatarVersion ?? 0) + 1 }
+    return this.current.avatarVersion
+  }
+  async removeAvatar() {}
+  async publicProfile(userId: string): Promise<PublicProfile> {
+    const u = this.users.find((x) => x.id === userId) ?? (this.current as User)
+    return {
+      id: u.id, fullName: u.fullName, role: u.role, bio: u.bio, groupName: u.groupName, avatarVersion: u.avatarVersion,
+      createdAt: null, stats: { exercisesDone: 2, points: 150, authoredExercises: 0, topics: 1, projects: 0 }, projects: [],
+    }
   }
 }

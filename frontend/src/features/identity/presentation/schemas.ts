@@ -20,6 +20,7 @@ export const profileSchema = z.object({
   fullName: z.string().trim().min(2, 'validation.nameLength').max(120, 'validation.nameLength'),
   bio: z.string().max(500, 'validation.bioMax'),
   preferredLanguage: z.enum(['fr', 'en', 'ht']),
+  groupName: z.string().max(100),
 })
 
 export const changePasswordSchema = z.object({

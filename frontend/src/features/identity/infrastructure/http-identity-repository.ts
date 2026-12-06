@@ -1,3 +1,4 @@
+import { camelize } from '@/shared/lib/camelize'
 import { ApiError, http } from '@/shared/lib/http'
 
 import type { IdentityRepository } from '../application/ports'
@@ -16,12 +17,13 @@ export const httpIdentityRepository: IdentityRepository = {
   register: async ({ email, fullName, password }) =>
     toUser(await http.post('/auth/register/', { email, full_name: fullName, password })),
   logout: () => http.post('/auth/logout/'),
-  updateProfile: async ({ fullName, bio, preferredLanguage }) =>
+  updateProfile: async ({ fullName, bio, preferredLanguage, groupName }) =>
     toUser(
       await http.patch('/me/', {
         ...(fullName !== undefined && { full_name: fullName }),
         ...(bio !== undefined && { bio }),
         ...(preferredLanguage !== undefined && { preferred_language: preferredLanguage }),
+        ...(groupName !== undefined && { group_name: groupName }),
       }),
     ),
   changePassword: (current, next) => http.post('/me/password/', { current_password: current, new_password: next }),
@@ -36,4 +38,7 @@ export const httpIdentityRepository: IdentityRepository = {
   },
   changeRole: async (userId, role) => toUser(await http.post(`/users/${userId}/role/`, { role })),
   changeStatus: async (userId, status) => toUser(await http.post(`/users/${userId}/status/`, { status })),
+  uploadAvatar: async (dataUrl) => (await http.request<{ avatar_version: number }>('/me/avatar/', 'PUT', { image: dataUrl })).avatar_version,
+  removeAvatar: () => http.request('/me/avatar/', 'DELETE'),
+  publicProfile: async (userId) => camelize(await http.get(`/users/${userId}/profile/`)),
 }

@@ -33,7 +33,7 @@ function UiSync() {
   return null
 }
 
-export function Providers({ children, deps, client }: { children: ReactNode; deps?: Dependencies; client?: QueryClient }) {
+export function Providers({ children, deps, client }: { children: ReactNode; deps?: Partial<Dependencies>; client?: QueryClient }) {
   const [queryClient] = useState(() => client ?? makeQueryClient())
   const i18n = initI18n(useUiStore.getState().language)
   return (

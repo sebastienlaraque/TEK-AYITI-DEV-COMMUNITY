@@ -12,13 +12,13 @@
 | 6 | PostgreSQL (scripts, base, utilisateur) | ✅ |
 | 7 | Shared Kernel + design system | ✅ |
 | 8 | Identity | ✅ |
-| 9 | Learning | ⏳ |
+| 9 | Learning | ✅ (dossiers, progression, palmarès, suivi) |
 | 10 | Exercises (Pyodide) | ✅ (backend, écrans, exécuteur) |
-| 11 | Community | ⏳ |
-| 12 | Projects | ⏳ |
-| 13 | Admin Content | ⏳ |
-| 14 | Intégration complète | ⏳ |
-| 15 | Tests et audit de sécurité | ⏳ |
+| 11 | Community | ✅ (forum, discussions privées) |
+| 12 | Projects | ✅ |
+| 13 | Admin Content | ✅ (modération, import, réglages, audit, tableau de bord) |
+| 14 | Intégration complète | ✅ (plus aucune tuile « Bientôt disponible ») |
+| 15 | Tests et audit de sécurité | ⏳ (tests ✅ : 140 backend, 79 frontend, e2e ; audit de sécurité à faire) |
 | 16 | Documentation | ⏳ |
 | 17 | Publication GitHub | ⏳ |
 
@@ -36,11 +36,18 @@ dans le service `executor/` (processus séparé de Django, bac à sable repris d
 | 5 | Espace étudiant : brouillon auto, chronomètre serveur, Exécuter, Soumettre, quota, soumission finale verrouillée, limite de temps + soumission auto | exercises | ✅ |
 | 6 | Notation pondérée, meilleur score, historique et détail des soumissions | exercises | ✅ |
 | 7 | Mentor : soumissions par exercice, rouvrir une tentative, suppression de soumission (admin) | exercises | ✅ |
-| 8 | Dossiers imbriqués d'exercices | learning (parcours/modules) | ⏳ |
-| 9 | Ma progression, palmarès | learning / exercises | ⏳ |
-| 10 | Suivi en direct (code de l'élève, dernier essai, inactivité) | exercises (mentor) | ⏳ |
-| 11 | Suivi admin des étudiants et des mentors, tableau de bord | admin_content | ⏳ |
-| 12 | Import d'un dossier de tests + génération automatique d'exercices (AST, cache) | admin_content | ⏳ |
-| 13 | Discussions étudiant ↔ auteur de l'exercice, non-lus | community | ⏳ |
-| 14 | Profil public, avatar | identity | ⏳ |
-| 15 | Réglages (approbation des inscriptions), journal d'audit | admin_content | ⏳ |
+| 8 | Dossiers imbriqués d'exercices | learning (parcours/modules) | ✅ |
+| 9 | Ma progression, palmarès | learning / exercises | ✅ |
+| 10 | Suivi en direct (code de l'élève, dernier essai, inactivité) | exercises (mentor) | ✅ |
+| 11 | Suivi admin des étudiants et des mentors, tableau de bord | admin_content | ✅ |
+| 12 | Import d'un dossier de tests + génération automatique d'exercices (AST, cache) | admin_content | ✅ |
+| 13 | Discussions étudiant ↔ auteur de l'exercice, non-lus | community | ✅ |
+| 14 | Profil public, avatar | identity | ✅ |
+| 15 | Réglages (approbation des inscriptions), journal d'audit | admin_content | ✅ |
+
+## Super administrateur Django (2026-12-06)
+
+- `/django-admin/` : réservé aux comptes `is_superuser` **et** rôle admin, actifs ; même anti force brute que l'API.
+- Créer : `python manage.py createsuperuser` (politique de mot de passe du domaine) ou
+  `python manage.py set_role <email> admin --superuser` pour un compte existant.
+- Rétrograder un compte (rôle ≠ admin) retire aussi `is_superuser`.

@@ -19,7 +19,10 @@ export function ManageListPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-extrabold">{t('exercises.manageTitle')}</h1>
-        <Button asChild variant="accent"><Link to="/gestion/exercices/nouveau"><Plus className="size-4" aria-hidden /> {t('exercises.newExercise')}</Link></Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline"><Link to="/gestion/import">{t('admin.import.title')}</Link></Button>
+          <Button asChild variant="accent"><Link to="/gestion/exercices/nouveau"><Plus className="size-4" aria-hidden /> {t('exercises.newExercise')}</Link></Button>
+        </div>
       </div>
       <label className="inline-flex items-center gap-2 text-sm">
         <input type="checkbox" className="size-4" checked={mine} onChange={(e) => setMine(e.target.checked)} /> {t('exercises.mine')}
@@ -49,6 +52,7 @@ export function ManageListPage() {
                     <td className="space-x-2 whitespace-nowrap px-4 py-3 text-right">
                       <Button asChild variant="outline" size="sm"><Link to={`/gestion/exercices/${e.id}`}>{e.canEdit ? t('exercises.edit') : t('exercises.view')}</Link></Button>
                       {e.canEdit && <Button asChild variant="ghost" size="sm"><Link to={`/gestion/exercices/${e.id}/soumissions`}>{t('exercises.submissions')}</Link></Button>}
+                      {e.canEdit && <Button asChild variant="ghost" size="sm"><Link to={`/gestion/exercices/${e.id}/direct`}>{t('live.short')}</Link></Button>}
                     </td>
                   </tr>
                 ))}

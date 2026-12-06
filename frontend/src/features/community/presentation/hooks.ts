@@ -1,0 +1,92 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+
+import { useDependencies } from '@/app/dependencies'
+
+import type { TopicInput } from '../domain/community'
+
+export const communityKeys = {
+  topics: (search: string, tag: string, offset: number) => ['community', 'topics', search, tag, offset] as const,
+  topic: (id: string) => ['community', 'topic', id] as const,
+  thread: (exerciseId: string, studentId?: string) => ['community', 'thread', exerciseId, studentId ?? 'me'] as const,
+  inbox: ['community', 'inbox'] as const,
+  unread: ['community', 'unread'] as const,
+}
+
+export function useTopics(search: string, tag: string, offset: number) {
+  const { community } = useDependencies()
+  return useQuery({
+    queryKey: communityKeys.topics(search, tag, offset),
+    queryFn: () => community.topics({ search: search || undefined, tag: tag || undefined, offset }),
+  })
+}
+
+export function useTopic(id: string) {
+  const { community } = useDependencies()
+  return useQuery({ queryKey: communityKeys.topic(id), queryFn: () => community.topic(id) })
+}
+
+export function useSaveTopic() {
+  const { community } = useDependencies()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: TopicInput }) => (id ? community.updateTopic(id, input) : community.createTopic(input)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['community'] }),
+  })
+}
+
+export function useTopicActions(id: string) {
+  const { community } = useDependencies()
+  const qc = useQueryClient()
+  const onSuccess = () => qc.invalidateQueries({ queryKey: ['community'] })
+  return {
+    remove: useMutation({ mutationFn: () => community.deleteTopic(id), onSuccess }),
+    moderate: useMutation({ mutationFn: (c: { pinned?: boolean; locked?: boolean; hidden?: boolean }) => community.moderate(id, c), onSuccess }),
+    solution: useMutation({ mutationFn: (replyId: string | null) => community.markSolution(id, replyId), onSuccess }),
+    reply: useMutation({ mutationFn: (body: string) => community.reply(id, body), onSuccess }),
+    editReply: useMutation({ mutationFn: (v: { id: string; body: string }) => community.editReply(v.id, v.body), onSuccess }),
+    deleteReply: useMutation({ mutationFn: (replyId: string) => community.deleteReply(replyId), onSuccess }),
+    hideReply: useMutation({ mutationFn: (v: { id: string; hidden: boolean }) => community.hideReply(v.id, v.hidden), onSuccess }),
+  }
+}
+
+export function useThread(exerciseId: string, studentId?: string) {
+  const { community } = useDependencies()
+  const qc = useQueryClient()
+  return useQuery({
+    queryKey: communityKeys.thread(exerciseId, studentId),
+    queryFn: async () => {
+      const thread = await community.thread(exerciseId, studentId)
+      void qc.invalidateQueries({ queryKey: communityKeys.unread })
+      return thread
+    },
+    refetchInterval: 15_000,
+  })
+}
+
+export function useSendMessage(exerciseId: string, studentId?: string) {
+  const { community } = useDependencies()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (content: string) => community.send(exerciseId, content, studentId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: communityKeys.thread(exerciseId, studentId) }),
+  })
+}
+
+export function useInbox() {
+  const { community } = useDependencies()
+  return useQuery({ queryKey: communityKeys.inbox, queryFn: () => community.inbox(), refetchInterval: 30_000 })
+}
+
+/** Nombre de messages non lus (badge de la navigation), rafraîchi toutes les 60 s. */
+export function useUnread(enabled: boolean) {
+  const { community } = useDependencies()
+  return useQuery({ queryKey: communityKeys.unread, queryFn: () => community.unread(), enabled, refetchInterval: 60_000 })
+}
+
+export function useReport() {
+  const { community } = useDependencies()
+  return useMutation({
+    mutationFn: (v: { targetType: 'topic' | 'reply' | 'project' | 'feedback'; targetId: string; reason: string }) =>
+      community.report(v.targetType, v.targetId, v.reason),
+  })
+}

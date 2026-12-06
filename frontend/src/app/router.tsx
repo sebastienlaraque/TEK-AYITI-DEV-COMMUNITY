@@ -1,19 +1,14 @@
+import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createBrowserRouter, Link, type RouteObject } from 'react-router-dom'
 
-import { CatalogPage } from '@/features/exercises/presentation/pages/catalog-page'
-import { ExerciseEditorPage } from '@/features/exercises/presentation/pages/exercise-editor-page'
-import { ExerciseSubmissionsPage } from '@/features/exercises/presentation/pages/exercise-submissions-page'
-import { ManageListPage } from '@/features/exercises/presentation/pages/manage-list-page'
-import { SubmissionPage } from '@/features/exercises/presentation/pages/submission-page'
-import { WorkspacePage } from '@/features/exercises/presentation/pages/workspace-page'
+import type { Role } from '@/features/identity/domain/user'
 import { GuestOnly, RequireAuth } from '@/features/identity/presentation/guards'
-import { AdminUsersPage } from '@/features/identity/presentation/pages/admin-users-page'
 import { DashboardPage } from '@/features/identity/presentation/pages/dashboard-page'
 import { LoginPage } from '@/features/identity/presentation/pages/login-page'
 import { ForgotPasswordPage, ResetPasswordPage } from '@/features/identity/presentation/pages/password-reset-pages'
-import { ProfilePage } from '@/features/identity/presentation/pages/profile-page'
 import { RegisterPage } from '@/features/identity/presentation/pages/register-page'
+import { LoadingState } from '@/shared/ui/states'
 
 import { LandingPage } from './landing-page'
 import { AppLayout } from './layout'
@@ -28,6 +23,64 @@ function NotFound() {
   )
 }
 
+/** Page chargée à la demande (un fichier JS par groupe de pages) : le premier affichage reste léger. */
+function load<M>(loader: () => Promise<M>, pick: (m: M) => ComponentType): LazyExoticComponent<ComponentType> {
+  return lazy(async () => ({ default: pick(await loader()) }))
+}
+
+const exercises = () => import('@/features/exercises/presentation/pages')
+const learning = () => import('@/features/learning/presentation/pages')
+const community = () => import('@/features/community/presentation/pages')
+const projects = () => import('@/features/projects/presentation/pages/projects-pages')
+const admin = () => import('@/features/admin/presentation/pages')
+const identity = () => import('@/features/identity/presentation/pages/lazy')
+
+const P = {
+  catalog: load(exercises, (m) => m.CatalogPage),
+  workspace: load(exercises, (m) => m.WorkspacePage),
+  submission: load(exercises, (m) => m.SubmissionPage),
+  manageList: load(exercises, (m) => m.ManageListPage),
+  editor: load(exercises, (m) => m.ExerciseEditorPage),
+  submissions: load(exercises, (m) => m.ExerciseSubmissionsPage),
+  live: load(exercises, (m) => m.LivePage),
+  paths: load(learning, (m) => m.PathsPage),
+  progress: load(learning, (m) => m.ProgressPage),
+  leaderboard: load(learning, (m) => m.LeaderboardPage),
+  students: load(learning, (m) => m.StudentsPage),
+  student: load(learning, (m) => m.StudentDetailPage),
+  teachers: load(learning, (m) => m.TeachersPage),
+  community: load(community, (m) => m.CommunityPage),
+  topic: load(community, (m) => m.TopicPage),
+  topicEditor: load(community, (m) => m.TopicEditorPage),
+  inbox: load(community, (m) => m.InboxPage),
+  thread: load(community, (m) => m.ThreadPage),
+  projects: load(projects, (m) => m.ProjectsPage),
+  project: load(projects, (m) => m.ProjectPage),
+  projectEditor: load(projects, (m) => m.ProjectEditorPage),
+  adminHome: load(admin, (m) => m.AdminDashboardPage),
+  moderation: load(admin, (m) => m.ModerationPage),
+  audit: load(admin, (m) => m.AuditPage),
+  settings: load(admin, (m) => m.SettingsPage),
+  importer: load(admin, (m) => m.ImportPage),
+  profile: load(identity, (m) => m.ProfilePage),
+  publicProfile: load(identity, (m) => m.PublicProfilePage),
+  users: load(identity, (m) => m.AdminUsersPage),
+}
+
+const STAFF: Role[] = ['mentor', 'admin']
+const ADMIN: Role[] = ['admin']
+
+function auth(path: string, Page: ComponentType, roles?: Role[]): RouteObject {
+  return {
+    path,
+    element: (
+      <RequireAuth roles={roles}>
+        <Suspense fallback={<LoadingState />}><Page /></Suspense>
+      </RequireAuth>
+    ),
+  }
+}
+
 export const routes: RouteObject[] = [
   {
     element: <AppLayout />,
@@ -38,15 +91,42 @@ export const routes: RouteObject[] = [
       { path: '/mot-de-passe-oublie', element: <ForgotPasswordPage /> },
       { path: '/reinitialiser-mot-de-passe', element: <ResetPasswordPage /> },
       { path: '/tableau-de-bord', element: <RequireAuth><DashboardPage /></RequireAuth> },
-      { path: '/profil', element: <RequireAuth><ProfilePage /></RequireAuth> },
-      { path: '/exercices', element: <RequireAuth><CatalogPage /></RequireAuth> },
-      { path: '/exercices/:id', element: <RequireAuth roles={['student']}><WorkspacePage /></RequireAuth> },
-      { path: '/soumissions/:id', element: <RequireAuth><SubmissionPage /></RequireAuth> },
-      { path: '/gestion/exercices', element: <RequireAuth roles={['mentor', 'admin']}><ManageListPage /></RequireAuth> },
-      { path: '/gestion/exercices/nouveau', element: <RequireAuth roles={['mentor', 'admin']}><ExerciseEditorPage /></RequireAuth> },
-      { path: '/gestion/exercices/:id', element: <RequireAuth roles={['mentor', 'admin']}><ExerciseEditorPage /></RequireAuth> },
-      { path: '/gestion/exercices/:id/soumissions', element: <RequireAuth roles={['mentor', 'admin']}><ExerciseSubmissionsPage /></RequireAuth> },
-      { path: '/admin/utilisateurs', element: <RequireAuth roles={['admin']}><AdminUsersPage /></RequireAuth> },
+      auth('/profil', P.profile),
+      auth('/membres/:id', P.publicProfile),
+      // exercices
+      auth('/exercices', P.catalog),
+      auth('/exercices/:id', P.workspace, ['student']),
+      auth('/soumissions/:id', P.submission),
+      auth('/gestion/exercices', P.manageList, STAFF),
+      auth('/gestion/exercices/nouveau', P.editor, STAFF),
+      auth('/gestion/exercices/:id', P.editor, STAFF),
+      auth('/gestion/exercices/:id/soumissions', P.submissions, STAFF),
+      auth('/gestion/exercices/:id/direct', P.live, STAFF),
+      auth('/gestion/import', P.importer, STAFF),
+      // parcours et suivi
+      auth('/parcours', P.paths),
+      auth('/progression', P.progress, ['student']),
+      auth('/palmares', P.leaderboard),
+      auth('/suivi', P.students, STAFF),
+      auth('/suivi/etudiants/:id', P.student, STAFF),
+      // communauté et projets
+      auth('/communaute', P.community),
+      auth('/communaute/nouveau', P.topicEditor),
+      auth('/communaute/:id', P.topic),
+      auth('/communaute/:id/modifier', P.topicEditor),
+      auth('/messages', P.inbox),
+      auth('/messages/:exerciseId', P.thread),
+      auth('/projets', P.projects),
+      auth('/projets/nouveau', P.projectEditor),
+      auth('/projets/:id', P.project),
+      auth('/projets/:id/modifier', P.projectEditor),
+      // modération et administration
+      auth('/moderation', P.moderation, STAFF),
+      auth('/admin', P.adminHome, ADMIN),
+      auth('/admin/utilisateurs', P.users, ADMIN),
+      auth('/admin/professeurs', P.teachers, ADMIN),
+      auth('/admin/journal', P.audit, ADMIN),
+      auth('/admin/reglages', P.settings, ADMIN),
       { path: '*', element: <NotFound /> },
     ],
   },

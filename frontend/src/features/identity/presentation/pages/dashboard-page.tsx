@@ -1,4 +1,7 @@
-import { BookOpen, Code2, FolderGit2, GraduationCap, Layers, MessagesSquare, ShieldCheck, Users, type LucideIcon } from 'lucide-react'
+import {
+  BarChart3, BookOpen, Code2, FileUp, FolderGit2, GraduationCap, LayoutDashboard, Mail, MessagesSquare, ShieldCheck, Trophy, Users,
+  type LucideIcon,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
@@ -11,28 +14,41 @@ import { useCurrentUser } from '../hooks'
 interface Tile {
   key: string
   icon: LucideIcon
-  to?: string
+  to: string
 }
+
+const common: Tile[] = [
+  { key: 'community', icon: MessagesSquare, to: '/communaute' },
+  { key: 'projects', icon: FolderGit2, to: '/projets' },
+  { key: 'messages', icon: Mail, to: '/messages' },
+]
 
 const TILES: Record<Role, Tile[]> = {
   student: [
-    { key: 'learning', icon: BookOpen },
+    { key: 'learning', icon: BookOpen, to: '/parcours' },
     { key: 'exercises', icon: Code2, to: '/exercices' },
-    { key: 'community', icon: MessagesSquare },
-    { key: 'projects', icon: FolderGit2 },
+    { key: 'progress', icon: BarChart3, to: '/progression' },
+    { key: 'leaderboard', icon: Trophy, to: '/palmares' },
+    ...common,
   ],
   mentor: [
     { key: 'exercises', icon: Code2, to: '/gestion/exercices' },
-    { key: 'mentoring', icon: GraduationCap },
-    { key: 'community', icon: MessagesSquare },
-    { key: 'projects', icon: FolderGit2 },
+    { key: 'learning', icon: BookOpen, to: '/parcours' },
+    { key: 'mentoring', icon: GraduationCap, to: '/suivi' },
+    { key: 'content', icon: FileUp, to: '/gestion/import' },
+    { key: 'moderation', icon: ShieldCheck, to: '/moderation' },
+    { key: 'leaderboard', icon: Trophy, to: '/palmares' },
+    ...common,
   ],
   admin: [
+    { key: 'admin', icon: LayoutDashboard, to: '/admin' },
     { key: 'manageUsers', icon: Users, to: '/admin/utilisateurs' },
     { key: 'exercises', icon: Code2, to: '/gestion/exercices' },
-    { key: 'content', icon: Layers },
-    { key: 'moderation', icon: ShieldCheck },
-    { key: 'projects', icon: FolderGit2 },
+    { key: 'content', icon: FileUp, to: '/gestion/import' },
+    { key: 'mentoring', icon: GraduationCap, to: '/suivi' },
+    { key: 'moderation', icon: ShieldCheck, to: '/moderation' },
+    { key: 'learning', icon: BookOpen, to: '/parcours' },
+    ...common,
   ],
 }
 
@@ -50,26 +66,17 @@ export function DashboardPage() {
         <p className="mt-2 text-slate-200">{t(intro)}</p>
       </header>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {TILES[user.role].map(({ key, icon: Icon, to }) => {
-          const body = (
-            <Card className="h-full space-y-3 transition-colors hover:border-accent">
-              <Icon className="size-6 text-accent" aria-hidden />
-              <h2 className="font-bold">{t(`dashboard.${key}`)}</h2>
-              {!to && <p className="inline-block rounded-full bg-surface-muted px-2 py-0.5 text-xs text-muted-foreground">{t('dashboard.comingSoon')}</p>}
-            </Card>
-          )
-          return (
-            <li key={key}>
-              {to ? (
-                <Link to={to} className="block h-full rounded-2xl">
-                  {body}
-                </Link>
-              ) : (
-                body
-              )}
-            </li>
-          )
-        })}
+        {TILES[user.role].map(({ key, icon: Icon, to }) => (
+          <li key={key}>
+            <Link to={to} className="block h-full rounded-2xl">
+              <Card className="h-full space-y-2 transition-colors hover:border-accent">
+                <Icon className="size-6 text-accent" aria-hidden />
+                <h2 className="font-bold">{t(`dashboard.${key}`)}</h2>
+                <p className="text-sm text-muted-foreground">{t(`dashboard.${key}Help`)}</p>
+              </Card>
+            </Link>
+          </li>
+        ))}
       </ul>
     </div>
   )

@@ -1,3 +1,4 @@
+import { camelize } from '@/shared/lib/camelize'
 import { http } from '@/shared/lib/http'
 
 import type { ExerciseInput, ExercisesRepository, TestFileInput } from '../application/ports'
@@ -58,4 +59,5 @@ export const httpExercisesRepository: ExercisesRepository = {
   reopen: async (exerciseId, studentId) => {
     await http.post(`/manage/exercises/${exerciseId}/students/${studentId}/reopen/`)
   },
+  live: async (id) => camelize(await http.get(`/manage/exercises/${id}/live/`)),
 }

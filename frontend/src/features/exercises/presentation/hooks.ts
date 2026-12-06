@@ -151,6 +151,12 @@ export function useExerciseSubmissions(id: string) {
   return useQuery({ queryKey: exerciseKeys.submissions(id), queryFn: () => exercises.exerciseSubmissions(id) })
 }
 
+/** Suivi en direct : rafraîchi toutes les 5 s tant que la page est ouverte. */
+export function useLive(id: string) {
+  const { exercises } = useDependencies()
+  return useQuery({ queryKey: ['exercises', 'live', id], queryFn: () => exercises.live(id), refetchInterval: 5000 })
+}
+
 export function useReopen(exerciseId: string) {
   const { exercises } = useDependencies()
   const invalidate = useInvalidateManaged()
