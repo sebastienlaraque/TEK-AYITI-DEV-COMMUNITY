@@ -12,4 +12,5 @@ urlpatterns = [
     path("manage/import/preview/", v.ImportPreviewView.as_view(), name="import-preview"),
     path("manage/import/apply/", v.ImportApplyView.as_view(), name="import-apply"),
     path("manage/generate/", v.GenerateView.as_view(), name="generate"),
+    path("manage/exercise-metadata/", v.MetadataView.as_view(), name="exercise-metadata"),
 ]

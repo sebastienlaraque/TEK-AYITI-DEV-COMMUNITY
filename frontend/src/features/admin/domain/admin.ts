@@ -69,7 +69,31 @@ export interface ImportChoice {
   title: string
   difficulty: 'easy' | 'medium' | 'hard'
   maxAttempts: number
+  /** Renseignés après « Fiche IA » puis relus par le professeur. */
+  description?: string
+  instructions?: string
+  hints?: string[]
 }
+
+export interface ExerciseMetadata {
+  title: string
+  description: string
+  instructions: string[]
+  difficulty: 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED'
+  hints: string[]
+  missing: string[]
+}
+
+export interface MetadataResult {
+  metadata: ExerciseMetadata
+  appDifficulty: 'easy' | 'medium' | 'hard'
+  /** ai : nouvelle génération ; cache : déjà générée (aucun coût) ; rules : déduite des tests sans IA */
+  source: 'ai' | 'cache' | 'rules'
+  warnings: string[]
+  filesUsed: string[]
+}
+
+export const numbered = (lines: string[]) => lines.map((l, i) => `${i + 1}. ${l}`).join('\n')
 
 export interface CreatedExercise {
   id: string

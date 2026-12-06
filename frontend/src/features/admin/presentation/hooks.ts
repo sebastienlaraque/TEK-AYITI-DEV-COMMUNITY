@@ -56,6 +56,13 @@ export function useImport() {
   }
 }
 
+export function useExerciseMetadata() {
+  const { admin } = useDependencies()
+  return useMutation({
+    mutationFn: (v: { source: ImportSource; exercisePath?: string; force?: boolean }) => admin.metadata(v.source, v.exercisePath, v.force),
+  })
+}
+
 export function useGenerate() {
   const { admin } = useDependencies()
   return useMutation({ mutationFn: (v: { content: string; path: string; hidden: boolean }) => admin.generate(v.content, v.path, v.hidden) })

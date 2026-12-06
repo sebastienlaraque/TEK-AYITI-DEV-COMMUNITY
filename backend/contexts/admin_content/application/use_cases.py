@@ -1,5 +1,6 @@
 """Use cases Admin Content : modération, réglages, journal d'audit, tableau de bord, import d'exercices."""
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
@@ -9,13 +10,16 @@ from shared.domain.actor import Actor
 from shared.domain.errors import NotFound, PermissionDenied, ValidationError
 from shared.domain.ids import new_id
 
-from ..domain import generator, importer, testtools
+from ..domain import generator, importer, metadata, testtools
 from ..domain.model import Dashboard, Decision, Report, ReportStatus, TargetType
 from ..domain.ports import (
     AuditEntry,
     AuditTrail,
     ContentGateway,
     ExerciseFactory,
+    MetadataCache,
+    MetadataModel,
+    MetadataModelError,
     PlatformReader,
     ReportRepository,
     Settings,
@@ -138,6 +142,58 @@ def _public(ex: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+class ExerciseMetadata:
+    """Propose titre, description, consignes, difficulté et indices pour UN exercice.
+
+    Une seule requête au modèle par contenu d'exercice : le résultat est mis en cache par empreinte du contexte
+    et n'est jamais régénéré à la consultation (force=True pour un nouvel essai explicite). Sans clé d'API,
+    ou si le modèle échoue, repli sur l'analyse statique des tests (aucun coût).
+    """
+
+    def __init__(self, model: MetadataModel, cache: MetadataCache) -> None:
+        self.model, self.cache = model, cache
+
+    def generate(self, actor: Actor, files: dict[str, str], *, solution_code: str = "", force: bool = False,
+                 use_ai: bool = True) -> dict[str, Any]:
+        _require_staff(actor)
+        ctx = metadata.build_context(files)
+        if not ctx.tests:
+            raise ValidationError("Aucun fichier de test : impossible de déduire les exigences de l'exercice.")
+        cached = None if force else self.cache.get(ctx.fingerprint)
+        if cached is not None:
+            meta, source = metadata.parse(cached["metadata"]), "cache"
+        else:
+            meta, source = self._produce(ctx, use_ai)
+        warnings = metadata.review(meta, ctx, solution_code)
+        return {"metadata": meta.as_dict(), "app_difficulty": metadata.TO_APP_DIFFICULTY[meta.difficulty],
+                "source": source, "warnings": warnings, "files_used": ctx.files_used, "fingerprint": ctx.fingerprint}
+
+    def _produce(self, ctx: metadata.MetadataContext, use_ai: bool) -> tuple[metadata.Metadata, str]:
+        if use_ai and self.model.available():
+            try:
+                answer = self.model.generate(ctx.text)
+                meta = metadata.parse(answer.data)
+                self.cache.put(ctx.fingerprint, {"metadata": meta.as_dict()}, source="ai", model=answer.model,
+                               input_tokens=answer.input_tokens, output_tokens=answer.output_tokens)
+                return meta, "ai"
+            except MetadataModelError as e:  # rien n'est mis en cache : un nouvel essai reste possible
+                fallback = self._rules(ctx)
+                fallback.missing.append(f"Génération IA indisponible ({e}) : texte déduit des tests.")
+                return fallback, "rules"
+        meta = self._rules(ctx)
+        self.cache.put(ctx.fingerprint, {"metadata": meta.as_dict()}, source="rules", model="", input_tokens=0,
+                       output_tokens=0)
+        return meta, "rules"
+
+    @staticmethod
+    def _rules(ctx: metadata.MetadataContext) -> metadata.Metadata:
+        """Repli sans IA : le générateur déterministe repris de l'ancien projet."""
+        g = generator.generate(ctx.tests[0], "test_exercice.py")
+        steps = [re.sub(r"^\d+\.\s*", "", s) for s in g.instructions.splitlines() if s.strip()]
+        return metadata.Metadata(title=g.title, description=g.description, instructions=steps, difficulty="BEGINNER",
+                                 hints=[], missing=list(g.review_reasons))
+
+
 class Importing:
     def __init__(self, factory: ExerciseFactory, audit: AuditTrail) -> None:
         self.factory, self.audit = factory, audit
@@ -174,7 +230,9 @@ class Importing:
             tests = [t for t in ex["tests"] if not testtools.analyze(t["content"])["errors"]]
             data = {
                 "title": title, "short_description": str(o.get("short_description", ex["short_description"]))[:300],
-                "instructions": ex["instructions"], "starter_code": ex["starter_code"],
+                "instructions": str(o.get("instructions") or ex["instructions"])[:20000],
+                "hints": [str(h).strip()[:300] for h in (o.get("hints") or []) if str(h).strip()][:5],
+                "starter_code": ex["starter_code"],
                 "solution_code": ex["solution_code"], "student_filename": ex["student_filename"],
                 "max_attempts": attempts,
                 "difficulty": o.get("difficulty") if o.get("difficulty") in DIFFICULTIES else ex["difficulty"],

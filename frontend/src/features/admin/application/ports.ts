@@ -1,6 +1,8 @@
 import type { Page } from '@/features/identity/domain/user'
 
-import type { AuditEntry, CreatedExercise, Dashboard, Generated, ImportChoice, ImportFile, ImportPreview, ReportItem } from '../domain/admin'
+import type {
+  AuditEntry, CreatedExercise, Dashboard, Generated, ImportChoice, ImportFile, ImportPreview, MetadataResult, ReportItem,
+} from '../domain/admin'
 
 export interface ImportSource {
   files: ImportFile[]
@@ -17,4 +19,5 @@ export interface AdminRepository {
   preview(source: ImportSource): Promise<ImportPreview>
   apply(source: ImportSource, choices: Record<string, ImportChoice>, parentFolderId: string | null, publish: boolean): Promise<CreatedExercise[]>
   generate(content: string, path: string, hidden: boolean): Promise<Generated>
+  metadata(source: ImportSource, exercisePath: string, force: boolean): Promise<MetadataResult>
 }

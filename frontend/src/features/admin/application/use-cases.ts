@@ -13,6 +13,8 @@ export function makeAdminUseCases(repo: AdminRepository) {
     apply: (source: ImportSource, choices: Record<string, ImportChoice>, parentFolderId: string | null, publish: boolean) =>
       repo.apply(source, choices, parentFolderId, publish),
     generate: (content: string, path: string, hidden: boolean) => repo.generate(content, path, hidden),
+    /** Appel explicite uniquement (bouton) : le serveur met le résultat en cache par contenu d'exercice. */
+    metadata: (source: ImportSource, exercisePath = '', force = false) => repo.metadata(source, exercisePath, force),
   }
 }
 

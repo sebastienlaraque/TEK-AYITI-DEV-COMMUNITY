@@ -47,6 +47,31 @@ class AuditTrail(Protocol):
     def record(self, actor_id: UUID, action: str, *, target_type: str = "", target_id: Any = "", detail: str = "") -> None: ...
 
 
+@dataclass(frozen=True)
+class ModelAnswer:
+    data: dict[str, Any]
+    model: str
+    input_tokens: int
+    output_tokens: int
+
+
+class MetadataModelError(Exception):
+    """Le modèle n'a pas pu répondre (réseau, quota, refus, réponse tronquée) : repli sur l'analyse statique."""
+
+
+class MetadataModel(Protocol):
+    """Modèle d'IA qui propose les métadonnées à partir du contexte minimal (None si non configuré)."""
+
+    def available(self) -> bool: ...
+    def generate(self, context: str) -> ModelAnswer: ...
+
+
+class MetadataCache(Protocol):
+    def get(self, fingerprint: str) -> dict[str, Any] | None: ...
+    def put(self, fingerprint: str, payload: dict[str, Any], *, source: str, model: str, input_tokens: int,
+            output_tokens: int) -> None: ...
+
+
 class ExerciseFactory(Protocol):
     """Création des exercices importés (contextes Exercises et Learning)."""
 

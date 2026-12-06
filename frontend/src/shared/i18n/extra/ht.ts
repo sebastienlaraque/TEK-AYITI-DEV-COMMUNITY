@@ -93,6 +93,13 @@ const htExtra: ExtraMessages = {
     description: 'Deskripsyon', techHint: 'Separe ak vigil (egz. Python, Django).',
   },
   admin: {
+    ai: {
+      button: 'Fich IA', regenerate: 'Rejenere', check: 'Pou verifye anvan ou pibliye :', missing: 'Enfòmasyon ki manke :',
+      filesUsed: '{{count}} fichye analize', hintsHelp: 'Yon endis pa liy, depi jeneral rive presi.',
+      intro: 'Kole yon fichye tès : tit, deskripsyon, konsiy, nivo ak endis soti nan tès yo, epi ou relize yo anvan ou anrejistre.',
+      source: { ai: 'IA jenere l', cache: 'Deja jenere (pa koute anyen)', rules: 'Soti nan tès yo (san IA)' },
+      level: { BEGINNER: 'Debitan', INTERMEDIATE: 'Mwayen', ADVANCED: 'Avanse' },
+    },
     djangoAdmin: 'Admin Django', djangoAdminHelp: 'Aksè total sou done yo, sèlman pou super administratè (kont kreye ak createsuperuser).',
     dashboard: {
       title: 'Administrasyon', week: 'Soumisyon 7 dènye jou yo', openReports: '{{count}} siyalman pou trete',

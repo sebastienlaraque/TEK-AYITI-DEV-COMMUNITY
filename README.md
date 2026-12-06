@@ -10,7 +10,7 @@ automatiquement, parcours, suivi en direct, communautés, forum d'entraide, proj
 | Pour | Fonctionnalités |
 |---|---|
 | Étudiants | parcours (cours › chapitres), exercices (Monaco, « Exécuter » dans le navigateur avec Pyodide, « Soumettre » corrigé par le serveur), Ma progression, palmarès, communautés, forum, messages au professeur, projets, profil public |
-| Professeurs | création d'exercices et de tests (visibles/cachés, pondérés), import d'un dossier ou d'un .zip, génération d'exercice depuis un fichier de test, suivi en direct, suivi des étudiants, modération |
+| Professeurs | création d'exercices et de tests (visibles/cachés, pondérés), import d'un dossier ou d'un .zip, fiche d'exercice proposée par IA (titre, consignes, niveau, indices ; mise en cache, relue avant publication), suivi en direct, suivi des étudiants, modération |
 | Administrateurs | communautés (ouvertes/fermées, membres), utilisateurs et rôles, tableau de bord, modération, journal d'audit, réglages (validation des inscriptions), admin Django (`/django-admin/`) |
 
 ## Architecture

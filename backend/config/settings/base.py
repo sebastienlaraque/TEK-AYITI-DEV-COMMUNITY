@@ -152,7 +152,13 @@ SECURE_REFERRER_POLICY = "same-origin"
 EXECUTOR_URL = env("EXECUTOR_URL", default="http://127.0.0.1:9101")
 EXECUTOR_API_KEY = env("EXECUTOR_API_KEY", default="")
 
-LOGIN_THROTTLE = {"email": 5, "ip": 30, "window_minutes": 15, "lock_minutes": 15}
+# Génération des métadonnées d'exercice par IA (facultative ; sans ANTHROPIC_API_KEY : analyse statique des tests)
+AI_METADATA_ENABLED = env.bool("AI_METADATA_ENABLED", default=True)
+AI_METADATA_MODEL = env("AI_METADATA_MODEL", default="claude-opus-5-5")
+AI_METADATA_EFFORT = env("AI_METADATA_EFFORT", default="low")  # tâche simple : effort minimal
+AI_METADATA_MAX_TOKENS = env.int("AI_METADATA_MAX_TOKENS", default=4000)
+
+LOGIN_THROTTLE ={"email": 5, "ip": 30, "window_minutes": 15, "lock_minutes": 15}
 DEMO_PASSWORD = env("DEMO_PASSWORD", default="")
 PASSWORD_RESET_URL = f"{FRONTEND_ORIGIN}/reinitialiser-mot-de-passe"
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"

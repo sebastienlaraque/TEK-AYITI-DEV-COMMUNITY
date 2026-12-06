@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import { keepForImport } from '@/features/admin/domain/admin'
+import { FakeExercisesRepository } from '@/test/fake-exercises'
 import { featureDeps, fakeAdmin } from '@/test/fake-features'
 import { FakeIdentityRepository, makeUser } from '@/test/fake-identity'
 import { renderApp } from '@/test/render'
@@ -58,10 +59,33 @@ describe('administration', () => {
     expect(apply.mock.calls[0]![1]).toEqual({ 'a#calc': { include: true, title: 'Calcul renommé', difficulty: 'easy', maxAttempts: 3 } })
   })
 
-  it('generates an exercise from a test file', async () => {
-    renderApp('/gestion/import', new FakeIdentityRepository(makeUser({ role: 'mentor' })), undefined, featureDeps())
+  it('generates an editable sheet from a test file and creates the exercise with it', async () => {
+    const exercises = new FakeExercisesRepository()
+    const { router } = renderApp('/gestion/import', new FakeIdentityRepository(makeUser({ role: 'mentor' })), exercises, featureDeps())
     await userEvent.type(await screen.findByLabelText('Contenu (pytest ou unittest)'), 'from m import addition')
     await userEvent.click(screen.getByRole('button', { name: 'Générer' }))
-    expect(await screen.findByText('Additionner deux nombres')).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('Additionner deux nombres')).toBeInTheDocument()
+    expect(screen.getByText('Généré par IA')).toBeInTheDocument()
+    expect(screen.getByText('« addition » à vérifier')).toBeInTheDocument()
+    const title = screen.getByDisplayValue('Additionner deux nombres')
+    await userEvent.clear(title)
+    await userEvent.type(title, 'Addition relue')
+    await userEvent.click(screen.getByRole('button', { name: /créer l’exercice/i }))
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/gestion\/exercices\//))
+    expect(exercises.managed[0]).toMatchObject({ title: 'Addition relue', studentFilename: 'm.py', hints: ['Pense à l’opérateur +.', 'Renvoie le résultat.'] })
+  })
+
+  it('fills an imported exercise from the AI sheet before creation', async () => {
+    const repo = fakeAdmin()
+    const apply = vi.spyOn(repo, 'apply')
+    renderApp('/gestion/import', new FakeIdentityRepository(makeUser({ role: 'mentor' })), undefined, featureDeps({ admin: repo }))
+    await userEvent.upload(await screen.findByLabelText(/choisir un \.zip/i), new File(['PK'], 'c.zip', { type: 'application/zip' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Fiche IA' }))
+    expect(await screen.findAllByDisplayValue('Additionner deux nombres')).toHaveLength(2) // ligne d'import + fiche
+    await userEvent.click(screen.getByRole('button', { name: 'Créer 1 exercice(s)' }))
+    await waitFor(() => expect(apply).toHaveBeenCalled())
+    expect(apply.mock.calls[0]![1]['a#calc']).toMatchObject({
+      title: 'Additionner deux nombres', instructions: '1. Crée m.py.\n2. Écris addition(a, b).', hints: ['Pense à l’opérateur +.', 'Renvoie le résultat.'],
+    })
   })
 })

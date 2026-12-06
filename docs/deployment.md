@@ -44,6 +44,22 @@ le démarrage (mot de passe refusé = avertissement dans les journaux) et n'affi
 | `SUPERADMIN_EMAIL` / `_NAME` / `_PASSWORD` | `render.yaml` | premier super administrateur |
 | `DJANGO_ALLOWED_HOSTS`, `FRONTEND_ORIGIN` | facultatives | domaine personnalisé (ex. `edulink.ht`) |
 | `MAX_CONCURRENT_RUNS`, `STRICT_SANDBOX` | `render.yaml` | limites du service d'exécution |
+| `ANTHROPIC_API_KEY` | facultative, à ajouter à la main | active la « Fiche IA » (sinon : métadonnées déduites des tests, sans coût) |
+| `AI_METADATA_MODEL` / `_EFFORT` / `_MAX_TOKENS` | facultatives | défaut `claude-opus-5-5` / `low` / `4000` ; `claude-haiku-5-5` pour réduire encore le coût |
+
+## Génération des fiches d'exercice par IA
+
+- Déclenchée **uniquement** par le bouton « Fiche IA » (import) ou « Générer » : jamais à la consultation.
+- Contexte minimal : les fichiers **du seul exercice** — tests en priorité, signatures et docstrings du code
+  (jamais le corps de la solution), extrait de l'énoncé ; environnements virtuels, caches et binaires exclus ;
+  environ 14 000 caractères au plus.
+- Réponse JSON imposée par un schéma (titre, description, consignes, difficulté BEGINNER / INTERMEDIATE /
+  ADVANCED, indices, informations manquantes), effort `low`.
+- Cache en base par empreinte du contenu (`admin_content_generated_metadata`, avec les tokens consommés) :
+  un exercice inchangé ne coûte qu'un appel ; « Régénérer » force un nouvel appel.
+- Contrôles avant enregistrement : fonctions des tests citées dans les consignes, indices qui ne recopient pas
+  la solution, valeurs des tests cachés absentes du texte ; le professeur relit et modifie tout avant de créer.
+- Correction, exécution des tests et validation des soumissions : backend uniquement, sans IA.
 
 ## Limites connues (à lire avant la production)
 

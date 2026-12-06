@@ -5,6 +5,24 @@ from django.db import models
 from django.db.models import Q
 
 
+class GeneratedMetadata(models.Model):
+    """Cache des métadonnées générées, par empreinte du contexte : un exercice inchangé n'est jamais régénéré."""
+
+    fingerprint = models.CharField(max_length=64, primary_key=True)
+    payload = models.JSONField()
+    source = models.CharField(max_length=10)  # ai | rules
+    model = models.CharField(max_length=60, blank=True, default="")
+    input_tokens = models.PositiveIntegerField(default=0)
+    output_tokens = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "admin_content_generated_metadata"
+
+    def __str__(self) -> str:
+        return f"{self.fingerprint[:12]} ({self.source})"
+
+
 class Report(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     target_type = models.CharField(max_length=20)

@@ -58,6 +58,47 @@ def test_dashboard_settings_audit_and_registration_approval(login_as, client) ->
     assert audit["count"] == 1 and audit["results"][0]["detail"] == "require_registration_approval=true"
 
 
+def test_exercise_metadata_endpoint_caches_and_saves_edited_metadata(login_as, executor, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from contexts.admin_content.domain.ports import ModelAnswer
+    from contexts.admin_content.infrastructure import ai_metadata
+    from contexts.admin_content.infrastructure.models import GeneratedMetadata
+
+    calls = []
+
+    def fake_generate(self, context: str) -> ModelAnswer:  # type: ignore[no-untyped-def]
+        calls.append(context)
+        return ModelAnswer(data={"title": "Calculer le prix total", "description": "Objectif.",
+                                 "instructions": ["Écris calculate_total(price, quantity)."],
+                                 "difficulty": "INTERMEDIATE", "hints": ["Multiplie."], "missing": []},
+                           model="claude-test", input_tokens=300, output_tokens=80)
+
+    monkeypatch.setattr(ai_metadata.ClaudeMetadataModel, "available", lambda self: True)
+    monkeypatch.setattr(ai_metadata.ClaudeMetadataModel, "generate", fake_generate)
+    mentor, _ = login_as("mentor")
+    files = [f for f in demo_files() if "Chapitre 1" in f["path"] and "prix_total" in f["path"]]
+    r = mentor.post("/api/v1/manage/exercise-metadata/", {"files": files}, format="json")
+    assert r.status_code == 200, r.json()
+    assert r.json()["source"] == "ai" and r.json()["app_difficulty"] == "medium"
+    assert mentor.post("/api/v1/manage/exercise-metadata/", {"files": files}, format="json").json()["source"] == "cache"
+    assert len(calls) == 1 and GeneratedMetadata.objects.get().input_tokens == 300
+    # dossier complet + chemin de l'exercice : seuls ses fichiers sont analysés
+    one = mentor.post("/api/v1/manage/exercise-metadata/", {"files": demo_files(), "force": True,
+                                                            "exercise_path": "Python 1/Chapitre 3 - Objets"}, format="json")
+    assert one.json()["files_used"] == ["Python 1/Chapitre 3 - Objets/test_compte_bancaire.py"]
+    assert "voyelles" not in calls[-1] and "compte" in calls[-1].lower()
+    student, _ = login_as("student")
+    assert student.post("/api/v1/manage/exercise-metadata/", {"files": files}, format="json").status_code == 403
+
+    # le professeur relit puis enregistre : consignes et indices modifiés sont sauvegardés avec l'exercice
+    plan = mentor.post("/api/v1/manage/import/preview/", {"files": files}, format="json").json()
+    key = plan["exercises"][0]["key"]
+    created = mentor.post("/api/v1/manage/import/apply/", {"files": files, "overrides": {key: {
+        "title": "Prix total", "instructions": "1. Consigne relue.", "hints": ["Indice relu"], "difficulty": "medium"}}},
+        format="json").json()["created"][0]
+    ex = Exercise.objects.get(pk=created["id"])
+    assert (ex.instructions, ex.hints, ex.difficulty) == ("1. Consigne relue.", ["Indice relu"], "medium")
+
+
 def test_import_preview_apply_and_generate(login_as, executor) -> None:  # type: ignore[no-untyped-def]
     mentor, user = login_as("mentor")
     preview = mentor.post("/api/v1/manage/import/preview/", {"files": demo_files()}, format="json")

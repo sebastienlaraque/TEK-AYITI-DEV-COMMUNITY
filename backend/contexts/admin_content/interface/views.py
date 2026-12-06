@@ -9,10 +9,13 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from shared.domain.errors import ValidationError as DomainValidationError
 from shared.interface.actor import actor_of
+from shared.interface.audit import audit
 from shared.interface.permissions import IsAdmin, IsMentorOrAdmin
 
 from ..application.use_cases import ImportRequest
+from ..domain import importer
 from ..domain.model import Report
 from ..infrastructure import container
 
@@ -146,6 +149,43 @@ class ImportApplyView(APIView):
         created = container.importing().apply(actor_of(request), ImportRequest(d["files"], d.get("zip_base64")),
                                               d["overrides"], d.get("parent_folder_id"), d["publish"])
         return Response({"created": created}, status=status.HTTP_201_CREATED)
+
+
+class MetadataIn(ImportIn):
+    solution_code = serializers.CharField(required=False, allow_blank=True, default="", max_length=200_000,
+                                          trim_whitespace=False)
+    force = serializers.BooleanField(required=False, default=False)
+    use_ai = serializers.BooleanField(required=False, default=True)
+    exercise_path = serializers.CharField(required=False, allow_blank=True, default="", max_length=500)
+
+
+def _only_exercise(files: dict[str, str], path: str) -> dict[str, str]:
+    """Fichiers du seul exercice demandé (dossier de l'exercice, sous-dossiers compris) : rien d'autre n'est analysé."""
+    path = path.strip().strip("/")
+    if not path or path == ".":
+        return {p: c for p, c in files.items() if "/" not in p}
+    return {p: c for p, c in files.items() if p == path or p.startswith(path + "/")}
+
+
+class MetadataView(APIView):
+    """Propose les métadonnées d'UN exercice ; appel explicite uniquement (jamais à la consultation), mis en cache."""
+
+    permission_classes = [IsMentorOrAdmin]
+
+    @extend_schema(request=MetadataIn, responses={200: dict})
+    def post(self, request: Request) -> Response:
+        d = valid(MetadataIn, request)
+        try:
+            files = importer.collect(d["files"], d.get("zip_base64"))
+        except importer.ImportErrorUser as e:
+            raise DomainValidationError(str(e)) from e
+        if d["exercise_path"]:
+            files = _only_exercise(files, d["exercise_path"])
+        result = container.exercise_metadata().generate(actor_of(request), files, solution_code=d["solution_code"],
+                                                         force=d["force"], use_ai=d["use_ai"])
+        if result["source"] == "ai":
+            audit(request, "exercise.metadata_ai", detail=result["fingerprint"][:12])
+        return Response(result)
 
 
 class GenerateView(APIView):

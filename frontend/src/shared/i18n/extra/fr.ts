@@ -98,6 +98,13 @@ const frExtra = {
     summary: 'Résumé', summaryHint: '10 à 300 caractères.', description: 'Description', techHint: 'Séparées par des virgules (ex. Python, Django).',
   },
   admin: {
+    ai: {
+      button: 'Fiche IA', regenerate: 'Régénérer', check: 'À vérifier avant de publier :', missing: 'Informations manquantes :',
+      filesUsed: '{{count}} fichier(s) analysé(s)', hintsHelp: 'Un indice par ligne, du plus général au plus précis.',
+      intro: 'Collez un fichier de test : titre, description, consignes, niveau et indices sont proposés à partir des tests, puis vous les relisez avant d’enregistrer.',
+      source: { ai: 'Généré par IA', cache: 'Déjà généré (aucun coût)', rules: 'Déduit des tests (sans IA)' },
+      level: { BEGINNER: 'Débutant', INTERMEDIATE: 'Intermédiaire', ADVANCED: 'Avancé' },
+    },
     djangoAdmin: 'Admin Django', djangoAdminHelp: 'Accès complet aux données, réservé aux super administrateurs (compte créé avec createsuperuser).',
     dashboard: {
       title: 'Administration', week: 'Soumissions des 7 derniers jours', openReports: '{{count}} signalement(s) à traiter',

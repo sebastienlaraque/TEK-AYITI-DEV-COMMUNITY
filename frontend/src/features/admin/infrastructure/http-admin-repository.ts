@@ -16,9 +16,14 @@ export const httpAdminRepository: AdminRepository = {
   apply: async (s, choices, parentFolderId, publish) => {
     const overrides = Object.fromEntries(Object.entries(choices).map(([k, c]) => [k, {
       include: c.include, title: c.title, difficulty: c.difficulty, max_attempts: c.maxAttempts,
+      ...(c.description !== undefined && { short_description: c.description }),
+      ...(c.instructions !== undefined && { instructions: c.instructions }),
+      ...(c.hints !== undefined && { hints: c.hints }),
     }]))
     const r = await http.post<{ created: unknown }>('/manage/import/apply/', { ...source(s), overrides, parent_folder_id: parentFolderId, publish })
     return camelize(r.created)
   },
   generate: async (content, path, hidden) => camelize(await http.post('/manage/generate/', { content, path, hidden })),
+  metadata: async (s, exercisePath, force) =>
+    camelize(await http.post('/manage/exercise-metadata/', { ...source(s), exercise_path: exercisePath, force })),
 }

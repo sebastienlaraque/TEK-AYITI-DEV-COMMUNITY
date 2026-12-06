@@ -164,6 +164,11 @@ export function fakeAdmin(over: Partial<AdminRepository> = {}): AdminRepository 
       folders: ['Cours'], warnings: [], filesRead: 3,
     }),
     apply: async (_s, choices) => Object.entries(choices).filter(([, c]) => c.include).map(([, c]) => ({ id: 'x1', title: c.title, tests: 1, status: 'draft' as const, verified: null, message: '' })),
+    metadata: async () => ({
+      metadata: { title: 'Additionner deux nombres', description: 'Écrire addition(a, b).', instructions: ['Crée m.py.', 'Écris addition(a, b).'],
+        difficulty: 'BEGINNER', hints: ['Pense à l’opérateur +.', 'Renvoie le résultat.'], missing: [] },
+      appDifficulty: 'easy', source: 'ai', warnings: ['« addition » à vérifier'], filesUsed: ['test_exercice.py'],
+    }),
     generate: async () => ({ title: 'Additionner deux nombres', description: 'Écrire addition.', instructions: '1. Crée le fichier m.py.',
       starterCode: 'def addition(a, b):\n    pass\n', studentFilename: 'm.py', testCount: 1, reviewReasons: [], needsReview: false }),
     ...over,
