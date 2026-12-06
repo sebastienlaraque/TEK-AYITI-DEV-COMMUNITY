@@ -22,14 +22,25 @@
 | 16 | Documentation | ⏳ |
 | 17 | Publication GitHub | ⏳ |
 
-## Fonctionnalités de la source reportées (hors cahier des charges)
+## Parité avec l'ancien projet tek-ayiti (décision du 2026-12-06 : reprendre TOUTES ses fonctionnalités)
 
-| Fonctionnalité source | Priorité | Remarque |
-|---|---|---|
-| Service d'exécution isolé côté serveur (tests cachés vérifiés) | Haute | Implémente le port `CodeExecutionService` ; hors processus Django |
-| Génération d'exercices depuis des fichiers de test (analyse AST) | Moyenne | Reprendre `services/generator.py` de la source dans `admin_content` |
-| Suivi en direct du mentor (code, dernier essai, chronomètre) | Moyenne | Bug connu de la source à ne pas réintroduire : ouverture ≠ écriture |
-| Limite de temps + soumission automatique | Moyenne | Horodatage serveur uniquement |
-| Palmarès | Basse | |
-| Avatars | Basse | Stockage fichier, pas en base |
-| Messages privés étudiant ↔ mentor | Basse | Community couvre le Q&R public |
+Exécution : « Exécuter » = tests visibles dans le navigateur (Pyodide) ; « Soumettre » = tous les tests (cachés compris)
+dans le service `executor/` (processus séparé de Django, bac à sable repris de l'ancien projet, 127.0.0.1 + clé d'API).
+
+| # | Fonctionnalité de l'ancien projet | Contexte cible | État |
+|---|---|---|---|
+| 1 | Comptes, rôles, sessions, anti force brute, profil | identity | ✅ |
+| 2 | Service d'exécution isolé (bac à sable Windows/Linux) | executor/ | ✅ |
+| 3 | Exercices : consigne, difficulté, code de départ, solution cachée, fichier étudiant, tentatives, brouillon/publié/archivé, actif/inactif, verrou optimiste | exercises | ⏳ |
+| 4 | Fichiers de test publics/cachés, poids, message du mentor | exercises | ⏳ |
+| 5 | Espace étudiant : brouillon auto, chronomètre serveur, Exécuter, Soumettre, quota, soumission finale verrouillée, limite de temps + soumission auto | exercises | ⏳ |
+| 6 | Notation pondérée, meilleur score, historique et détail des soumissions | exercises | ⏳ |
+| 7 | Mentor : soumissions par exercice, rouvrir une tentative, suppression de soumission (admin) | exercises | ⏳ |
+| 8 | Dossiers imbriqués d'exercices | learning (parcours/modules) | ⏳ |
+| 9 | Ma progression, palmarès | learning / exercises | ⏳ |
+| 10 | Suivi en direct (code de l'élève, dernier essai, inactivité) | exercises (mentor) | ⏳ |
+| 11 | Suivi admin des étudiants et des mentors, tableau de bord | admin_content | ⏳ |
+| 12 | Import d'un dossier de tests + génération automatique d'exercices (AST, cache) | admin_content | ⏳ |
+| 13 | Discussions étudiant ↔ auteur de l'exercice, non-lus | community | ⏳ |
+| 14 | Profil public, avatar | identity | ⏳ |
+| 15 | Réglages (approbation des inscriptions), journal d'audit | admin_content | ⏳ |
