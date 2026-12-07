@@ -242,6 +242,26 @@ class ChangeUserStatus:
         return target
 
 
+class DeleteUser:
+    """Suppression douce par un administrateur : jamais soi-même, jamais le dernier administrateur actif."""
+
+    def __init__(self, users: UserRepository, revoker: SessionRevoker, uow: UnitOfWork) -> None:
+        self.users, self.revoker, self.uow = users, revoker, uow
+
+    def execute(self, actor_id: UUID, target_id: UUID) -> None:
+        with self.uow():
+            _require_admin(self.users, actor_id)
+            if actor_id == target_id:
+                raise ValidationError("Vous ne pouvez pas supprimer votre propre compte.")
+            target = self.users.lock_for_update(target_id)
+            if target is None:
+                raise NotFound("Utilisateur introuvable.")
+            if target.is_admin and target.is_active and self.users.count_active_with_role(Role.ADMIN) <= 1:
+                raise LastAdminRequired()
+            self.users.soft_delete(target.id)
+            self.revoker.revoke_all(target.id)
+
+
 class ListUsers:
     def __init__(self, users: UserRepository) -> None:
         self.users = users

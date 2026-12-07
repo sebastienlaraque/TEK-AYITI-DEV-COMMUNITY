@@ -35,6 +35,11 @@ export function useCommunityMembers(id: string, enabled: boolean) {
   return useQuery({ queryKey: ['community', 'space', id, 'members'], queryFn: () => community.members(id), enabled })
 }
 
+export function useJoinRequests(id: string, enabled: boolean) {
+  const { community } = useDependencies()
+  return useQuery({ queryKey: ['community', 'space', id, 'requests'], queryFn: () => community.requests(id), enabled })
+}
+
 export function useCommunityActions() {
   const { community } = useDependencies()
   const qc = useQueryClient()
@@ -43,6 +48,8 @@ export function useCommunityActions() {
     save: useMutation({ mutationFn: (v: { id?: string; input: CommunityInput }) => community.saveCommunity(v.id, v.input), onSuccess }),
     remove: useMutation({ mutationFn: (id: string) => community.deleteCommunity(id), onSuccess }),
     join: useMutation({ mutationFn: (id: string) => community.join(id), onSuccess }),
+    decide: useMutation({ mutationFn: (v: { id: string; userId: string; approve: boolean }) => community.decide(v.id, v.userId, v.approve), onSuccess }),
+    setImage: useMutation({ mutationFn: (v: { id: string; dataUrl: string }) => community.setImage(v.id, v.dataUrl), onSuccess }),
     leave: useMutation({ mutationFn: (id: string) => community.leave(id), onSuccess }),
     addMember: useMutation({ mutationFn: (v: { id: string; email: string }) => community.addMember(v.id, v.email), onSuccess }),
     removeMember: useMutation({ mutationFn: (v: { id: string; userId: string }) => community.removeMember(v.id, v.userId), onSuccess }),

@@ -7,6 +7,7 @@ import { cn } from '@/shared/lib/cn'
 import { errorMessage } from '@/shared/lib/error-message'
 import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
+import { useConfirm } from '@/shared/ui/confirm'
 import { Card } from '@/shared/ui/card'
 import { Textarea } from '@/shared/ui/input'
 import { Badge } from '@/shared/ui/page-header'
@@ -18,6 +19,7 @@ import { useTopic, useTopicActions } from '../hooks'
 
 function ReplyCard({ topic, reply }: { topic: Topic; reply: Reply }) {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const actions = useTopicActions(topic.id)
   const [editing, setEditing] = useState(false)
   const [body, setBody] = useState(reply.body)
@@ -56,7 +58,7 @@ function ReplyCard({ topic, reply }: { topic: Topic; reply: Reply }) {
           {reply.canEdit && !editing && (
             <>
               <Button size="sm" variant="ghost" onClick={() => setEditing(true)}><Pencil className="size-3.5" aria-hidden />{t('exercises.edit')}</Button>
-              <Button size="sm" variant="ghost" onClick={() => window.confirm(t('community.deleteReplyConfirm')) && actions.deleteReply.mutate(reply.id)}>
+              <Button size="sm" variant="ghost" onClick={() => void confirm(t('community.deleteReplyConfirm')).then((ok) => ok && actions.deleteReply.mutate(reply.id))}>
                 <Trash2 className="size-3.5" aria-hidden />{t('exercises.deleteTest')}
               </Button>
             </>
@@ -75,6 +77,7 @@ function ReplyCard({ topic, reply }: { topic: Topic; reply: Reply }) {
 
 export function TopicPage() {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const topic = useTopic(id)
@@ -108,7 +111,7 @@ export function TopicPage() {
           {data.canEdit && (
             <>
               <Button asChild size="sm" variant="outline"><Link to={`/communaute/${data.id}/modifier`}><Pencil className="size-3.5" aria-hidden />{t('exercises.edit')}</Link></Button>
-              <Button size="sm" variant="ghost" onClick={() => window.confirm(t('community.deleteConfirm')) && actions.remove.mutate(undefined, { onSuccess: () => navigate('/communaute') })}>
+              <Button size="sm" variant="ghost" onClick={() => void confirm(t('community.deleteConfirm')).then((ok) => ok && actions.remove.mutate(undefined, { onSuccess: () => navigate('/communaute') }))}>
                 <Trash2 className="size-3.5" aria-hidden />{t('exercises.deleteTest')}
               </Button>
             </>

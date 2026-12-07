@@ -38,6 +38,7 @@ export const httpIdentityRepository: IdentityRepository = {
   },
   changeRole: async (userId, role) => toUser(await http.post(`/users/${userId}/role/`, { role })),
   changeStatus: async (userId, status) => toUser(await http.post(`/users/${userId}/status/`, { status })),
+  deleteUser: (userId) => http.request(`/users/${userId}/`, 'DELETE'),
   uploadAvatar: async (dataUrl) => (await http.request<{ avatar_version: number }>('/me/avatar/', 'PUT', { image: dataUrl })).avatar_version,
   removeAvatar: () => http.request('/me/avatar/', 'DELETE'),
   publicProfile: async (userId) => camelize(await http.get(`/users/${userId}/profile/`)),

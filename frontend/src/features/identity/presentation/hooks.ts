@@ -94,6 +94,15 @@ export function useUsers(query: UserQuery) {
   return useQuery({ queryKey: identityKeys.users(query), queryFn: () => identity.listUsers(query), placeholderData: keepPreviousData })
 }
 
+export function useDeleteUser() {
+  const { identity } = useDependencies()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (userId: string) => identity.deleteUser(userId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['identity', 'users'] }),
+  })
+}
+
 export function useUpdateUser() {
   const { identity } = useDependencies()
   const qc = useQueryClient()

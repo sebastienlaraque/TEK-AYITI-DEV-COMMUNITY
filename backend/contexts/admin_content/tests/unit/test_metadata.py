@@ -89,6 +89,14 @@ def test_one_model_call_per_content_then_cache() -> None:
     assert model.calls == 2
 
 
+def test_expected_outputs_are_local_and_exclude_hidden_tests() -> None:
+    r = ExerciseMetadata(FakeModel(), MemCache()).generate(STAFF, FILES)
+    assert r["metadata"]["expected_outputs"] == ["calculate_total(100, 2) → 200"]  # 29.97 (caché) absent
+    unittest_src = ("import unittest\nfrom m import f\n\nclass T(unittest.TestCase):\n"
+                    "    def test(self):\n        self.assertEqual(f('a'), 'A')\n")
+    assert metadata.expected_outputs([unittest_src]) == ["f('a') → 'A'"]
+
+
 def test_fallbacks_without_key_or_on_failure() -> None:
     no_key = ExerciseMetadata(FakeModel(available=False), MemCache()).generate(STAFF, FILES)
     assert no_key["source"] == "rules" and no_key["metadata"]["instructions"]

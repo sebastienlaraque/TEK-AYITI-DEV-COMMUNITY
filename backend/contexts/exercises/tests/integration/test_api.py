@@ -117,3 +117,27 @@ def test_drafts_are_hidden_from_students(make_client, executor) -> None:  # type
     ex = mentor.post("/api/v1/manage/exercises/", {"title": "Brouillon", "student_filename": "a.py"}, format="json").json()
     assert student.get(f"/api/v1/exercises/{ex['id']}/workspace/").status_code == 404
     assert student.get("/api/v1/exercises/").json() == []
+
+
+def test_close_reopen_and_soft_delete_keep_history(make_client, executor) -> None:  # type: ignore[no-untyped-def]
+    from contexts.exercises.infrastructure.models import Exercise, Submission
+
+    mentor, _ = logged(make_client, "mentor")
+    student, _ = logged(make_client, "student")
+    ex = create_published(mentor)
+    assert student.post(f"/api/v1/exercises/{ex['id']}/submit/", {"code": "OK", "final": False}, format="json").status_code == 201
+    # fermé : plus aucune soumission, même via l'API
+    assert mentor.post(f"/api/v1/manage/exercises/{ex['id']}/active/", {"is_active": False}, format="json").status_code == 200
+    r = student.post(f"/api/v1/exercises/{ex['id']}/submit/", {"code": "OK", "final": False}, format="json")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "submissions_closed"
+    other, _ = logged(make_client, "mentor")
+    assert other.post(f"/api/v1/manage/exercises/{ex['id']}/active/", {"is_active": True}, format="json").status_code == 403
+    assert mentor.post(f"/api/v1/manage/exercises/{ex['id']}/active/", {"is_active": True}, format="json").json()["is_active"]
+    # suppression douce : disparaît des listes, l'historique reste
+    assert other.delete(f"/api/v1/manage/exercises/{ex['id']}/").status_code == 403
+    assert mentor.delete(f"/api/v1/manage/exercises/{ex['id']}/").status_code == 204
+    assert all(e["id"] != ex["id"] for e in student.get("/api/v1/exercises/").json())
+    assert mentor.get(f"/api/v1/manage/exercises/{ex['id']}/").status_code == 404
+    assert Exercise.all_objects.filter(pk=ex["id"], deleted_at__isnull=False).exists()
+    sub = Submission.objects.get(exercise_id=ex["id"])
+    assert student.get(f"/api/v1/submissions/{sub.id}/").status_code == 200  # résultat toujours consultable

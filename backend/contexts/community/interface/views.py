@@ -3,20 +3,23 @@
 from typing import Any
 from uuid import UUID
 
+from django.http import HttpResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from contexts.identity.infrastructure.avatar import process as process_image
 from shared.domain.actor import Actor
 from shared.interface.actor import actor_of
 from shared.interface.audit import audit
 
 from ..application.use_cases import CommunityInput, TopicInput
-from ..domain.model import Community, Message, Reply, Topic
+from ..domain.model import Community, MembershipStatus, Message, Reply, Topic
 from ..domain.ports import Author
 from ..infrastructure import container
+from ..infrastructure.repositories import load_community_image
 
 
 class MessageIn(serializers.Serializer):  # type: ignore[type-arg]
@@ -37,6 +40,15 @@ class CommunityIn(serializers.Serializer):  # type: ignore[type-arg]
     description = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
     visibility = serializers.ChoiceField(choices=["open", "closed"], required=False, default="open")
     archived = serializers.BooleanField(required=False, allow_null=True, default=None)
+    manager_email = serializers.CharField(required=False, allow_blank=True, allow_null=True, default=None, max_length=254)
+
+
+class DecisionIn(serializers.Serializer):  # type: ignore[type-arg]
+    approve = serializers.BooleanField()
+
+
+class ImageIn(serializers.Serializer):  # type: ignore[type-arg]
+    image = serializers.CharField(max_length=3_000_000, allow_blank=True)  # data URL ; vide = retirer
 
 
 class MemberIn(serializers.Serializer):  # type: ignore[type-arg]
@@ -238,43 +250,48 @@ class ReplyHideView(APIView):
 
 
 # ---------------------------------------------------------------- communautés
-def _community(c: Community, me: Actor, member: bool) -> dict[str, Any]:
+def _community(c: Community, me: Actor, status: MembershipStatus | None) -> dict[str, Any]:
+    manager = container.people.authors({c.manager_id}).get(c.manager_id) if c.manager_id else None
     return {"id": str(c.id), "name": c.name, "slug": c.slug, "description": c.description,
             "visibility": c.visibility.value, "archived": c.archived, "member_count": c.member_count,
-            "topic_count": c.topic_count, "created_at": c.created_at, "is_member": member, "can_manage": me.is_admin}
+            "topic_count": c.topic_count, "created_at": c.created_at,
+            "membership_status": status.value if status else None, "is_member": status is MembershipStatus.APPROVED,
+            "can_manage": me.is_admin, "manager": _author(manager) if manager else None, "image_version": c.image_version,
+            "pending_count": c.pending_count if me.is_admin else 0}
 
 
 class CommunityListView(APIView):
     @extend_schema(responses={200: dict})
     def get(self, request: Request) -> Response:
         a = actor_of(request)
-        items, mine = container.communities().list_all(a)
-        return Response([_community(c, a, c.id in mine) for c in items])
+        items, statuses = container.communities().list_all(a)
+        return Response([_community(c, a, statuses.get(c.id)) for c in items])
 
     @extend_schema(request=CommunityIn, responses={201: dict})
     def post(self, request: Request) -> Response:
         a = actor_of(request)
         d = valid(CommunityIn, request)
-        c = container.communities().create(a, CommunityInput(d["name"], d["description"], d["visibility"]))
+        c = container.communities().create(a, CommunityInput(d["name"], d["description"], d["visibility"],
+                                                             d["manager_email"]))
         audit(request, "community.create", target_type="community", target_id=c.id, detail=c.name)
-        return Response(_community(c, a, True), status=status.HTTP_201_CREATED)
+        return Response(_community(c, a, MembershipStatus.APPROVED), status=status.HTTP_201_CREATED)
 
 
 class CommunityDetailView(APIView):
     @extend_schema(responses={200: dict})
     def get(self, request: Request, community_id: UUID) -> Response:
         a = actor_of(request)
-        c, member = container.communities().get(a, community_id)
-        return Response(_community(c, a, member))
+        c, membership = container.communities().get(a, community_id)
+        return Response(_community(c, a, membership))
 
     @extend_schema(request=CommunityIn, responses={200: dict})
     def put(self, request: Request, community_id: UUID) -> Response:
         a = actor_of(request)
         d = valid(CommunityIn, request)
-        c = container.communities().update(a, community_id, CommunityInput(d["name"], d["description"], d["visibility"]),
-                                           archived=d["archived"])
+        c = container.communities().update(a, community_id, CommunityInput(d["name"], d["description"], d["visibility"],
+                                                                           d["manager_email"]), archived=d["archived"])
         audit(request, "community.update", target_type="community", target_id=c.id, detail=c.name)
-        return Response(_community(c, a, True))
+        return Response(_community(c, a, container.communities().get(a, c.id)[1]))
 
     @extend_schema(responses={204: None})
     def delete(self, request: Request, community_id: UUID) -> Response:
@@ -284,10 +301,9 @@ class CommunityDetailView(APIView):
 
 
 class CommunityJoinView(APIView):
-    @extend_schema(request=None, responses={204: None})
+    @extend_schema(request=None, responses={200: dict})
     def post(self, request: Request, community_id: UUID) -> Response:
-        container.communities().join(actor_of(request), community_id)
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response({"membership_status": container.communities().join(actor_of(request), community_id).value})
 
     @extend_schema(responses={204: None})
     def delete(self, request: Request, community_id: UUID) -> Response:
@@ -314,3 +330,43 @@ class CommunityMemberDetailView(APIView):
     def delete(self, request: Request, community_id: UUID, user_id: UUID) -> Response:
         container.communities().remove_member(actor_of(request), community_id, user_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CommunityRequestsView(APIView):
+    """Demandes d'adhésion d'une communauté (administrateurs) : ?status=pending|approved|rejected."""
+
+    @extend_schema(responses={200: dict})
+    def get(self, request: Request, community_id: UUID) -> Response:
+        rows = container.communities().requests(actor_of(request), community_id,
+                                                request.query_params.get("status") or "pending")
+        people = container.people.authors({u for u, _ in rows})
+        return Response([{"user": _author(people.get(u)), "requested_at": at} for u, at in rows])
+
+
+class CommunityDecisionView(APIView):
+    @extend_schema(request=DecisionIn, responses={200: dict})
+    def post(self, request: Request, community_id: UUID, user_id: UUID) -> Response:
+        approve = valid(DecisionIn, request)["approve"]
+        result = container.communities().decide(actor_of(request), community_id, user_id, approve)
+        audit(request, f"community.{'approve' if approve else 'reject'}", target_type="community",
+              target_id=community_id, detail=str(user_id))
+        return Response({"membership_status": result.value})
+
+
+class CommunityImageView(APIView):
+    @extend_schema(request=ImageIn, responses={204: None})
+    def put(self, request: Request, community_id: UUID) -> Response:
+        data_url = valid(ImageIn, request)["image"]
+        image = process_image(data_url) if data_url else None  # décodée, recadrée et ré-encodée
+        container.communities().set_image(actor_of(request), community_id, image)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(responses={200: bytes})
+    def get(self, request: Request, community_id: UUID) -> HttpResponse:
+        image = load_community_image(community_id)
+        if image is None:
+            return HttpResponse(status=404)
+        response = HttpResponse(image, content_type="image/webp")
+        response["Cache-Control"] = "private, max-age=86400"
+        response["Content-Security-Policy"] = "default-src 'none'"
+        return response

@@ -91,6 +91,17 @@ export interface Community {
   createdAt: string
   isMember: boolean
   canManage: boolean
+  membershipStatus: MembershipStatus | null
+  manager: Author | null
+  imageVersion: number
+  pendingCount: number
+}
+
+export type MembershipStatus = 'pending' | 'approved' | 'rejected'
+
+export interface JoinRequest {
+  user: Author
+  requestedAt: string
 }
 
 export interface CommunityInput {
@@ -98,6 +109,7 @@ export interface CommunityInput {
   description: string
   visibility: 'open' | 'closed'
   archived?: boolean
+  managerEmail?: string
 }
 
 /** « python, listes » -> ["python", "listes"] (5 au plus, sans doublon). */

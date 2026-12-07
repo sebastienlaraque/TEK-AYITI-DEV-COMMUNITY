@@ -62,7 +62,8 @@ def main() -> None:
     if config.HOST not in ("127.0.0.1", "localhost", "::1"):
         log.warning("L'exécuteur écoute sur %s : il ne doit être accessible que depuis le backend.", config.HOST)
     state = sandbox.detect_sandbox()
-    log.warning("Bac à sable : niveau %s (job Windows=%s, garde-fous Python=%s)", state["level"], state["winjob"], state["guards"])
+    log.warning("Bac à sable : niveau %s (bwrap=%s, réseau coupé=%s, job Windows=%s, limites noyau=%s)", state["level"],
+                state["bwrap"], state["bwrap"] or state["netns"], state["winjob"], state["rlimits"] or state["winjob"])
     if config.STRICT_SANDBOX and state["level"] == "weak":
         raise SystemExit("STRICT_SANDBOX=1 : isolation insuffisante, démarrage refusé.")
     server = ThreadingHTTPServer((config.HOST, config.PORT), Handler)

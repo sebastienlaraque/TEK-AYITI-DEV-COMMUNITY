@@ -42,6 +42,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     avatar_mime = models.CharField(max_length=20, blank=True, default="", editable=False)
     avatar_version = models.PositiveIntegerField(default=0, editable=False)
     last_activity_at = models.DateTimeField(null=True, blank=True, editable=False)
+    deleted_at = models.DateTimeField(null=True, blank=True, editable=False)  # suppression douce
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -60,5 +60,9 @@ def change_status() -> uc.ChangeUserStatus:
     return uc.ChangeUserStatus(users, revoker, uow)
 
 
+def delete_user() -> uc.DeleteUser:
+    return uc.DeleteUser(users, revoker, uow)
+
+
 def list_users() -> uc.ListUsers:
     return uc.ListUsers(users)

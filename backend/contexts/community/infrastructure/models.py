@@ -80,8 +80,13 @@ class Community(models.Model):
     visibility = models.CharField(max_length=10, default="open")
     archived = models.BooleanField(default=False)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="communities_created")
+    manager = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="communities_managed")  # responsable
+    image = models.BinaryField(null=True, blank=True, editable=False)  # ré-encodée (WebP 256 px)
+    image_version = models.PositiveIntegerField(default=0, editable=False)
     created_at = models.DateTimeField()
-    members = models.ManyToManyField(settings.AUTH_USER_MODEL, through="Membership", related_name="communities")
+    members = models.ManyToManyField(settings.AUTH_USER_MODEL, through="Membership", through_fields=("community", "user"),
+                                     related_name="communities")
 
     class Meta:
         db_table = "community_community"
@@ -96,11 +101,20 @@ class Community(models.Model):
 class Membership(models.Model):
     community = models.ForeignKey(Community, on_delete=models.CASCADE, related_name="memberships")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="community_memberships")
-    joined_at = models.DateTimeField(auto_now_add=True)
+    status = models.CharField(max_length=10, default="approved")  # pending | approved | rejected
+    joined_at = models.DateTimeField(auto_now_add=True)  # date de la demande
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
 
     class Meta:
         db_table = "community_membership"
-        constraints = [models.UniqueConstraint(fields=["community", "user"], name="community_membership_unique")]
+        indexes = [models.Index(fields=["community", "status"], name="community_member_status_idx")]
+        constraints = [
+            models.UniqueConstraint(fields=["community", "user"], name="community_membership_unique"),  # pas de doublon
+            models.CheckConstraint(condition=models.Q(status__in=["pending", "approved", "rejected"]),
+                                   name="community_membership_status_valid"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.user_id} ∈ {self.community_id}"

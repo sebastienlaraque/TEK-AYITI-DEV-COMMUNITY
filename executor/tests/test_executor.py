@@ -59,3 +59,22 @@ def test_spawning_processes_is_blocked() -> None:
 def test_memory_bomb_is_stopped() -> None:
     r = run("def double(x):\n    b = bytearray(1024 * 1024 * 1024)\n    return x * 2\n")
     assert r["results"][0]["passed"] == 0
+
+
+def test_network_namespace_wraps_command_when_available(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from tek_executor import sandbox
+    monkeypatch.setitem(sandbox._state, "bwrap", False)
+    monkeypatch.setitem(sandbox._state, "netns", True)
+    cmd = sandbox._build_cmd("/tmp/w", "m", "/tmp/w/t", 256, 5, 1000)
+    assert cmd[:5] == ["unshare", "--user", "--map-root-user", "--net", "--"]
+    monkeypatch.setitem(sandbox._state, "netns", False)
+    assert sandbox._build_cmd("/tmp/w", "m", "/tmp/w/t", 256, 5, 1000)[0] == sandbox.PYTHON
+    assert sandbox.sandbox_info()["network_isolated"] is False
+
+
+def test_netns_probe_is_skipped_off_linux() -> None:
+    import sys
+
+    from tek_executor import sandbox
+    if sys.platform != "linux":
+        assert sandbox._netns_available() is False

@@ -70,8 +70,30 @@ describe('communities', () => {
     renderApp('/communautes', new FakeIdentityRepository(makeUser()), undefined, featureDeps({ community }))
     expect(await screen.findByRole('link', { name: 'Python L1' })).toHaveAttribute('href', '/communautes/c1')
     expect(screen.queryByText('Nouvelle communauté')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Rejoindre' }))
-    await waitFor(() => expect(community.spaces[0]!.isMember).toBe(true))
+    await userEvent.click(screen.getByRole('button', { name: 'Demander à rejoindre' }))
+    expect(await screen.findByText('Demande en attente')).toBeInTheDocument()
+    expect(community.spaces[0]!.membershipStatus).toBe('pending')
+    expect(screen.queryByRole('button', { name: 'Demander à rejoindre' })).not.toBeInTheDocument()
+  })
+
+  it('lets an admin approve or reject join requests', async () => {
+    const community = new FakeCommunity()
+    community.spaces[0]!.canManage = true
+    community.spaces[0]!.isMember = true
+    const admin = makeUser({ id: 'a1', role: 'admin' })
+    renderApp('/communautes/c1', new FakeIdentityRepository(admin), undefined, featureDeps({ community }))
+    expect(await screen.findByText('Paul Demande')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Accepter' }))
+    await waitFor(() => expect(community.decisions).toEqual(['u7:true']))
+    expect(await screen.findByText('Aucune demande en attente.')).toBeInTheDocument()
+  })
+
+  it('shows the rejected status to the student', async () => {
+    const community = new FakeCommunity()
+    community.spaces[0]!.membershipStatus = 'rejected'
+    renderApp('/communautes/c1', new FakeIdentityRepository(makeUser()), undefined, featureDeps({ community }))
+    expect(await screen.findByText('Votre demande a été refusée.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Demander à rejoindre' })).not.toBeInTheDocument()
   })
 
   it('lets an admin create a community and add a member', async () => {

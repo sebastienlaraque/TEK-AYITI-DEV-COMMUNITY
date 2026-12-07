@@ -1,5 +1,5 @@
-import { Archive, Lock, Plus, Trash2, UserMinus, UserPlus, Users } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { Archive, Check, Clock, ImageUp, Lock, Plus, Trash2, UserMinus, UserPlus, Users, X } from 'lucide-react'
+import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
@@ -9,6 +9,7 @@ import { errorMessage } from '@/shared/lib/error-message'
 import { ApiError } from '@/shared/lib/http'
 import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
+import { useConfirm } from '@/shared/ui/confirm'
 import { Card, CardTitle } from '@/shared/ui/card'
 import { FormField } from '@/shared/ui/form-field'
 import { Input, Textarea } from '@/shared/ui/input'
@@ -17,19 +18,22 @@ import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
 
 import type { Community, CommunityInput } from '../../domain/community'
 import { AuthorLine } from '../components'
-import { useCommunities, useCommunity, useCommunityActions, useCommunityMembers, useTopics } from '../hooks'
+import { useCommunities, useCommunity, useCommunityActions, useCommunityMembers, useJoinRequests, useTopics } from '../hooks'
 
 function CommunityForm({ initial, onDone }: { initial?: Community; onDone?: (c: Community) => void }) {
   const { t } = useTranslation()
   const { save } = useCommunityActions()
   const [form, setForm] = useState<CommunityInput>({
     name: initial?.name ?? '', description: initial?.description ?? '', visibility: initial?.visibility ?? 'open',
+    managerEmail: '',
   })
   const errors = save.error instanceof ApiError ? save.error.fieldErrors() : {}
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    save.mutate({ id: initial?.id, input: { ...form, archived: initial?.archived } }, {
-      onSuccess: (c) => { if (!initial) setForm({ name: '', description: '', visibility: 'open' }); onDone?.(c) },
+    // e-mail du responsable laissé vide à la modification : responsable inchangé
+    const managerEmail = form.managerEmail?.trim() ? form.managerEmail : initial ? undefined : ''
+    save.mutate({ id: initial?.id, input: { ...form, managerEmail, archived: initial?.archived } }, {
+      onSuccess: (c) => { if (!initial) setForm({ name: '', description: '', visibility: 'open', managerEmail: '' }); onDone?.(c) },
     })
   }
   return (
@@ -48,19 +52,39 @@ function CommunityForm({ initial, onDone }: { initial?: Community; onDone?: (c: 
           <option value="closed">{t('spaces.closed')}</option>
         </select>
       </FormField>
+      <FormField label={t('spaces.manager')} hint={initial?.manager ? t('spaces.managerCurrent', { name: initial.manager.fullName }) : t('spaces.managerHint')}
+        error={errors.manager_email}>
+        <Input type="email" value={form.managerEmail ?? ''} onChange={(e) => setForm({ ...form, managerEmail: e.target.value })} />
+      </FormField>
       <Button type="submit" loading={save.isPending}>{initial ? t('common.save') : <><Plus className="size-4" aria-hidden />{t('spaces.create')}</>}</Button>
     </form>
   )
 }
 
+/** Adhésion : demande EN ATTENTE validée par un administrateur ; un refus est définitif. */
 function JoinButton({ c }: { c: Community }) {
   const { t } = useTranslation()
   const { join, leave } = useCommunityActions()
+  const confirm = useConfirm()
   if (c.isMember) {
-    return <Button size="sm" variant="outline" loading={leave.isPending} onClick={() => leave.mutate(c.id)}>{t('spaces.leave')}</Button>
+    return (
+      <Button size="sm" variant="outline" loading={leave.isPending}
+        onClick={() => void confirm(t('spaces.leaveConfirm', { name: c.name }), { danger: false }).then((ok) => ok && leave.mutate(c.id))}>
+        {t('spaces.leave')}
+      </Button>
+    )
   }
+  if (c.membershipStatus === 'pending') return <Badge tone="warning"><Clock className="size-3.5" aria-hidden />{t('spaces.pending')}</Badge>
+  if (c.membershipStatus === 'rejected') return <Badge tone="danger">{t('spaces.rejected')}</Badge>
   if (c.visibility === 'closed' || c.archived) return null
-  return <Button size="sm" variant="accent" loading={join.isPending} onClick={() => join.mutate(c.id)}>{t('spaces.join')}</Button>
+  return <Button size="sm" variant="accent" loading={join.isPending} onClick={() => join.mutate(c.id)}>{t('spaces.requestJoin')}</Button>
+}
+
+function SpaceImage({ c, size = 'size-12' }: { c: Community; size?: string }) {
+  if (!c.imageVersion) {
+    return <span aria-hidden className={`grid ${size} shrink-0 place-items-center rounded-xl bg-accent/15 text-lg font-extrabold text-accent`}>{c.name.slice(0, 1).toUpperCase()}</span>
+  }
+  return <img src={`/api/v1/community/communities/${c.id}/image/?v=${c.imageVersion}`} alt="" className={`${size} shrink-0 rounded-xl object-cover`} />
 }
 
 function SpaceBadges({ c }: { c: Community }) {
@@ -70,6 +94,7 @@ function SpaceBadges({ c }: { c: Community }) {
       {c.visibility === 'closed' && <Badge><Lock className="size-3.5" aria-hidden />{t('spaces.closed')}</Badge>}
       {c.archived && <Badge tone="warning"><Archive className="size-3.5" aria-hidden />{t('spaces.archived')}</Badge>}
       {c.isMember && <Badge tone="success">{t('spaces.member')}</Badge>}
+      {c.canManage && c.pendingCount > 0 && <Badge tone="warning">{t('spaces.pendingCount', { count: c.pendingCount })}</Badge>}
     </>
   )
 }
@@ -89,7 +114,11 @@ export function CommunitiesPage() {
               <li key={c.id}>
                 <Card className="flex h-full flex-col gap-3 p-4">
                   <div className="flex flex-wrap gap-2"><SpaceBadges c={c} /></div>
-                  <Link to={`/communautes/${c.id}`} className="text-lg font-bold hover:text-accent">{c.name}</Link>
+                  <div className="flex items-center gap-3">
+                    <SpaceImage c={c} />
+                    <Link to={`/communautes/${c.id}`} className="text-lg font-bold hover:text-accent">{c.name}</Link>
+                  </div>
+                  {c.manager && <p className="text-xs text-muted-foreground">{t('spaces.managedBy', { name: c.manager.fullName })}</p>}
                   {c.description && <p className="text-sm text-muted-foreground">{c.description}</p>}
                   <div className="mt-auto flex items-center justify-between">
                     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -156,14 +185,85 @@ function Members({ c }: { c: Community }) {
   )
 }
 
+/** Demandes d'adhésion EN ATTENTE : l'administrateur accepte ou refuse. */
+function JoinRequests({ c }: { c: Community }) {
+  const { t, i18n } = useTranslation()
+  const requests = useJoinRequests(c.id, c.canManage)
+  const { decide } = useCommunityActions()
+  if (!c.canManage) return null
+  return (
+    <Card className="space-y-3">
+      <CardTitle>{t('spaces.requests', { count: requests.data?.length ?? 0 })}</CardTitle>
+      {decide.isError && <Alert tone="error">{errorMessage(decide.error, t)}</Alert>}
+      {requests.isPending ? <LoadingState /> : (requests.data ?? []).length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('spaces.noRequests')}</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {(requests.data ?? []).map((r) => (
+            <li key={r.user.id ?? r.user.fullName} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <div>
+                <AuthorLine author={r.user} />
+                <p className="text-xs text-muted-foreground">{new Date(r.requestedAt).toLocaleDateString(i18n.language)}</p>
+              </div>
+              <div className="flex gap-1">
+                <Button size="sm" variant="accent" disabled={decide.isPending}
+                  onClick={() => decide.mutate({ id: c.id, userId: r.user.id!, approve: true })}>
+                  <Check className="size-4" aria-hidden />{t('spaces.approve')}
+                </Button>
+                <Button size="sm" variant="outline" disabled={decide.isPending}
+                  onClick={() => decide.mutate({ id: c.id, userId: r.user.id!, approve: false })}>
+                  <X className="size-4" aria-hidden />{t('spaces.reject')}
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
+function ImageUpload({ c }: { c: Community }) {
+  const { t } = useTranslation()
+  const { setImage } = useCommunityActions()
+  const [error, setError] = useState<string | null>(null)
+  const onFile = (e: ChangeEvent<HTMLInputElement>) => {
+    setError(null)
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) return setError(t('profile.avatarFormat'))
+    if (file.size > 2 * 1024 * 1024) return setError(t('profile.avatarTooBig'))
+    const reader = new FileReader()
+    reader.onload = () => setImage.mutate({ id: c.id, dataUrl: String(reader.result) })
+    reader.readAsDataURL(file)
+  }
+  return (
+    <div className="flex items-center gap-3">
+      <SpaceImage c={c} size="size-16" />
+      <Button asChild variant="outline" size="sm">
+        <label className="cursor-pointer">
+          <ImageUp className="size-4" aria-hidden />{setImage.isPending ? t('common.loading') : t('spaces.image')}
+          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={onFile} />
+        </label>
+      </Button>
+      {(error ?? (setImage.isError ? errorMessage(setImage.error, t) : null)) && (
+        <Alert tone="error">{error ?? errorMessage(setImage.error, t)}</Alert>
+      )}
+    </div>
+  )
+}
+
 function ManagePanel({ c }: { c: Community }) {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const navigate = useNavigate()
   const { save, remove } = useCommunityActions()
   if (!c.canManage) return null
   return (
     <Card className="space-y-4">
       <CardTitle>{t('spaces.manage')}</CardTitle>
+      <ImageUpload c={c} />
       <CommunityForm initial={c} />
       <div className="flex flex-wrap gap-2 border-t border-border pt-4">
         <Button variant="outline" size="sm" loading={save.isPending}
@@ -171,7 +271,7 @@ function ManagePanel({ c }: { c: Community }) {
           <Archive className="size-4" aria-hidden />{c.archived ? t('spaces.unarchive') : t('spaces.archive')}
         </Button>
         <Button variant="ghost" size="sm" loading={remove.isPending}
-          onClick={() => window.confirm(t('spaces.deleteConfirm')) && remove.mutate(c.id, { onSuccess: () => navigate('/communautes') })}>
+          onClick={() => void confirm(t('spaces.deleteConfirm')).then((ok) => ok && remove.mutate(c.id, { onSuccess: () => navigate('/communautes') }))}>
           <Trash2 className="size-4" aria-hidden />{t('exercises.deleteTest')}
         </Button>
       </div>
@@ -194,13 +294,19 @@ export function CommunitySpacePage() {
       <Link to="/communautes" className="text-sm font-semibold text-accent">← {t('spaces.title')}</Link>
       <header className="space-y-2">
         <div className="flex flex-wrap gap-2"><SpaceBadges c={c} /></div>
+        <div className="flex items-center gap-3">
+          <SpaceImage c={c} size="size-14" />
+          {c.manager && <p className="text-sm text-muted-foreground">{t('spaces.managedBy', { name: c.manager.fullName })}</p>}
+        </div>
         <PageHeader title={c.name} intro={c.description || undefined}
           actions={<>
             <JoinButton c={c} />
             {canPost && <Button asChild variant="accent" size="sm"><Link to={`/communaute/nouveau?c=${c.id}`}><Plus className="size-4" aria-hidden />{t('spaces.post')}</Link></Button>}
           </>} />
       </header>
-      {!c.isMember && !c.canManage && c.visibility === 'open' && !c.archived && <Alert>{t('spaces.joinToPost')}</Alert>}
+      {!c.isMember && !c.canManage && c.visibility === 'open' && !c.archived && (
+        <Alert>{c.membershipStatus === 'pending' ? t('spaces.pendingHelp') : c.membershipStatus === 'rejected' ? t('spaces.rejectedHelp') : t('spaces.joinToPost')}</Alert>
+      )}
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <section aria-labelledby="space-topics" className="space-y-3">
           <h2 id="space-topics" className="text-lg font-bold">{t('spaces.topics')}</h2>
@@ -219,6 +325,7 @@ export function CommunitySpacePage() {
             )}
         </section>
         <aside className="space-y-4">
+          <JoinRequests c={c} />
           <ManagePanel c={c} />
           <Members c={c} />
         </aside>

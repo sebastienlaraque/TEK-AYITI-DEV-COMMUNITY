@@ -2,12 +2,12 @@ import { camelize, query } from '@/shared/lib/camelize'
 import { http } from '@/shared/lib/http'
 
 import type { CommunityRepository } from '../application/ports'
-import type { CommunityInput, TopicInput } from '../domain/community'
+import type { CommunityInput, MembershipStatus, TopicInput } from '../domain/community'
 
 const topicBody = (i: TopicInput) => ({ title: i.title, body: i.body, tags: i.tags, exercise_id: i.exerciseId ?? null,
   community_id: i.communityId ?? null })
 const communityBody = (i: CommunityInput) => ({ name: i.name, description: i.description, visibility: i.visibility,
-  archived: i.archived ?? null })
+  archived: i.archived ?? null, manager_email: i.managerEmail ?? null })
 const C = '/community/communities/'
 
 export const httpCommunityRepository: CommunityRepository = {
@@ -17,7 +17,11 @@ export const httpCommunityRepository: CommunityRepository = {
   createCommunity: async (i) => camelize(await http.post(C, communityBody(i))),
   updateCommunity: async (id, i) => camelize(await http.request(`${C}${id}/`, 'PUT', communityBody(i))),
   deleteCommunity: (id) => http.request(`${C}${id}/`, 'DELETE'),
-  join: (id) => http.request(`${C}${id}/membership/`, 'POST'),
+  join: async (id) => (await http.post<{ membership_status: MembershipStatus }>(`${C}${id}/membership/`)).membership_status,
+  requests: async (id, status) => camelize(await http.get(`${C}${id}/requests/${query({ status })}`)),
+  decide: async (id, userId, approve) =>
+    (await http.post<{ membership_status: MembershipStatus }>(`${C}${id}/requests/${userId}/`, { approve })).membership_status,
+  setImage: (id, dataUrl) => http.request(`${C}${id}/image/`, 'PUT', { image: dataUrl }),
   leave: (id) => http.request(`${C}${id}/membership/`, 'DELETE'),
   members: async (id) => camelize(await http.get(`${C}${id}/members/`)),
   addMember: async (id, email) => camelize(await http.post(`${C}${id}/members/`, { email })),

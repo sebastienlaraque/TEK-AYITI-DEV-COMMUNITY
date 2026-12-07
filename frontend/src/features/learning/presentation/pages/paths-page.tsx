@@ -9,6 +9,7 @@ import { DifficultyBadge, ScoreBadge } from '@/features/exercises/presentation/c
 import { errorMessage } from '@/shared/lib/error-message'
 import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
+import { useConfirm } from '@/shared/ui/confirm'
 import { Card } from '@/shared/ui/card'
 import { Input } from '@/shared/ui/input'
 import { PageHeader, ProgressBar, selectClass } from '@/shared/ui/page-header'
@@ -51,6 +52,7 @@ function ExerciseRow({ e, staff, folders }: { e: ExerciseProgress; staff: boolea
 
 function FolderSection({ node, staff, folders, depth }: { node: TreeNode; staff: boolean; folders: Folder[]; depth: number }) {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const { rename, remove } = useFolderActions()
   const { folder } = node
   const percent = folder.total ? (100 * folder.done) / folder.total : 0
@@ -59,7 +61,7 @@ function FolderSection({ node, staff, folders, depth }: { node: TreeNode; staff:
     if (name && name.trim() && name !== folder.name) rename.mutate({ id: folder.id, name })
   }
   const onDelete = () => {
-    if (window.confirm(t('learning.deleteConfirm', { name: folder.name }))) remove.mutate(folder.id)
+    void confirm(t('learning.deleteConfirm', { name: folder.name })).then((ok) => ok && remove.mutate(folder.id))
   }
   return (
     <details open={depth === 0} className="group rounded-2xl border border-border bg-surface">

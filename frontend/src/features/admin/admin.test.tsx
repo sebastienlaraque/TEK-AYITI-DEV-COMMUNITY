@@ -84,8 +84,18 @@ describe('administration', () => {
     expect(await screen.findAllByDisplayValue('Additionner deux nombres')).toHaveLength(2) // ligne d'import + fiche
     await userEvent.click(screen.getByRole('button', { name: 'Créer 1 exercice(s)' }))
     await waitFor(() => expect(apply).toHaveBeenCalled())
+    expect(apply.mock.calls[0]![1]['a#calc']!.instructions).not.toContain('Sorties attendues') // aucune sortie : pas de section
     expect(apply.mock.calls[0]![1]['a#calc']).toMatchObject({
       title: 'Additionner deux nombres', instructions: '1. Crée m.py.\n2. Écris addition(a, b).', hints: ['Pense à l’opérateur +.', 'Renvoie le résultat.'],
     })
+  })
+})
+
+describe('expected outputs', () => {
+  it('are appended to the editable instructions', async () => {
+    const { instructionsWithExamples } = await import('@/features/admin/domain/admin')
+    const text = instructionsWithExamples({ title: 'T', description: '', instructions: ['Écris f.'], difficulty: 'BEGINNER',
+      hints: [], missing: [], expectedOutputs: ['f(2) → 4'] }, 'Sorties attendues')
+    expect(text).toBe('1. Écris f.\n\nSorties attendues :\n- f(2) → 4')
   })
 })

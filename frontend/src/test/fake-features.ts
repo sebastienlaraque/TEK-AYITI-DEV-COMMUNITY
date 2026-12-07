@@ -92,12 +92,17 @@ export class FakeCommunity implements CommunityRepository {
   }
   async unread() { return 3 }
   spaces: Community[] = [{ id: 'c1', name: 'Python L1', slug: 'python-l1', description: 'Classe de L1', visibility: 'open', archived: false,
-    memberCount: 3, topicCount: 1, createdAt: '2026-01-01T00:00:00Z', isMember: false, canManage: false }]
+    memberCount: 3, topicCount: 1, createdAt: '2026-01-01T00:00:00Z', isMember: false, canManage: false,
+    membershipStatus: null, manager: null, imageVersion: 0, pendingCount: 1 }]
+  pending: { user: Author; requestedAt: string }[] = [{ user: author({ id: 'u7', fullName: 'Paul Demande' }), requestedAt: '2026-01-02T00:00:00Z' }]
+  decisions: string[] = []
+  images: string[] = []
   memberList: Author[] = [author()]
   async communities() { return structuredClone(this.spaces) }
   async community(id: string) { return structuredClone(this.spaces.find((c) => c.id === id)!) }
   async createCommunity(i: CommunityInput) {
-    const c: Community = { ...this.spaces[0]!, ...i, id: `c${this.spaces.length + 1}`, archived: false, memberCount: 1, topicCount: 0, isMember: true, canManage: true }
+    const c: Community = { ...this.spaces[0]!, ...i, id: `c${this.spaces.length + 1}`, archived: false, memberCount: 1, topicCount: 0,
+      isMember: true, canManage: true, membershipStatus: 'approved', pendingCount: 0 }
     this.spaces.push(c)
     return c
   }
@@ -107,7 +112,18 @@ export class FakeCommunity implements CommunityRepository {
     return c
   }
   async deleteCommunity(id: string) { this.spaces = this.spaces.filter((c) => c.id !== id) }
-  async join(id: string) { this.spaces.find((c) => c.id === id)!.isMember = true }
+  async join(id: string) {
+    const c = this.spaces.find((x) => x.id === id)!
+    c.membershipStatus = 'pending'
+    return 'pending' as const
+  }
+  async requests() { return this.pending }
+  async decide(_id: string, userId: string, approve: boolean) {
+    this.decisions.push(`${userId}:${approve}`)
+    this.pending = this.pending.filter((p) => p.user.id !== userId)
+    return approve ? ('approved' as const) : ('rejected' as const)
+  }
+  async setImage(_id: string, dataUrl: string) { this.images.push(dataUrl) }
   async leave(id: string) { this.spaces.find((c) => c.id === id)!.isMember = false }
   async members() { return this.memberList }
   async addMember(_id: string, email: string) { const a = author({ id: 'u9', fullName: email }); this.memberList.push(a); return a }

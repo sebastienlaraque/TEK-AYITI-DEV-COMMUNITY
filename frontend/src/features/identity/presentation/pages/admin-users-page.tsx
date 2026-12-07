@@ -1,15 +1,17 @@
+import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { errorMessage } from '@/shared/lib/error-message'
 import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
+import { useConfirm } from '@/shared/ui/confirm'
 import { Card } from '@/shared/ui/card'
 import { Input } from '@/shared/ui/input'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
 
 import { ROLES, USER_STATUSES, type Role, type UserStatus } from '../../domain/user'
-import { useCurrentUser, useUpdateUser, useUsers } from '../hooks'
+import { useCurrentUser, useDeleteUser, useUpdateUser, useUsers } from '../hooks'
 
 const PAGE = 20
 const selectCls = 'min-h-9 rounded-lg border border-border bg-surface px-2 text-sm'
@@ -22,6 +24,10 @@ export function AdminUsersPage() {
   const me = useCurrentUser().data
   const users = useUsers({ search, role: role || undefined, offset, limit: PAGE })
   const update = useUpdateUser()
+  const remove = useDeleteUser()
+  const confirm = useConfirm()
+  const onDelete = (id: string, name: string) =>
+    void confirm(t('users.deleteConfirm', { name }), { confirmLabel: t('users.delete') }).then((ok) => ok && remove.mutate(id))
 
   return (
     <div className="space-y-6">
@@ -55,6 +61,8 @@ export function AdminUsersPage() {
         </select>
       </div>
       {update.isError && <Alert tone="error">{errorMessage(update.error, t)}</Alert>}
+      {remove.isError && <Alert tone="error">{errorMessage(remove.error, t)}</Alert>}
+      {remove.isSuccess && <Alert tone="success">{t('users.deleted')}</Alert>}
       {update.isSuccess && <Alert tone="success">{t('users.updated')}</Alert>}
       {users.isPending ? (
         <LoadingState />
@@ -71,6 +79,7 @@ export function AdminUsersPage() {
                 <th scope="col" className="px-4 py-3">{t('users.name')}</th>
                 <th scope="col" className="px-4 py-3">{t('users.role')}</th>
                 <th scope="col" className="px-4 py-3">{t('users.status')}</th>
+                <th scope="col" className="px-4 py-3"><span className="sr-only">{t('users.actions')}</span></th>
               </tr>
             </thead>
             <tbody>
@@ -109,6 +118,14 @@ export function AdminUsersPage() {
                         </option>
                       ))}
                     </select>
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    {u.id !== me?.id && (
+                      <Button variant="ghost" size="icon" aria-label={t('users.deleteNamed', { name: u.fullName })}
+                        loading={remove.isPending && remove.variables === u.id} onClick={() => onDelete(u.id, u.fullName)}>
+                        <Trash2 className="size-4 text-danger" aria-hidden />
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -49,7 +49,7 @@ export class FakeExercisesRepository implements ExercisesRepository {
     }
   }
   async submission(id: string) { const s = this.ws.submissions.find((x) => x.id === id)!; return { ...s, code: 'x', result: {} } }
-  async listManaged() { return this.managed }
+  async listManaged() { return structuredClone(this.managed) }
   async getManaged(id: string) { return { exercise: this.managed.find((m) => m.id === id)!, tests: this.tests } }
   async create(input: ExerciseInput) {
     const m: ManagedExercise = {

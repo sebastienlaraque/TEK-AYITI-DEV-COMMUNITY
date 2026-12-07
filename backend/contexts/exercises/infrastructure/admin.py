@@ -12,8 +12,11 @@ class TestFileInline(admin.StackedInline):  # type: ignore[type-arg]
 
 @admin.register(m.Exercise)
 class ExerciseAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
-    list_display = ("title", "author", "difficulty", "status", "is_active", "max_attempts", "updated_at")
+    list_display = ("title", "author", "difficulty", "status", "is_active", "deleted_at", "updated_at")
     list_filter = ("status", "difficulty", "is_active")
+
+    def get_queryset(self, request):  # type: ignore[no-untyped-def]
+        return m.Exercise.all_objects.select_related("author")  # le super admin voit aussi les exercices supprimés
     search_fields = ("title", "short_description")
     autocomplete_fields = ("author",)
     readonly_fields = ("version", "created_at", "updated_at")

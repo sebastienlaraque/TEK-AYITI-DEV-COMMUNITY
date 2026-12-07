@@ -41,9 +41,27 @@ class SandboxState(TypedDict):
     winjob: bool
     guards: bool
     rlimits: bool
+    netns: bool  # réseau coupé par un espace de noms Linux (unshare), sans bwrap
 
 
-_state: SandboxState = {"level": "weak", "bwrap": False, "uid": None, "gid": None, "winjob": False, "guards": False, "rlimits": False}
+_state: SandboxState = {"level": "weak", "bwrap": False, "uid": None, "gid": None, "winjob": False, "guards": False,
+                        "rlimits": False, "netns": False}
+_UNSHARE = ["unshare", "--user", "--map-root-user", "--net", "--"]
+
+
+def _netns_available() -> bool:
+    """Espace de noms réseau sans privilège (noyau Linux avec user namespaces) : aucune interface hors loopback."""
+    if sys.platform != "linux" or not shutil.which("unshare"):
+        return False
+    try:
+        probe = ("import socket\n"
+                 "try:\n    socket.create_connection(('1.1.1.1', 53), 2)\n    print('NET')\n"
+                 "except OSError:\n    print('NONET')")
+        r = subprocess.run([*_UNSHARE, PYTHON, "-I", "-c", probe], capture_output=True, text=True, timeout=10,
+                           env={"PATH": "/usr/local/bin:/usr/bin:/bin"})
+        return r.returncode == 0 and r.stdout.strip() == "NONET"
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 class ExecutorBusy(Exception):
@@ -77,6 +95,8 @@ def detect_sandbox() -> dict:
         else:
             _state["bwrap"] = False
     _state["level"] = level
+    if not _state["bwrap"] and _netns_available():
+        _state["netns"] = True  # vérifié : aucune connexion réseau possible depuis le code étudiant
     if not _selftest():
         raise RuntimeError("L'auto-test du bac à sable a échoué : l'exécution du code étudiant est impossible.")
     _state["guards"] = _guards_selftest()
@@ -85,6 +105,8 @@ def detect_sandbox() -> dict:
     elif not winjob.AVAILABLE and _state["guards"] and level == "weak" and _rlimit_selftest():
         # Linux sans root (Vercel, conteneur non privilégié) : limites du noyau + garde-fous Python vérifiés
         _state["rlimits"], _state["level"] = True, "medium"
+    if config.STRICT_SANDBOX and not (_state["bwrap"] or _state["netns"]):
+        raise RuntimeError("STRICT_SANDBOX=1 : réseau non isolable sur cette machine (ni bwrap ni unshare --net).")
     return dict(_state)
 
 
@@ -181,7 +203,8 @@ def _selftest() -> bool:
 
 def sandbox_info() -> dict:
     return {"level": _state["level"], "bwrap": _state["bwrap"], "uid_drop": _state["uid"] is not None,
-            "windows_job": _state["winjob"], "python_guards": _state["guards"], "rlimits": _state["rlimits"]}
+            "windows_job": _state["winjob"], "python_guards": _state["guards"], "rlimits": _state["rlimits"],
+            "network_isolated": _state["bwrap"] or _state["netns"]}
 
 
 # ------------------------------------------------------------------ exécution
@@ -209,6 +232,8 @@ def _build_cmd(workdir: str, modname: str, tfile: str, mem: int, cpu: int, out_l
             *(["--uid", str(_state["uid"]), "--gid", str(_state["gid"])] if _state["uid"] is not None else []),
             *base,
         ]
+    if _state["netns"]:
+        return [*_UNSHARE, *base]  # réseau coupé (limites mémoire/CPU appliquées par le harnais)
     return base
 
 

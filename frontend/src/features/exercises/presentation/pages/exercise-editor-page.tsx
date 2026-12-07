@@ -10,6 +10,7 @@ import { errorMessage } from '@/shared/lib/error-message'
 import { ApiError } from '@/shared/lib/http'
 import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
+import { useConfirm } from '@/shared/ui/confirm'
 import { Card, CardTitle } from '@/shared/ui/card'
 import { CodeEditor } from '@/shared/ui/code-editor'
 import { FormField } from '@/shared/ui/form-field'
@@ -144,6 +145,7 @@ function TestEditor({ exerciseId, test, onDone }: { exerciseId: string; test?: T
 
 function Management({ exercise, tests }: { exercise: ManagedExercise; tests: TestFile[] }) {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const navigate = useNavigate()
   const actions = useExerciseActions(exercise.id)
   const busy = actions.setStatus.isPending || actions.setActive.isPending
@@ -162,7 +164,7 @@ function Management({ exercise, tests }: { exercise: ManagedExercise; tests: Tes
           <Button asChild size="sm" variant="ghost"><Link to={`/gestion/exercices/${exercise.id}/soumissions`}>{t('exercises.submissions')}</Link></Button>
           <Button asChild size="sm" variant="ghost"><Link to={`/gestion/exercices/${exercise.id}/direct`}>{t('live.short')}</Link></Button>
           <Button size="sm" variant="danger" className="ml-auto" loading={actions.remove.isPending}
-            onClick={() => window.confirm(t('exercises.deleteConfirm')) && actions.remove.mutate(undefined, { onSuccess: () => navigate('/gestion/exercices') })}>
+            onClick={() => void confirm(t('exercises.deleteConfirm')).then((ok) => ok && actions.remove.mutate(undefined, { onSuccess: () => navigate('/gestion/exercices') }))}>
             {t('exercises.deleteExercise')}
           </Button>
         </Card>

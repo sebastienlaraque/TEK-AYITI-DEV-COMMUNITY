@@ -33,6 +33,7 @@ export interface IdentityRepository {
   listUsers(query: UserQuery): Promise<Page<User>>
   changeRole(userId: string, role: Role): Promise<User>
   changeStatus(userId: string, status: UserStatus): Promise<User>
+  deleteUser(userId: string): Promise<void>
   uploadAvatar(dataUrl: string): Promise<number>
   removeAvatar(): Promise<void>
   publicProfile(userId: string): Promise<PublicProfile>

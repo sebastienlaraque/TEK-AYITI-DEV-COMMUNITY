@@ -1,13 +1,14 @@
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Q, QuerySet
+from django.db.models import Count, F, Q, QuerySet
 from django.utils import timezone
 
 from contexts.exercises.infrastructure import models as ex
 
-from ..domain.model import Community, CommunityVisibility, ExerciseInfo, Message, Reply, Topic
+from ..domain.model import Community, CommunityVisibility, ExerciseInfo, MembershipStatus, Message, Reply, Topic
 from ..domain.ports import Author
 from . import models as m
 
@@ -128,12 +129,15 @@ class DjangoReplyRepository:
 def _community(r: m.Community) -> Community:
     return Community(id=r.id, name=r.name, slug=r.slug, description=r.description,
                      visibility=CommunityVisibility(r.visibility), created_by=r.created_by_id, created_at=r.created_at,
-                     archived=r.archived, member_count=getattr(r, "n_members", 0), topic_count=getattr(r, "n_topics", 0))
+                     archived=r.archived, member_count=getattr(r, "n_members", 0), topic_count=getattr(r, "n_topics", 0),
+                     manager_id=r.manager_id, image_version=r.image_version, pending_count=getattr(r, "n_pending", 0))
 
 
 class DjangoCommunityRepository:
     def _qs(self) -> QuerySet[m.Community]:
-        return m.Community.objects.annotate(n_members=Count("memberships", distinct=True),
+        approved, pending = Q(memberships__status="approved"), Q(memberships__status="pending")
+        return m.Community.objects.annotate(n_members=Count("memberships", filter=approved, distinct=True),
+                                            n_pending=Count("memberships", filter=pending, distinct=True),
                                             n_topics=Count("topics", distinct=True))
 
     def get(self, community_id: UUID) -> Community | None:
@@ -147,11 +151,12 @@ class DjangoCommunityRepository:
     def add(self, c: Community) -> None:
         m.Community.objects.create(id=c.id, name=c.name, slug=c.slug, description=c.description,
                                    visibility=c.visibility.value, archived=c.archived, created_by_id=c.created_by,
-                                   created_at=c.created_at or timezone.now())
+                                   manager_id=c.manager_id, created_at=c.created_at or timezone.now())
 
     def save(self, c: Community) -> None:
         m.Community.objects.filter(pk=c.id).update(name=c.name, slug=c.slug, description=c.description,
-                                                   visibility=c.visibility.value, archived=c.archived)
+                                                   visibility=c.visibility.value, archived=c.archived,
+                                                   manager_id=c.manager_id)
 
     def delete(self, community_id: UUID) -> None:
         m.Community.objects.filter(pk=community_id).delete()
@@ -163,20 +168,45 @@ class DjangoCommunityRepository:
         return [_community(r) for r in qs]
 
     def memberships(self, user_id: UUID) -> set[UUID]:
-        return set(m.Membership.objects.filter(user_id=user_id).values_list("community_id", flat=True))
+        return set(m.Membership.objects.filter(user_id=user_id, status="approved").values_list("community_id", flat=True))
 
     def is_member(self, community_id: UUID, user_id: UUID) -> bool:
-        return m.Membership.objects.filter(community_id=community_id, user_id=user_id).exists()
+        return m.Membership.objects.filter(community_id=community_id, user_id=user_id, status="approved").exists()
+
+    def status_of(self, community_id: UUID, user_id: UUID) -> MembershipStatus | None:
+        s = m.Membership.objects.filter(community_id=community_id, user_id=user_id).values_list("status", flat=True).first()
+        return MembershipStatus(s) if s else None
+
+    def statuses(self, user_id: UUID) -> dict[UUID, MembershipStatus]:
+        return {c: MembershipStatus(s) for c, s in
+                m.Membership.objects.filter(user_id=user_id).values_list("community_id", "status")}
+
+    def set_status(self, community_id: UUID, user_id: UUID, status: MembershipStatus, *, decided_by: UUID | None = None,
+                   when: datetime | None = None) -> None:
+        m.Membership.objects.update_or_create(community_id=community_id, user_id=user_id, defaults={
+            "status": status.value, "decided_by_id": decided_by, "decided_at": when})
+
+    def requests(self, community_id: UUID, status: MembershipStatus) -> list[tuple[UUID, datetime]]:
+        return list(m.Membership.objects.filter(community_id=community_id, status=status.value).order_by("joined_at")
+                    .values_list("user_id", "joined_at"))
 
     def add_member(self, community_id: UUID, user_id: UUID) -> None:
-        m.Membership.objects.get_or_create(community_id=community_id, user_id=user_id)
+        self.set_status(community_id, user_id, MembershipStatus.APPROVED, when=timezone.now())
+
+    def set_image(self, community_id: UUID, image: bytes | None) -> None:
+        m.Community.objects.filter(pk=community_id).update(image=image, image_version=F("image_version") + 1)
 
     def remove_member(self, community_id: UUID, user_id: UUID) -> None:
         m.Membership.objects.filter(community_id=community_id, user_id=user_id).delete()
 
     def members(self, community_id: UUID) -> list[UUID]:
-        return list(m.Membership.objects.filter(community_id=community_id).order_by("joined_at")
+        return list(m.Membership.objects.filter(community_id=community_id, status="approved").order_by("joined_at")
                     .values_list("user_id", flat=True))
 
     def closed_ids(self) -> set[UUID]:
         return set(m.Community.objects.filter(visibility="closed").values_list("id", flat=True))
+
+
+def load_community_image(community_id: UUID) -> bytes | None:
+    data = m.Community.objects.filter(pk=community_id).values_list("image", flat=True).first()
+    return bytes(data) if data else None

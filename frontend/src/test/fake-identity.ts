@@ -68,6 +68,7 @@ export class FakeIdentityRepository implements IdentityRepository {
     return this.current.avatarVersion
   }
   async removeAvatar() {}
+  async deleteUser(userId: string) { this.users = this.users.filter((u) => u.id !== userId) }
   async publicProfile(userId: string): Promise<PublicProfile> {
     const u = this.users.find((x) => x.id === userId) ?? (this.current as User)
     return {

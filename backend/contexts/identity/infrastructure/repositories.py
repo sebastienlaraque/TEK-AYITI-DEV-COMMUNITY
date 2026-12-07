@@ -1,6 +1,8 @@
 from uuid import UUID
 
+from django.contrib.auth.hashers import make_password
 from django.db.models import Q
+from django.utils import timezone
 
 from ..domain.model import Email, Role, User, UserStatus
 from ..domain.throttle import FailureCounter
@@ -55,8 +57,14 @@ class DjangoUserRepository:
     def count_active_with_role(self, role: Role) -> int:
         return m.User.objects.filter(role=role.value, status=UserStatus.ACTIVE.value).count()
 
+    def soft_delete(self, user_id: UUID) -> None:
+        m.User.objects.filter(pk=user_id).update(
+            status=UserStatus.DISABLED.value, is_superuser=False, deleted_at=timezone.now(),
+            email=f"supprime-{user_id}@comptes-supprimes.invalid", bio="", group_name="",
+            avatar=None, avatar_mime="", password=make_password(None))  # hash inutilisable
+
     def list(self, *, role: Role | None, search: str | None, offset: int, limit: int) -> tuple[list[User], int]:
-        qs = m.User.objects.all().order_by("full_name", "id")
+        qs = m.User.objects.filter(deleted_at__isnull=True).order_by("full_name", "id")
         if role:
             qs = qs.filter(role=role.value)
         if search:

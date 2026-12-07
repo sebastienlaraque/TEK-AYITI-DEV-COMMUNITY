@@ -5,6 +5,13 @@ from django.db import models
 from django.db.models import Q
 
 
+class ActiveExerciseManager(models.Manager["Exercise"]):
+    """Exercices non supprimés : la suppression est douce (soumissions et résultats conservés)."""
+
+    def get_queryset(self) -> models.QuerySet["Exercise"]:
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
 class Exercise(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="authored_exercises")
@@ -23,9 +30,14 @@ class Exercise(models.Model):
     version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)  # suppression douce
+
+    objects = ActiveExerciseManager()
+    all_objects = models.Manager()  # noqa: DJ012 — gestionnaire (exercices supprimés compris), pas un champ
 
     class Meta:
         db_table = "exercises_exercise"
+        base_manager_name = "all_objects"  # une soumission garde l'accès à son exercice supprimé
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["status", "-created_at"], name="exercises_status_created_idx")]
         constraints = [

@@ -166,6 +166,16 @@ class UserStatusView(APIView):
         return Response(s.user_to_dict(user))
 
 
+class UserDetailView(APIView):
+    permission_classes = [IsAdmin]
+
+    @extend_schema(responses={204: None})
+    def delete(self, request: Request, user_id: UUID) -> Response:
+        container.delete_user().execute(current_user_id(request), user_id)
+        audit(request, "user.delete", target_type="user", target_id=user_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class MyAvatarView(APIView):
     @extend_schema(request=s.AvatarIn, responses={200: dict})
     def put(self, request: Request) -> Response:

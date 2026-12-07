@@ -16,6 +16,7 @@ from ..domain.model import (
     Community,
     CommunityVisibility,
     ExerciseInfo,
+    MembershipStatus,
     Message,
     Reply,
     Topic,
@@ -23,6 +24,7 @@ from ..domain.model import (
     clean_text,
     conversation_student,
     is_unread_for,
+    join_request_status,
     slugify,
 )
 from ..domain.ports import (
@@ -261,6 +263,7 @@ class CommunityInput:
     name: str
     description: str = ""
     visibility: str = "open"
+    manager_email: str | None = None  # responsable (facultatif) ; "" pour retirer
 
 
 class Communities:
@@ -289,18 +292,31 @@ class Communities:
             slug, n = f"{base}-{n}", n + 1
         return slug
 
-    def list_all(self, actor: Actor) -> tuple[list[Community], set[UUID]]:
-        mine = self.repo.memberships(actor.id)
+    def list_all(self, actor: Actor) -> tuple[list[Community], dict[UUID, MembershipStatus]]:
+        statuses = self.repo.statuses(actor.id)
+        mine = {c for c, s in statuses.items() if s is MembershipStatus.APPROVED}
         items = [c for c in self.repo.all(include_archived=actor.is_admin)
                  if c.visibility is CommunityVisibility.OPEN or c.id in mine or actor.is_staff]
-        return items, mine
+        return items, statuses
 
-    def get(self, actor: Actor, community_id: UUID) -> tuple[Community, bool]:
+    def get(self, actor: Actor, community_id: UUID) -> tuple[Community, MembershipStatus | None]:
         c = self._get(community_id)
-        member = self.repo.is_member(c.id, actor.id)
+        status = self.repo.status_of(c.id, actor.id)
+        member = status is MembershipStatus.APPROVED
         if not c.can_read(actor, member) or (c.archived and not actor.is_admin and not member):
             raise NotFound("Communauté introuvable.")
-        return c, member
+        return c, status
+
+    def _manager(self, email: str | None, current: UUID | None) -> UUID | None:
+        if email is None:
+            return current
+        if not email.strip():
+            return None
+        user_id = self.people.find_by_email(email.strip())
+        if user_id is None:
+            raise ValidationError("Responsable introuvable (aucun compte actif avec cet e-mail).",
+                                  details={"manager_email": ["not_found"]})
+        return user_id
 
     def create(self, actor: Actor, data: CommunityInput) -> Community:
         if not actor.is_admin:
@@ -308,9 +324,12 @@ class Communities:
         name, description = Community.clean(data.name, data.description)
         with self.uow():
             c = Community(id=new_id(), name=name, slug=self._unique_slug(name), description=description,
-                          visibility=self._visibility(data.visibility), created_by=actor.id, created_at=self.clock.now())
+                          visibility=self._visibility(data.visibility), created_by=actor.id, created_at=self.clock.now(),
+                          manager_id=self._manager(data.manager_email, None))
             self.repo.add(c)
             self.repo.add_member(c.id, actor.id)  # le créateur en est membre
+            if c.manager_id:
+                self.repo.add_member(c.id, c.manager_id)
         return self._get(c.id)
 
     def update(self, actor: Actor, community_id: UUID, data: CommunityInput, archived: bool | None = None) -> Community:
@@ -321,6 +340,9 @@ class Communities:
             if name != c.name:
                 c.name, c.slug = name, self._unique_slug(name, exclude=c.id)
             c.description, c.visibility = description, self._visibility(data.visibility)
+            c.manager_id = self._manager(data.manager_email, c.manager_id)
+            if c.manager_id:
+                self.repo.add_member(c.id, c.manager_id)
             if archived is not None:
                 c.archived = archived
             self.repo.save(c)
@@ -334,11 +356,40 @@ class Communities:
                 raise Conflict("Cette communauté contient des sujets : archivez-la plutôt que de la supprimer.")
             self.repo.delete(c.id)
 
-    def join(self, actor: Actor, community_id: UUID) -> None:
+    def join(self, actor: Actor, community_id: UUID) -> MembershipStatus:
+        """Demande d'adhésion (EN ATTENTE) ; un administrateur est accepté directement."""
         with self.uow():
             c = self._get(community_id)
             c.ensure_joinable()
-            self.repo.add_member(c.id, actor.id)
+            status = join_request_status(self.repo.status_of(c.id, actor.id), actor)
+            self.repo.set_status(c.id, actor.id, status, when=self.clock.now())
+        return status
+
+    def requests(self, actor: Actor, community_id: UUID, status: str = "pending") -> list[tuple[UUID, object]]:
+        c = self._get(community_id)
+        c.ensure_managed_by(actor)
+        try:
+            wanted = MembershipStatus(status)
+        except ValueError as e:
+            raise ValidationError("Statut inconnu.", details={"status": ["invalid"]}) from e
+        return list(self.repo.requests(c.id, wanted))
+
+    def decide(self, actor: Actor, community_id: UUID, user_id: UUID, approve: bool) -> MembershipStatus:
+        """L'administrateur accepte ou refuse une demande EN ATTENTE."""
+        with self.uow():
+            c = self._get(community_id)
+            c.ensure_managed_by(actor)
+            if self.repo.status_of(c.id, user_id) is not MembershipStatus.PENDING:
+                raise Conflict("Aucune demande en attente pour cet utilisateur.")
+            status = MembershipStatus.APPROVED if approve else MembershipStatus.REJECTED
+            self.repo.set_status(c.id, user_id, status, decided_by=actor.id, when=self.clock.now())
+        return status
+
+    def set_image(self, actor: Actor, community_id: UUID, image: bytes | None) -> None:
+        with self.uow():
+            c = self._get(community_id)
+            c.ensure_managed_by(actor)
+            self.repo.set_image(c.id, image)
 
     def leave(self, actor: Actor, community_id: UUID) -> None:
         with self.uow():

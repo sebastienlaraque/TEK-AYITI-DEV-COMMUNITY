@@ -23,6 +23,7 @@ export function makeIdentityUseCases(repo: IdentityRepository) {
       return repo.uploadAvatar(dataUrl)
     },
     removeAvatar: () => repo.removeAvatar(),
+    deleteUser: (userId: string) => repo.deleteUser(userId),
     publicProfile: (userId: string) => repo.publicProfile(userId),
   }
 }

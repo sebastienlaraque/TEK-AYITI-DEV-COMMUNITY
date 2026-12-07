@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
 
 import { initI18n } from '@/shared/i18n'
+import { ConfirmProvider } from '@/shared/ui/confirm'
 import { ApiError } from '@/shared/lib/http'
 import { useUiStore } from '@/shared/stores/ui-store'
 
@@ -41,7 +42,7 @@ export function Providers({ children, deps, client }: { children: ReactNode; dep
       <DependenciesProvider {...(deps && { value: deps })}>
         <QueryClientProvider client={queryClient}>
           <UiSync />
-          {children}
+          <ConfirmProvider>{children}</ConfirmProvider>
         </QueryClientProvider>
       </DependenciesProvider>
     </I18nextProvider>

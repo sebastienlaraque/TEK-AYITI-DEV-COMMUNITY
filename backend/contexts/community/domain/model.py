@@ -143,6 +143,12 @@ class Reply:
 
 
 # ---------------------------------------------------------------- communautés (espaces créés par les administrateurs)
+class MembershipStatus(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
 class CommunityVisibility(StrEnum):
     OPEN = "open"  # tout le monde peut rejoindre
     CLOSED = "closed"  # seuls les administrateurs ajoutent les membres ; contenu réservé aux membres
@@ -170,6 +176,9 @@ class Community:
     archived: bool = False
     member_count: int = 0
     topic_count: int = 0
+    manager_id: UUID | None = None
+    image_version: int = 0
+    pending_count: int = 0
 
     @staticmethod
     def clean(name: str, description: str) -> tuple[str, str]:
@@ -194,3 +203,14 @@ class Community:
             raise Conflict("Cette communauté est archivée.")
         if self.visibility is CommunityVisibility.CLOSED:
             raise PermissionDenied("Communauté fermée : un administrateur doit vous y ajouter.")
+
+
+def join_request_status(current: MembershipStatus | None, actor: Actor) -> MembershipStatus:
+    """Statut d'une nouvelle demande d'adhésion. Pas de doublon ; un refus est définitif (l'admin peut ajouter)."""
+    if current is MembershipStatus.APPROVED:
+        raise Conflict("Vous êtes déjà membre de cette communauté.")
+    if current is MembershipStatus.PENDING:
+        raise Conflict("Votre demande est déjà en attente de validation.")
+    if current is MembershipStatus.REJECTED:
+        raise PermissionDenied("Votre demande a été refusée par un administrateur.")
+    return MembershipStatus.APPROVED if actor.is_admin else MembershipStatus.PENDING

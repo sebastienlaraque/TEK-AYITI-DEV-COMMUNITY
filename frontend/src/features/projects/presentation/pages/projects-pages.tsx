@@ -9,6 +9,7 @@ import { errorMessage } from '@/shared/lib/error-message'
 import { ApiError } from '@/shared/lib/http'
 import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
+import { useConfirm } from '@/shared/ui/confirm'
 import { Card } from '@/shared/ui/card'
 import { FormField } from '@/shared/ui/form-field'
 import { Input, Textarea } from '@/shared/ui/input'
@@ -80,6 +81,7 @@ export function ProjectsPage() {
 
 export function ProjectPage() {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const project = useProject(id)
@@ -124,7 +126,7 @@ export function ProjectPage() {
           <>
             <Button size="sm" onClick={() => actions.publish.mutate(p.status !== 'published')}>{p.status === 'published' ? t('projects.unpublish') : t('projects.publish')}</Button>
             <Button asChild size="sm" variant="outline"><Link to={`/projets/${p.id}/modifier`}><Pencil className="size-3.5" aria-hidden />{t('exercises.edit')}</Link></Button>
-            <Button size="sm" variant="ghost" onClick={() => window.confirm(t('projects.deleteConfirm')) && actions.remove.mutate(undefined, { onSuccess: () => navigate('/projets') })}>
+            <Button size="sm" variant="ghost" onClick={() => void confirm(t('projects.deleteConfirm')).then((ok) => ok && actions.remove.mutate(undefined, { onSuccess: () => navigate('/projets') }))}>
               <Trash2 className="size-3.5" aria-hidden />{t('exercises.deleteTest')}
             </Button>
           </>

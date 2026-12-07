@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
@@ -55,5 +55,40 @@ describe('other pages', () => {
     await userEvent.click(screen.getAllByRole('button', { name: /theme/i })[0]!)
     expect(document.documentElement.classList.contains('dark')).toBe(true)
     await userEvent.selectOptions(screen.getAllByLabelText('Language')[0]!, 'fr')
+  })
+})
+
+describe('sensitive actions are confirmed', () => {
+  it('admin deletes a user after confirming in the dialog', async () => {
+    const admin = makeUser({ id: 'a1', role: 'admin', fullName: 'Admin Root', email: 'root@x.co' })
+    const target = makeUser({ id: 'u2', fullName: 'Élève Parti', email: 'eleve@x.co' })
+    const repo = new FakeIdentityRepository(admin, [admin, target])
+    renderApp('/admin/utilisateurs', repo, undefined, featureDeps())
+    expect(screen.queryByRole('button', { name: 'Supprimer Admin Root' })).toBeNull()
+    await userEvent.click(await screen.findByRole('button', { name: 'Supprimer Élève Parti' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent(/anonymisé/)
+    await userEvent.click(screen.getByRole('button', { name: 'Annuler' }))
+    expect(repo.users).toHaveLength(2)
+    await userEvent.click(screen.getByRole('button', { name: 'Supprimer Élève Parti' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Supprimer' }))
+    await waitFor(() => expect(repo.users.map((u) => u.id)).toEqual(['a1']))
+  })
+
+  it('teacher closes, reopens and soft-deletes an exercise from the list', async () => {
+    const exercises = new FakeExercisesRepository()
+    const ex = await exercises.create({ title: 'Moyenne', studentFilename: 'moy.py' })
+    renderApp('/gestion/exercices', new FakeIdentityRepository(mentor), exercises, featureDeps())
+    expect(await screen.findByText('Ouvert')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Fermer' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Fermer' }))
+    expect(await screen.findByText('Fermé')).toBeInTheDocument()
+    expect(exercises.managed[0]!.isActive).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: 'Rouvrir' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Rouvrir' }))
+    await waitFor(() => expect(exercises.managed[0]!.isActive).toBe(true))
+    await userEvent.click(screen.getByRole('button', { name: `Supprimer « ${ex.title} »` }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Supprimer' }))
+    await waitFor(() => expect(exercises.managed).toHaveLength(0))
   })
 })

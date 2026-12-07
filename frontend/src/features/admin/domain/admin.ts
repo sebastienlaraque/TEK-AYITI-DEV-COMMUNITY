@@ -82,6 +82,8 @@ export interface ExerciseMetadata {
   difficulty: 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED'
   hints: string[]
   missing: string[]
+  /** Calculées localement à partir des tests visibles (jamais des tests cachés, jamais par l'IA). */
+  expectedOutputs?: string[]
 }
 
 export interface MetadataResult {
@@ -94,6 +96,13 @@ export interface MetadataResult {
 }
 
 export const numbered = (lines: string[]) => lines.map((l, i) => `${i + 1}. ${l}`).join('\n')
+
+/** Consigne complète : étapes numérotées puis exemples de sorties attendues (modifiable avant publication). */
+export function instructionsWithExamples(m: ExerciseMetadata, examplesLabel: string): string {
+  const examples = m.expectedOutputs ?? []
+  if (!examples.length) return numbered(m.instructions)
+  return `${numbered(m.instructions)}\n\n${examplesLabel} :\n${examples.map((e) => `- ${e}`).join('\n')}`
+}
 
 export interface CreatedExercise {
   id: string

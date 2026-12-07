@@ -16,7 +16,7 @@ import { Input, Textarea } from '@/shared/ui/input'
 import { Badge, PageHeader, selectClass } from '@/shared/ui/page-header'
 
 import type { ImportSource } from '../../application/ports'
-import { keepForImport, numbered, type ImportChoice, type MetadataResult } from '../../domain/admin'
+import { instructionsWithExamples, keepForImport, type ImportChoice, type MetadataResult } from '../../domain/admin'
 import { useExerciseMetadata, useImport } from '../hooks'
 
 const MAX_ZIP = 8 * 1024 * 1024
@@ -64,8 +64,9 @@ function SheetEditor({ value, onChange, result }: {
   )
 }
 
-const sheetFrom = (r: MetadataResult) => ({
-  title: r.metadata.title, description: r.metadata.description, instructions: numbered(r.metadata.instructions),
+const sheetFrom = (r: MetadataResult, examplesLabel: string) => ({
+  title: r.metadata.title, description: r.metadata.description,
+  instructions: instructionsWithExamples(r.metadata, examplesLabel),
   hints: r.metadata.hints.join('\n'), difficulty: r.appDifficulty,
 })
 const hintList = (s: string) => s.split('\n').map((h) => h.trim()).filter(Boolean)
@@ -80,7 +81,7 @@ function GeneratePanel() {
   const [sheet, setSheet] = useState<ReturnType<typeof sheetFrom> | null>(null)
   const [creating, setCreating] = useState<string | null>(null)
   const files = () => [{ path: hidden ? 'tests/hidden/test_exercice.py' : 'test_exercice.py', content }]
-  const run = (force: boolean) => meta.mutate({ source: { files: files() }, force }, { onSuccess: (r) => setSheet(sheetFrom(r)) })
+  const run = (force: boolean) => meta.mutate({ source: { files: files() }, force }, { onSuccess: (r) => setSheet(sheetFrom(r, t('exercises.expectedOutputs'))) })
   const filename = () => (/^\s*from\s+([A-Za-z_]\w*)\s+import/m.exec(content)?.[1] ?? 'solution') + '.py'
   const create = async () => {
     if (!sheet) return
@@ -124,7 +125,7 @@ function ExerciseAiSheet({ source, path, choice, onChange }: {
   const { t } = useTranslation()
   const meta = useExerciseMetadata()
   const apply = (r: MetadataResult) => {
-    const s = sheetFrom(r)
+    const s = sheetFrom(r, t('exercises.expectedOutputs'))
     onChange({ title: s.title, description: s.description, instructions: s.instructions, hints: r.metadata.hints, difficulty: s.difficulty })
   }
   const sheet = {

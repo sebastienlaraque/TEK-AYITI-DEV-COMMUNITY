@@ -16,6 +16,7 @@ urlpatterns = [
     path("users/<uuid:user_id>/avatar/", v.AvatarImageView.as_view(), name="user-avatar"),
     path("users/<uuid:user_id>/profile/", v.PublicProfileView.as_view(), name="user-profile"),
     path("users/", v.UserListView.as_view(), name="users"),
+    path("users/<uuid:user_id>/", v.UserDetailView.as_view(), name="user-detail"),
     path("users/<uuid:user_id>/role/", v.UserRoleView.as_view(), name="user-role"),
     path("users/<uuid:user_id>/status/", v.UserStatusView.as_view(), name="user-status"),
 ]

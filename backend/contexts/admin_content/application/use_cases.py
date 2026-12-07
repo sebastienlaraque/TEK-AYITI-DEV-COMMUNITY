@@ -165,7 +165,9 @@ class ExerciseMetadata:
         else:
             meta, source = self._produce(ctx, use_ai)
         warnings = metadata.review(meta, ctx, solution_code)
-        return {"metadata": meta.as_dict(), "app_difficulty": metadata.TO_APP_DIFFICULTY[meta.difficulty],
+        public = [t for t in ctx.tests if t not in ctx.hidden_tests]  # jamais les valeurs des tests cachés
+        return {"metadata": {**meta.as_dict(), "expected_outputs": metadata.expected_outputs(public)},
+                "app_difficulty": metadata.TO_APP_DIFFICULTY[meta.difficulty],
                 "source": source, "warnings": warnings, "files_used": ctx.files_used, "fingerprint": ctx.fingerprint}
 
     def _produce(self, ctx: metadata.MetadataContext, use_ai: bool) -> tuple[metadata.Metadata, str]:

@@ -58,7 +58,8 @@ class DjangoExerciseRepository:
         return updated == 1
 
     def delete(self, exercise_id: UUID) -> None:
-        m.Exercise.objects.filter(pk=exercise_id).delete()
+        """Suppression douce : l'exercice disparaît des listes, ses soumissions et résultats restent."""
+        m.Exercise.objects.filter(pk=exercise_id).update(deleted_at=timezone.now(), is_active=False)
 
     def list(self, *, statuses: list[str] | None, author_id: UUID | None, search: str | None) -> list[Exercise]:
         qs = m.Exercise.objects.all()

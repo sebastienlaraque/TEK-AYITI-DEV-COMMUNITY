@@ -135,3 +135,24 @@ def test_change_password(client) -> None:  # type: ignore[no-untyped-def]
                     format="json")
     assert r.status_code == 204
     assert client.get("/api/v1/me/").status_code == 200  # nouvelle session émise
+
+
+def test_admin_soft_deletes_users(make_client) -> None:  # type: ignore[no-untyped-def]
+    admin_user = UserFactory(role="admin", email="root@example.com")
+    target = UserFactory(email="gone@example.com")
+    admin = make_client()
+    login(admin, "root@example.com")
+    student = make_client()
+    login(student, "gone@example.com")
+    assert student.delete(f"/api/v1/users/{admin_user.id}/").status_code == 403
+    assert admin.delete(f"/api/v1/users/{admin_user.id}/").status_code == 400  # pas soi-même
+    assert admin.delete(f"/api/v1/users/{target.id}/").status_code == 204
+    target.refresh_from_db()
+    assert target.deleted_at and target.status == "disabled" and target.email.endswith(".invalid")
+    assert not target.has_usable_password()
+    assert all(u["id"] != str(target.id) for u in admin.get("/api/v1/users/").json()["results"])
+    assert student.get("/api/v1/me/").status_code in (401, 403)  # session révoquée / compte inactif
+    assert login(make_client(), "gone@example.com").status_code == 400
+    # l'adresse peut resservir
+    assert make_client().post("/api/v1/auth/register/", {"email": "gone@example.com", "full_name": "Nouveau Compte",
+                                                         "password": PASSWORD}, format="json").status_code == 201

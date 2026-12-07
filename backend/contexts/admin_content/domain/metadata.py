@@ -182,6 +182,34 @@ def hidden_expected_values(hidden_tests: list[str]) -> set[str]:
     return values
 
 
+def expected_outputs(public_tests: list[str], limit: int = 8) -> list[str]:
+    """Sorties attendues lues dans les tests VISIBLES, sans IA : « calculate_total(100, 2) → 200 ».
+
+    Seules les comparaisons d'égalité explicites sont retenues ; rien n'est déduit ni inventé.
+    """
+    out: list[str] = []
+    for src in public_tests:
+        try:
+            tree = ast.parse(src)
+        except SyntaxError:
+            continue
+        for n in ast.walk(tree):
+            pair: tuple[ast.expr, ast.expr] | None = None
+            if isinstance(n, ast.Assert) and isinstance(n.test, ast.Compare) and len(n.test.ops) == 1 \
+                    and isinstance(n.test.ops[0], ast.Eq):
+                pair = (n.test.left, n.test.comparators[0])
+            elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and len(n.args) >= 2 \
+                    and n.func.attr in ("assertEqual", "assertAlmostEqual"):
+                pair = (n.args[0], n.args[1])
+            if pair and isinstance(pair[0], ast.Call) and not isinstance(pair[1], ast.Call):
+                line = f"{ast.unparse(pair[0])} → {ast.unparse(pair[1])}"
+                if len(line) <= 160 and line not in out:
+                    out.append(line)
+            if len(out) >= limit:
+                return out
+    return out
+
+
 def _code_lines(source: str) -> set[str]:
     return {ln.strip() for ln in source.splitlines() if len(ln.strip()) >= 12 and not ln.strip().startswith("#")}
 
