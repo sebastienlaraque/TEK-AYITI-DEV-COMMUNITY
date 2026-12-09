@@ -48,22 +48,55 @@ function toValues(e?: ManagedExercise): Values {
 /** Aperçu de la fiche générée depuis un test, avec application en un clic aux champs de l'exercice. */
 function FichePreview({ fiche, onApply, onIgnore }: { fiche: GeneratedFiche; onApply: () => void; onIgnore: () => void }) {
   const { t } = useTranslation()
+
+  const renderInstructions = (text: string) => {
+    const lines = text.split('\n').filter((l) => l.trim())
+    const isNumbered = lines.every((l) => /^\d+\./.test(l.trim()))
+    if (isNumbered) {
+      return (
+        <ol className="space-y-2 pl-6">
+          {lines.map((line, i) => (
+            <li key={i} className="text-sm leading-relaxed text-foreground">{line.trim().replace(/^\d+\.\s*/, '')}</li>
+          ))}
+        </ol>
+      )
+    }
+    return (
+      <div className="space-y-3">
+        {lines.map((line, i) => (
+          <p key={i} className="text-sm leading-relaxed text-foreground">{line}</p>
+        ))}
+      </div>
+    )
+  }
+
   return (
-    <div className="space-y-3 rounded-lg border border-accent/40 bg-accent/5 p-4">
+    <div className="space-y-5 rounded-lg border border-accent/40 bg-accent/5 p-5">
       <div className="flex items-center gap-2">
         <Sparkles className="size-4 text-accent" aria-hidden />
-        <p className="font-bold">{t('exercises.ficheGenerated')}</p>
+        <p className="font-bold text-sm">{t('exercises.ficheGenerated')}</p>
         <button type="button" onClick={onIgnore} aria-label={t('common.cancel')} className="ml-auto rounded p-1 text-muted-foreground hover:bg-surface-muted"><X className="size-4" aria-hidden /></button>
       </div>
       {fiche.needsReview && <Alert tone="warning">{t('exercises.ficheReview')}{fiche.reviewReasons.length > 0 && ` : ${fiche.reviewReasons.join(' · ')}`}</Alert>}
-      <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('exercises.title')}</p><p className="font-semibold">{fiche.title}</p></div>
-      <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('exercises.shortDescription')}</p><p className="text-sm">{fiche.description}</p></div>
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('exercises.instructions')}</p>
-        <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-surface-muted p-2 text-xs">{fiche.instructions}</pre>
+
+      <div className="space-y-1.5 border-l-2 border-accent/30 pl-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('exercises.title')}</p>
+        <p className="text-base font-semibold text-foreground">{fiche.title}</p>
       </div>
-      <p className="text-xs text-muted-foreground">{t('exercises.ficheTargets', { count: fiche.testCount })}{fiche.targets.length > 0 && ` · ${fiche.targets.join(', ')}`}</p>
-      <div className="flex gap-2">
+
+      <div className="space-y-2 border-l-2 border-accent/30 pl-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('exercises.shortDescription')}</p>
+        <p className="text-sm leading-relaxed text-foreground">{fiche.description}</p>
+      </div>
+
+      <div className="space-y-2 border-l-2 border-accent/30 pl-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('exercises.instructions')}</p>
+        <div className="rounded bg-surface-muted/50 p-3">{renderInstructions(fiche.instructions)}</div>
+      </div>
+
+      <p className="text-xs text-muted-foreground pl-3">{t('exercises.ficheTargets', { count: fiche.testCount })}{fiche.targets.length > 0 && ` · ${fiche.targets.join(', ')}`}</p>
+
+      <div className="flex gap-2 pt-2">
         <Button size="sm" onClick={onApply}><Sparkles className="size-4" aria-hidden />{t('exercises.ficheApply')}</Button>
         <Button size="sm" variant="ghost" onClick={onIgnore}>{t('exercises.ficheIgnore')}</Button>
       </div>
