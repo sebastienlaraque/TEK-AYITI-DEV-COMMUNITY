@@ -52,6 +52,8 @@ const P = {
   community: load(community, (m) => m.CommunityPage),
   spaces: load(community, (m) => m.CommunitiesPage),
   space: load(community, (m) => m.CommunitySpacePage),
+  communityRequests: load(community, (m) => m.CommunityRequestsPage),
+  requestCommunity: load(community, (m) => m.RequestCommunityPage),
   topic: load(community, (m) => m.TopicPage),
   topicEditor: load(community, (m) => m.TopicEditorPage),
   inbox: load(community, (m) => m.InboxPage),
@@ -119,6 +121,9 @@ export const routes: RouteObject[] = [
       // communauté et projets
       auth('/communaute', P.community),
       auth('/communautes', P.spaces),
+      auth('/communautes/demandes', P.communityRequests, STAFF),
+      auth('/communautes/proposer', P.requestCommunity, STAFF),
+      auth('/communautes/demandes/:id/modifier', P.requestCommunity, STAFF),
       auth('/communautes/:id', P.space),
       auth('/communaute/nouveau', P.topicEditor),
       auth('/communaute/:id', P.topic),

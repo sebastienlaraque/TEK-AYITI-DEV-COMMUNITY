@@ -1,8 +1,12 @@
-import type { CommunityInput, TopicInput } from '../domain/community'
+import type { ApprovalStatus, CommunityInput, CommunityRequestInput, TopicInput } from '../domain/community'
 import type { CommunityRepository } from './ports'
 
 export function makeCommunityUseCases(repo: CommunityRepository) {
   const clean = (i: TopicInput): TopicInput => ({ ...i, title: i.title.trim(), body: i.body.trim() })
+  const cleanRequest = (i: CommunityRequestInput): CommunityRequestInput => ({
+    ...i, name: i.name.trim(), description: i.description.trim(), category: i.category.trim(),
+    objective: i.objective.trim(), rules: i.rules.trim(),
+  })
   return {
     topics: (params: { search?: string; tag?: string; offset?: number; community?: string }) => repo.topics(params),
     communities: () => repo.communities(),
@@ -15,6 +19,10 @@ export function makeCommunityUseCases(repo: CommunityRepository) {
     join: (id: string) => repo.join(id),
     requests: (id: string, status: 'pending' | 'approved' | 'rejected' = 'pending') => repo.requests(id, status),
     decide: (id: string, userId: string, approve: boolean) => repo.decide(id, userId, approve),
+    creationRequests: (status: ApprovalStatus | 'all' = 'pending') => repo.creationRequests(status),
+    submitRequest: (input: CommunityRequestInput) => repo.submitRequest(cleanRequest(input)),
+    updateRequest: (id: string, input: CommunityRequestInput) => repo.updateRequest(id, cleanRequest(input)),
+    decideCreation: (id: string, approve: boolean, reason?: string) => repo.decideCreation(id, approve, reason?.trim()),
     setImage: (id: string, dataUrl: string) => repo.setImage(id, dataUrl),
     leave: (id: string) => repo.leave(id),
     members: (id: string) => repo.members(id),

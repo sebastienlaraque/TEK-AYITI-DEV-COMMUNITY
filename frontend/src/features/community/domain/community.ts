@@ -95,19 +95,43 @@ export interface Community {
   manager: Author | null
   imageVersion: number
   pendingCount: number
+  category: string
+  objective: string
+  rules: string
+  approvalStatus: ApprovalStatus
+  isPublished: boolean
+  rejectionReason: string
+  requestedBy: Author | null
+  decidedBy: Author | null
+  decidedAt: string | null
+  isOwner: boolean
+  canEditRequest: boolean
 }
 
 export type MembershipStatus = 'pending' | 'approved' | 'rejected'
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected'
 
 export interface JoinRequest {
   user: Author
   requestedAt: string
 }
 
+export interface CommunityRequestInput {
+  name: string
+  description: string
+  visibility: 'open' | 'closed'
+  category: string
+  objective: string
+  rules: string
+}
+
 export interface CommunityInput {
   name: string
   description: string
   visibility: 'open' | 'closed'
+  category?: string
+  objective?: string
+  rules?: string
   archived?: boolean
   managerEmail?: string
 }

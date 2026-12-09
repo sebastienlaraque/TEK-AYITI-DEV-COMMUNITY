@@ -2,7 +2,7 @@ import type { AdminRepository } from '@/features/admin/application/ports'
 import { makeAdminUseCases } from '@/features/admin/application/use-cases'
 import type { CommunityRepository } from '@/features/community/application/ports'
 import { makeCommunityUseCases } from '@/features/community/application/use-cases'
-import type { Author, Community, CommunityInput, Reply, Topic } from '@/features/community/domain/community'
+import type { Author, Community, CommunityInput, CommunityRequestInput, Reply, Topic } from '@/features/community/domain/community'
 import type { LearningRepository } from '@/features/learning/application/ports'
 import { makeLearningUseCases } from '@/features/learning/application/use-cases'
 import type { ProjectsRepository } from '@/features/projects/application/ports'
@@ -93,7 +93,10 @@ export class FakeCommunity implements CommunityRepository {
   async unread() { return 3 }
   spaces: Community[] = [{ id: 'c1', name: 'Python L1', slug: 'python-l1', description: 'Classe de L1', visibility: 'open', archived: false,
     memberCount: 3, topicCount: 1, createdAt: '2026-01-01T00:00:00Z', isMember: false, canManage: false,
-    membershipStatus: null, manager: null, imageVersion: 0, pendingCount: 1 }]
+    membershipStatus: null, manager: null, imageVersion: 0, pendingCount: 1, category: '', objective: '', rules: '',
+    approvalStatus: 'approved', isPublished: true, rejectionReason: '', requestedBy: null, decidedBy: null, decidedAt: null,
+    isOwner: false, canEditRequest: false }]
+  requestsList: Community[] = []
   pending: { user: Author; requestedAt: string }[] = [{ user: author({ id: 'u7', fullName: 'Paul Demande' }), requestedAt: '2026-01-02T00:00:00Z' }]
   decisions: string[] = []
   images: string[] = []
@@ -118,6 +121,25 @@ export class FakeCommunity implements CommunityRepository {
     return 'pending' as const
   }
   async requests() { return this.pending }
+  async creationRequests() { return structuredClone(this.requestsList) }
+  async submitRequest(i: CommunityRequestInput) {
+    const c: Community = { ...this.spaces[0]!, ...i, id: `r${this.requestsList.length + 1}`, slug: 'req', approvalStatus: 'pending',
+      isPublished: false, isOwner: true, canEditRequest: true, isMember: true, canManage: false, membershipStatus: 'approved' }
+    this.requestsList.push(c)
+    return c
+  }
+  async updateRequest(id: string, i: CommunityRequestInput) {
+    const c = this.requestsList.find((x) => x.id === id) ?? this.requestsList[0]!
+    Object.assign(c, i)
+    return c
+  }
+  async decideCreation(id: string, approve: boolean, reason?: string) {
+    const c = this.requestsList.find((x) => x.id === id) ?? this.requestsList[0]!
+    c.approvalStatus = approve ? 'approved' : 'rejected'
+    c.isPublished = approve
+    c.rejectionReason = approve ? '' : (reason ?? '')
+    return c
+  }
   async decide(_id: string, userId: string, approve: boolean) {
     this.decisions.push(`${userId}:${approve}`)
     this.pending = this.pending.filter((p) => p.user.id !== userId)

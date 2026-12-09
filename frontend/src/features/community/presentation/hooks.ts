@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useDependencies } from '@/app/dependencies'
 
-import type { CommunityInput, TopicInput } from '../domain/community'
+import type { ApprovalStatus, CommunityInput, CommunityRequestInput, TopicInput } from '../domain/community'
 
 export const communityKeys = {
   topics: (search: string, tag: string, offset: number) => ['community', 'topics', search, tag, offset] as const,
@@ -38,6 +38,23 @@ export function useCommunityMembers(id: string, enabled: boolean) {
 export function useJoinRequests(id: string, enabled: boolean) {
   const { community } = useDependencies()
   return useQuery({ queryKey: ['community', 'space', id, 'requests'], queryFn: () => community.requests(id), enabled })
+}
+
+/** Demandes de création de communauté (admin = toutes, professeur = les siennes). */
+export function useCreationRequests(status: ApprovalStatus | 'all' = 'pending', enabled = true) {
+  const { community } = useDependencies()
+  return useQuery({ queryKey: ['community', 'creation-requests', status], queryFn: () => community.creationRequests(status), enabled })
+}
+
+export function useCreationRequestActions() {
+  const { community } = useDependencies()
+  const qc = useQueryClient()
+  const onSuccess = () => qc.invalidateQueries({ queryKey: ['community'] })
+  return {
+    submit: useMutation({ mutationFn: (input: CommunityRequestInput) => community.submitRequest(input), onSuccess }),
+    update: useMutation({ mutationFn: (v: { id: string; input: CommunityRequestInput }) => community.updateRequest(v.id, v.input), onSuccess }),
+    decide: useMutation({ mutationFn: (v: { id: string; approve: boolean; reason?: string }) => community.decideCreation(v.id, v.approve, v.reason), onSuccess }),
+  }
 }
 
 export function useCommunityActions() {

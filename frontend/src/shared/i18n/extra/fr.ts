@@ -87,6 +87,18 @@ const frExtra = {
     deleteConfirm: 'Supprimer « cet exercice » ? Il disparaît des listes ; les soumissions et résultats sont conservés.',
     expectedOutputs: 'Sorties attendues (tests visibles)' },
   spaces: {
+    req: {
+      propose: "Proposer une communauté", proposeIntro: "Décrivez votre communauté : un administrateur validera votre demande.",
+      myRequests: "Mes demandes", review: "Demandes de création", reviewIntro: "Approuvez ou refusez les communautés proposées par les professeurs.",
+      category: "Catégorie", categoryHint: "Ex. : classe, club, projet, thème.", objective: "Objectif", objectiveHint: "En une phrase, le but de cette communauté.",
+      rules: "Règles de participation", rulesHint: "Facultatif : les règles de bonne conduite.", submit: "Soumettre la demande",
+      submitted: "Demande envoyée : un administrateur va l’examiner.", preview: "Aperçu", editTitle: "Modifier la demande", edit: "Modifier",
+      status: { pending: "En attente", approved: "Approuvée", rejected: "Refusée" },
+      approve: "Approuver", reject: "Refuser", approveConfirm: "Approuver « {{name}} » ? La communauté deviendra active.",
+      rejectReason: "Motif du refus", rejectReasonRequired: "Indiquez le motif du refus.", rejectedReason: "Motif : {{reason}}",
+      noneAdmin: "Aucune demande à examiner.", noneMine: "Vous n’avez soumis aucune demande.",
+      requestedBy: "Proposée par {{name}}", filterAll: "Toutes", filterPending: "En attente", filterApproved: "Approuvées", filterRejected: "Refusées",
+    },
     requestJoin: 'Demander à rejoindre', pending: 'Demande en attente', rejected: 'Demande refusée',
     pendingHelp: 'Votre demande est en attente de validation par un administrateur.', rejectedHelp: 'Votre demande a été refusée.',
     leaveConfirm: 'Quitter la communauté « {{name}} » ? Il faudra refaire une demande pour revenir.',

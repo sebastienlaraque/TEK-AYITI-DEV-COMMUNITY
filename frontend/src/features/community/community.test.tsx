@@ -121,3 +121,28 @@ describe('communities', () => {
     await waitFor(() => expect(community.topic_.title).toBe('Bonjour la classe'))
   })
 })
+
+  it('lets a teacher submit a community creation request', async () => {
+    const community = new FakeCommunity()
+    const { router } = renderApp('/communautes/proposer', new FakeIdentityRepository(makeUser({ role: 'mentor' })), undefined,
+      featureDeps({ community }))
+    await userEvent.type(await screen.findByLabelText('Nom'), 'Club Python')
+    await userEvent.type(screen.getByLabelText('Catégorie'), 'Club')
+    await userEvent.type(screen.getByLabelText('Objectif'), 'Progresser ensemble')
+    await userEvent.click(screen.getByRole('button', { name: 'Soumettre la demande' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/communautes/demandes'))
+    expect(community.requestsList.map((c) => c.name)).toEqual(['Club Python'])
+    expect(community.requestsList[0]!.approvalStatus).toBe('pending')
+  })
+
+  it('lets an admin reject a request with a reason', async () => {
+    const community = new FakeCommunity()
+    community.requestsList = [{ ...community.spaces[0]!, id: 'r1', name: 'Club Python', approvalStatus: 'pending',
+      isPublished: false, category: 'Club', requestedBy: { id: 'u7', fullName: 'Paul Prof', role: 'mentor', avatarVersion: 0 } }]
+    renderApp('/communautes/demandes', new FakeIdentityRepository(makeUser({ role: 'admin' })), undefined, featureDeps({ community }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Refuser' }))
+    await userEvent.type(screen.getByLabelText('Motif du refus'), 'Doublon avec une communauté existante.')
+    await userEvent.click(screen.getByRole('button', { name: 'Refuser' }))
+    await waitFor(() => expect(community.requestsList[0]!.approvalStatus).toBe('rejected'))
+    expect(community.requestsList[0]!.rejectionReason).toContain('Doublon')
+  })

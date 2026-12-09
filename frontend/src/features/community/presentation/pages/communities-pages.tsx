@@ -102,10 +102,18 @@ function SpaceBadges({ c }: { c: Community }) {
 export function CommunitiesPage() {
   const { t } = useTranslation()
   const list = useCommunities()
+  const { data: user } = useCurrentUser()
+  const isStaff = !!user && hasRole(user, 'mentor', 'admin')
   return (
     <div className="space-y-6">
       <PageHeader title={t('spaces.title')} intro={t('spaces.intro')}
-        actions={<Button asChild variant="outline"><Link to="/communaute">{t('community.title')}</Link></Button>} />
+        actions={
+          <>
+            {isStaff && <Button asChild variant="outline"><Link to="/communautes/demandes">{hasRole(user, 'admin') ? t('spaces.req.review') : t('spaces.req.myRequests')}</Link></Button>}
+            {isStaff && !hasRole(user, 'admin') && <Button asChild><Link to="/communautes/proposer">{t('spaces.req.propose')}</Link></Button>}
+            <Button asChild variant="outline"><Link to="/communaute">{t('community.title')}</Link></Button>
+          </>
+        } />
       <AdminCreate />
       {list.isPending ? <LoadingState /> : list.isError ? <ErrorState message={errorMessage(list.error, t)} onRetry={() => void list.refetch()} /> :
         list.data.length === 0 ? <EmptyState title={t('spaces.empty')} /> : (

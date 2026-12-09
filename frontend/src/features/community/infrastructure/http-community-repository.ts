@@ -2,13 +2,17 @@ import { camelize, query } from '@/shared/lib/camelize'
 import { http } from '@/shared/lib/http'
 
 import type { CommunityRepository } from '../application/ports'
-import type { CommunityInput, MembershipStatus, TopicInput } from '../domain/community'
+import type { CommunityInput, CommunityRequestInput, MembershipStatus, TopicInput } from '../domain/community'
 
 const topicBody = (i: TopicInput) => ({ title: i.title, body: i.body, tags: i.tags, exercise_id: i.exerciseId ?? null,
   community_id: i.communityId ?? null })
 const communityBody = (i: CommunityInput) => ({ name: i.name, description: i.description, visibility: i.visibility,
-  archived: i.archived ?? null, manager_email: i.managerEmail ?? null })
+  archived: i.archived ?? null, manager_email: i.managerEmail ?? null, category: i.category ?? '',
+  objective: i.objective ?? '', rules: i.rules ?? '' })
+const requestBody = (i: CommunityRequestInput) => ({ name: i.name, description: i.description, visibility: i.visibility,
+  category: i.category, objective: i.objective, rules: i.rules })
 const C = '/community/communities/'
+const R = '/community/creation-requests/'
 
 export const httpCommunityRepository: CommunityRepository = {
   topics: async (p) => camelize(await http.get(`/community/topics/${query({ search: p.search, tag: p.tag, offset: p.offset, community: p.community })}`)),
@@ -21,6 +25,10 @@ export const httpCommunityRepository: CommunityRepository = {
   requests: async (id, status) => camelize(await http.get(`${C}${id}/requests/${query({ status })}`)),
   decide: async (id, userId, approve) =>
     (await http.post<{ membership_status: MembershipStatus }>(`${C}${id}/requests/${userId}/`, { approve })).membership_status,
+  creationRequests: async (status = 'pending') => camelize(await http.get(`${R}${query({ status })}`)),
+  submitRequest: async (i) => camelize(await http.post(R, requestBody(i))),
+  updateRequest: async (id, i) => camelize(await http.request(`${R}${id}/`, 'PUT', requestBody(i))),
+  decideCreation: async (id, approve, reason) => camelize(await http.post(`${R}${id}/decision/`, { approve, reason: reason ?? '' })),
   setImage: (id, dataUrl) => http.request(`${C}${id}/image/`, 'PUT', { image: dataUrl }),
   leave: (id) => http.request(`${C}${id}/membership/`, 'DELETE'),
   members: async (id) => camelize(await http.get(`${C}${id}/members/`)),

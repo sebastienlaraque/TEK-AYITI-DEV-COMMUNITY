@@ -1,6 +1,6 @@
 import type { Page } from '@/features/identity/domain/user'
 
-import type { Author, Community, CommunityInput, JoinRequest, MembershipStatus, Conversation, Message, Reply, Thread, Topic, TopicInput, TopicSummary } from '../domain/community'
+import type { ApprovalStatus, Author, Community, CommunityInput, CommunityRequestInput, JoinRequest, MembershipStatus, Conversation, Message, Reply, Thread, Topic, TopicInput, TopicSummary } from '../domain/community'
 
 export interface CommunityRepository {
   topics(params: { search?: string; tag?: string; offset?: number; community?: string }): Promise<Page<TopicSummary>>
@@ -25,6 +25,10 @@ export interface CommunityRepository {
   deleteCommunity(id: string): Promise<void>
   join(id: string): Promise<MembershipStatus>
   requests(id: string, status: MembershipStatus): Promise<JoinRequest[]>
+  creationRequests(status?: ApprovalStatus | 'all'): Promise<Community[]>
+  submitRequest(input: CommunityRequestInput): Promise<Community>
+  updateRequest(id: string, input: CommunityRequestInput): Promise<Community>
+  decideCreation(id: string, approve: boolean, reason?: string): Promise<Community>
   decide(id: string, userId: string, approve: boolean): Promise<MembershipStatus>
   setImage(id: string, dataUrl: string): Promise<void>
   leave(id: string): Promise<void>

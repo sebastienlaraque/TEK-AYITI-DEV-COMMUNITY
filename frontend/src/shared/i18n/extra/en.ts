@@ -82,6 +82,18 @@ const enExtra: ExtraMessages = {
     deleteConfirm: 'Delete this exercise? It disappears from lists; submissions and results are kept.',
     expectedOutputs: 'Expected outputs (visible tests)' },
   spaces: {
+    req: {
+      propose: "Propose a community", proposeIntro: "Describe your community: an administrator will review your request.",
+      myRequests: "My requests", review: "Creation requests", reviewIntro: "Approve or reject communities proposed by teachers.",
+      category: "Category", categoryHint: "E.g. class, club, project, topic.", objective: "Objective", objectiveHint: "In one sentence, the goal of this community.",
+      rules: "Participation rules", rulesHint: "Optional: the code of conduct.", submit: "Submit request",
+      submitted: "Request sent: an administrator will review it.", preview: "Preview", editTitle: "Edit request", edit: "Edit",
+      status: { pending: "Pending", approved: "Approved", rejected: "Rejected" },
+      approve: "Approve", reject: "Reject", approveConfirm: "Approve “{{name}}”? The community will become active.",
+      rejectReason: "Rejection reason", rejectReasonRequired: "Please give a reason for the rejection.", rejectedReason: "Reason: {{reason}}",
+      noneAdmin: "No requests to review.", noneMine: "You have not submitted any request.",
+      requestedBy: "Proposed by {{name}}", filterAll: "All", filterPending: "Pending", filterApproved: "Approved", filterRejected: "Rejected",
+    },
     requestJoin: 'Request to join', pending: 'Request pending', rejected: 'Request rejected',
     pendingHelp: 'Your request is awaiting approval by an administrator.', rejectedHelp: 'Your request was rejected.',
     leaveConfirm: 'Leave “{{name}}”? You will need to request again to come back.',

@@ -82,6 +82,18 @@ const htExtra: ExtraMessages = {
     deleteConfirm: 'Efase egzèsis sa a ? Li disparèt nan lis yo ; soumisyon ak rezilta yo rete.',
     expectedOutputs: 'Rezilta atann (tès vizib)' },
   spaces: {
+    req: {
+      propose: "Pwopoze yon kominote", proposeIntro: "Dekri kominote ou: yon administratè ap revize demann ou.",
+      myRequests: "Demann mwen yo", review: "Demann kreyasyon", reviewIntro: "Apwouve oswa refize kominote pwofesè yo pwopoze.",
+      category: "Kategori", categoryHint: "Egz.: klas, klèb, pwojè, tèm.", objective: "Objektif", objectiveHint: "Nan yon fraz, bi kominote a.",
+      rules: "Règ patisipasyon", rulesHint: "Si w vle: règ bon konduit.", submit: "Voye demann nan",
+      submitted: "Demann voye: yon administratè ap revize l.", preview: "Apèsi", editTitle: "Modifye demann nan", edit: "Modifye",
+      status: { pending: "Annatant", approved: "Apwouve", rejected: "Refize" },
+      approve: "Apwouve", reject: "Refize", approveConfirm: "Apwouve « {{name}} »? Kominote a ap vin aktif.",
+      rejectReason: "Rezon refi a", rejectReasonRequired: "Bay rezon refi a.", rejectedReason: "Rezon: {{reason}}",
+      noneAdmin: "Pa gen demann pou revize.", noneMine: "Ou poko voye okenn demann.",
+      requestedBy: "Pwopoze pa {{name}}", filterAll: "Tout", filterPending: "Annatant", filterApproved: "Apwouve", filterRejected: "Refize",
+    },
     requestJoin: 'Mande antre', pending: 'Demann ap tann', rejected: 'Demann refize',
     pendingHelp: 'Demann ou ap tann yon administratè valide l.', rejectedHelp: 'Yo refize demann ou.',
     leaveConfirm: 'Kite « {{name}} » ? Fòk ou refè yon demann pou retounen.',
