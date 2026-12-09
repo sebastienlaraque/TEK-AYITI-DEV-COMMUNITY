@@ -64,4 +64,4 @@ export function ProgressRing({ value, size = 76, stroke = 8, label, onDark = fal
   )
 }
 
-export const selectClass = `${fieldBase} min-h-11 w-auto py-2`
+export const selectClass = `${fieldBase} min-h-11 py-2`

@@ -11,7 +11,7 @@ export function RequireAuth({ roles, children }: { roles?: Role[]; children: Rea
   const { data: user, isPending } = useCurrentUser()
   const location = useLocation()
   if (isPending) return <LoadingState />
-  if (!user) return <Navigate to="/connexion" replace state={{ from: location.pathname }} />
+  if (!user) return <Navigate to="/connexion" replace state={{ from: location.pathname + location.search }} />
   if (roles && !hasRole(user, ...roles)) return <Navigate to="/tableau-de-bord" replace />
   return <>{children}</>
 }

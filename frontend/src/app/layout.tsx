@@ -1,6 +1,7 @@
 import { LogOut, Menu, Moon, Sun, X } from 'lucide-react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { useUnread } from '@/features/community/presentation/hooks'
 import { hasRole } from '@/features/identity/domain/user'
@@ -70,6 +71,9 @@ export function AppLayout() {
   const logout = useLogout()
   const { mobileNavOpen, setMobileNavOpen } = useUiStore()
   const close = () => setMobileNavOpen(false)
+  // Le menu mobile se referme à chaque changement de page (logo, bouton retour, redirection), pas seulement via ses liens.
+  const { pathname } = useLocation()
+  useEffect(() => setMobileNavOpen(false), [pathname, setMobileNavOpen])
 
   const unread = useUnread(!!user).data ?? 0
   const links = user ? (

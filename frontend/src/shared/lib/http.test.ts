@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { errorMessage } from './error-message'
 import { ApiError, NetworkError, request } from './http'
 
 const json = (status: number, body?: unknown) =>
@@ -46,5 +47,39 @@ describe('http client', () => {
   it('maps fetch failures to NetworkError', async () => {
     fetchMock.mockRejectedValue(new TypeError('offline'))
     await expect(request('/x/')).rejects.toBeInstanceOf(NetworkError)
+  })
+
+  it('maps a failed CSRF bootstrap to NetworkError', async () => {
+    document.cookie = 'csrftoken=; expires=Thu, 01 Jan 1970 00:00:00 GMT'
+    fetchMock.mockRejectedValue(new TypeError('offline'))
+    await expect(request('/auth/login/', { method: 'POST', body: {} })).rejects.toBeInstanceOf(NetworkError)
+  })
+
+  it('never crashes on a non-JSON success (misrouted API returning HTML)', async () => {
+    fetchMock.mockResolvedValue(new Response('<!doctype html><html></html>', { status: 200, headers: { 'Content-Type': 'text/html' } }))
+    const err = await request('/me/').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect((err as ApiError).code).toBe('invalid_response')
+  })
+
+  it('returns undefined for an empty success body', async () => {
+    fetchMock.mockResolvedValue(new Response('', { status: 200 }))
+    await expect(request('/x/', { method: 'POST' })).resolves.toBeUndefined()
+  })
+
+  it('gives an empty message (generic text shown) for a non-JSON error page', async () => {
+    fetchMock.mockResolvedValue(new Response('<html>Not Found</html>', { status: 404, statusText: '' }))
+    const err = await request('/x/').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect((err as ApiError).message).toBe('')
+  })
+})
+
+describe('errorMessage', () => {
+  const t = ((k: string) => k) as unknown as Parameters<typeof errorMessage>[1]
+  it('falls back to the generic text when the API message is empty', () => {
+    expect(errorMessage(new ApiError(404, { code: 'error', message: '', details: {} }), t)).toBe('common.unexpected')
+    expect(errorMessage(new ApiError(400, { code: 'x', message: 'Trop court', details: {} }), t)).toBe('Trop court')
+    expect(errorMessage(new NetworkError(), t)).toBe('common.network')
   })
 })

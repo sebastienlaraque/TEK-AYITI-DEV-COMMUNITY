@@ -41,28 +41,48 @@ const SAFE = new Set(['GET', 'HEAD', 'OPTIONS'])
 const BASE = '/api/v1'
 
 function readCookie(name: string): string | undefined {
-  return document.cookie
+  const raw = document.cookie
     .split('; ')
     .find((c) => c.startsWith(`${name}=`))
-    ?.split('=')[1]
+    ?.slice(name.length + 1)
+  return raw ? decodeURIComponent(raw) : undefined
 }
 
 async function ensureCsrf(): Promise<string> {
   let token = readCookie('csrftoken')
   if (!token) {
-    await fetch(`${BASE}/auth/csrf/`, { credentials: 'same-origin' })
+    try {
+      await fetch(`${BASE}/auth/csrf/`, { credentials: 'same-origin' })
+    } catch {
+      throw new NetworkError() // serveur injoignable : message « réseau » plutôt qu'une erreur brute du navigateur
+    }
     token = readCookie('csrftoken')
   }
   return token ?? ''
 }
 
+/**
+ * Erreur lisible même si la réponse n'est pas le JSON de l'API (page HTML d'un hébergeur, proxy mal configuré) :
+ * le message est alors vide et `errorMessage` affiche le texte générique traduit.
+ */
 async function parseError(res: Response): Promise<ApiError> {
   try {
-    const body = (await res.json()) as { error?: ApiErrorBody; detail?: string }
-    if (body.error) return new ApiError(res.status, body.error)
-    return new ApiError(res.status, { code: 'error', message: body.detail ?? res.statusText, details: {} })
+    const body = (await res.json()) as { error?: ApiErrorBody; detail?: string } | null
+    if (body?.error) return new ApiError(res.status, body.error)
+    return new ApiError(res.status, { code: 'error', message: typeof body?.detail === 'string' ? body.detail : '', details: {} })
   } catch {
-    return new ApiError(res.status, { code: 'error', message: res.statusText, details: {} })
+    return new ApiError(res.status, { code: 'error', message: '', details: {} })
+  }
+}
+
+/** Corps d'une réponse réussie : vide → undefined ; non-JSON (API mal routée) → erreur explicite, jamais un plantage. */
+async function parseBody<T>(res: Response): Promise<T> {
+  const text = await res.text()
+  if (!text) return undefined as T
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    throw new ApiError(502, { code: 'invalid_response', message: '', details: {} })
   }
 }
 
@@ -110,7 +130,7 @@ export async function request<T>(path: string, init: { method?: string; body?: u
   }
   if (!res.ok) throw await parseError(res)
   if (res.status === 204 || res.status === 202) return undefined as T
-  return (await res.json()) as T
+  return parseBody<T>(res)
 }
 
 export const http = {
