@@ -51,6 +51,8 @@ const fr = {
     updated: 'Utilisateur mis à jour.',
   },
   exercises: {
+    ficheGenerated: "Fiche générée à partir du test", ficheFromTest: "Générer la fiche", ficheApply: "Appliquer à l’exercice", ficheIgnore: "Ignorer",
+    ficheReview: "À vérifier : la fiche est incomplète ou ambiguë", ficheTargets: "{{count}} cas de test analysé(s)", ficheHint: "Ajoutez un test : titre, description, consignes et code de départ sont générés automatiquement à partir de celui-ci.",
     level: 'Niveau',
     catalogTitle: 'Exercices', catalogIntro: 'Choisissez un exercice, écrivez votre code et soumettez-le.',
     search: 'Rechercher un exercice', empty: 'Aucun exercice disponible pour le moment.', open: 'Ouvrir',

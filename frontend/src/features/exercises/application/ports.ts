@@ -2,6 +2,7 @@ import type {
   CatalogEntry,
   Difficulty,
   ExerciseStatus,
+  GeneratedFiche,
   GradedResult,
   LocalRunResult,
   ManagedExercise,
@@ -63,6 +64,7 @@ export interface ExercisesRepository {
   setActive(id: string, active: boolean): Promise<ManagedExercise>
   remove(id: string): Promise<void>
   addTest(exerciseId: string, input: TestFileInput): Promise<TestFile>
+  generateFiche(content: string, path: string, hidden: boolean): Promise<GeneratedFiche>
   updateTest(testId: string, input: Partial<TestFileInput>): Promise<TestFile>
   removeTest(testId: string): Promise<void>
   verifySolution(id: string): Promise<{ score: number }>

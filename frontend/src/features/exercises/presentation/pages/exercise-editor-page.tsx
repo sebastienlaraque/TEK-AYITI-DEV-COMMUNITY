@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Sparkles, X } from 'lucide-react'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -17,8 +17,8 @@ import { FormField } from '@/shared/ui/form-field'
 import { Input, Textarea } from '@/shared/ui/input'
 import { ErrorState, LoadingState } from '@/shared/ui/states'
 
-import { DIFFICULTIES, type ManagedExercise, type TestFile } from '../../domain/exercise'
-import { useExerciseActions, useManagedExercise, useSaveExercise } from '../hooks'
+import { DIFFICULTIES, type GeneratedFiche, type ManagedExercise, type TestFile } from '../../domain/exercise'
+import { useExerciseActions, useGenerateFiche, useManagedExercise, useSaveExercise } from '../hooks'
 
 const schema = z.object({
   title: z.string().trim().min(3, 'validation.required').max(200),
@@ -45,13 +45,50 @@ function toValues(e?: ManagedExercise): Values {
   }
 }
 
-function ExerciseForm({ exercise }: { exercise?: ManagedExercise }) {
+/** Aperçu de la fiche générée depuis un test, avec application en un clic aux champs de l'exercice. */
+function FichePreview({ fiche, onApply, onIgnore }: { fiche: GeneratedFiche; onApply: () => void; onIgnore: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <div className="space-y-3 rounded-lg border border-accent/40 bg-accent/5 p-4">
+      <div className="flex items-center gap-2">
+        <Sparkles className="size-4 text-accent" aria-hidden />
+        <p className="font-bold">{t('exercises.ficheGenerated')}</p>
+        <button type="button" onClick={onIgnore} aria-label={t('common.cancel')} className="ml-auto rounded p-1 text-muted-foreground hover:bg-surface-muted"><X className="size-4" aria-hidden /></button>
+      </div>
+      {fiche.needsReview && <Alert tone="warning">{t('exercises.ficheReview')}{fiche.reviewReasons.length > 0 && ` : ${fiche.reviewReasons.join(' · ')}`}</Alert>}
+      <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('exercises.title')}</p><p className="font-semibold">{fiche.title}</p></div>
+      <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('exercises.shortDescription')}</p><p className="text-sm">{fiche.description}</p></div>
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('exercises.instructions')}</p>
+        <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-surface-muted p-2 text-xs">{fiche.instructions}</pre>
+      </div>
+      <p className="text-xs text-muted-foreground">{t('exercises.ficheTargets', { count: fiche.testCount })}{fiche.targets.length > 0 && ` · ${fiche.targets.join(', ')}`}</p>
+      <div className="flex gap-2">
+        <Button size="sm" onClick={onApply}><Sparkles className="size-4" aria-hidden />{t('exercises.ficheApply')}</Button>
+        <Button size="sm" variant="ghost" onClick={onIgnore}>{t('exercises.ficheIgnore')}</Button>
+      </div>
+    </div>
+  )
+}
+
+function ExerciseForm({ exercise, generated, onApplied }: { exercise?: ManagedExercise; generated?: GeneratedFiche | null; onApplied?: () => void }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const save = useSaveExercise()
   const readOnly = exercise ? !exercise.canEdit : false
-  const { register, handleSubmit, control, formState } = useForm<z.input<typeof schema>, unknown, Values>({ resolver: zodResolver(schema), defaultValues: toValues(exercise) })
+  const { register, handleSubmit, control, formState, setValue } = useForm<z.input<typeof schema>, unknown, Values>({ resolver: zodResolver(schema), defaultValues: toValues(exercise) })
   const err = (k?: string) => (k ? (k.startsWith('validation.') ? t(k) : k) : undefined)
+
+  const applyFiche = () => {
+    if (!generated) return
+    const opts = { shouldDirty: true, shouldValidate: true }
+    setValue('title', generated.title, opts)
+    setValue('shortDescription', generated.description.slice(0, 300), opts)
+    setValue('instructions', generated.instructions, opts)
+    if (generated.starterCode.trim()) setValue('starterCode', generated.starterCode, opts)
+    if (generated.studentFilename) setValue('studentFilename', generated.studentFilename, opts)
+    onApplied?.()
+  }
 
   const onSubmit = handleSubmit((v) => {
     const input = {
@@ -66,6 +103,7 @@ function ExerciseForm({ exercise }: { exercise?: ManagedExercise }) {
 
   return (
     <form noValidate onSubmit={onSubmit} className="space-y-4">
+      {generated && !readOnly && <FichePreview fiche={generated} onApply={applyFiche} onIgnore={() => onApplied?.()} />}
       {save.isSuccess && <Alert tone="success">{t('exercises.exerciseSaved')}</Alert>}
       {save.isError && <Alert tone="error">{errorMessage(save.error, t)}</Alert>}
       <fieldset disabled={readOnly} className="space-y-4">
@@ -105,19 +143,24 @@ function ExerciseForm({ exercise }: { exercise?: ManagedExercise }) {
   )
 }
 
-function TestEditor({ exerciseId, test, onDone }: { exerciseId: string; test?: TestFile; onDone?: () => void }) {
+function TestEditor({ exerciseId, test, onDone, onGenerated }: { exerciseId: string; test?: TestFile; onDone?: () => void; onGenerated?: (f: GeneratedFiche) => void }) {
   const { t } = useTranslation()
   const actions = useExerciseActions(exerciseId)
+  const generate = useGenerateFiche()
   const [name, setName] = useState(test?.name ?? '')
   const [content, setContent] = useState(test?.content ?? 'from solution import *\n\n\ndef test_exemple():\n    assert True\n')
   const [visibility, setVisibility] = useState(test?.visibility ?? 'public')
   const [weight, setWeight] = useState(test?.weight ?? 1)
   const [message, setMessage] = useState(test?.teacherMessage ?? '')
   const mutation = test ? actions.updateTest : actions.addTest
+  // Génère la fiche (titre, description, consignes, code de départ) déduite de ce test.
+  const runGenerate = () => onGenerated && content.trim() &&
+    generate.mutate({ content, hidden: visibility === 'hidden' }, { onSuccess: (f) => onGenerated(f) })
   const save = () => {
     const input = { name, content, visibility, weight, teacherMessage: message }
     if (test) actions.updateTest.mutate({ testId: test.id, input }, { onSuccess: () => onDone?.() })
-    else actions.addTest.mutate(input, { onSuccess: () => { setName(''); onDone?.() } })
+    // Une fois le test inséré, la fiche est générée automatiquement et proposée à l'enseignant.
+    else actions.addTest.mutate(input, { onSuccess: () => { setName(''); onDone?.(); runGenerate() } })
   }
   return (
     <div className="space-y-3 rounded-lg border border-border p-4">
@@ -134,10 +177,12 @@ function TestEditor({ exerciseId, test, onDone }: { exerciseId: string; test?: T
       </div>
       <CodeEditor label={t('exercises.testContent')} value={content} onChange={setContent} height="220px" />
       <FormField label={t('exercises.teacherMessage')}><Input value={message} onChange={(e) => setMessage(e.target.value)} /></FormField>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button onClick={save} loading={mutation.isPending} disabled={!name.trim() || !content.trim()}>{test ? t('exercises.saveTest') : t('exercises.addTest')}</Button>
+        {onGenerated && <Button variant="outline" onClick={runGenerate} loading={generate.isPending} disabled={!content.trim()}><Sparkles className="size-4" aria-hidden />{t('exercises.ficheFromTest')}</Button>}
         {test && <Button variant="danger" onClick={() => actions.removeTest.mutate(test.id)} loading={actions.removeTest.isPending}>{t('exercises.deleteTest')}</Button>}
       </div>
+      {generate.isError && <Alert tone="error">{errorMessage(generate.error, t)}</Alert>}
       {actions.removeTest.isError && <Alert tone="error">{errorMessage(actions.removeTest.error, t)}</Alert>}
     </div>
   )
@@ -148,6 +193,7 @@ function Management({ exercise, tests }: { exercise: ManagedExercise; tests: Tes
   const confirm = useConfirm()
   const navigate = useNavigate()
   const actions = useExerciseActions(exercise.id)
+  const [fiche, setFiche] = useState<GeneratedFiche | null>(null)
   const busy = actions.setStatus.isPending || actions.setActive.isPending
   const anyError = [actions.setStatus, actions.setActive, actions.remove, actions.verify].find((m) => m.isError)?.error
   return (
@@ -171,14 +217,15 @@ function Management({ exercise, tests }: { exercise: ManagedExercise; tests: Tes
       )}
       {anyError && <Alert tone={anyError instanceof ApiError && anyError.status === 503 ? 'info' : 'error'}>{errorMessage(anyError, t)}</Alert>}
       {actions.verify.data && <Alert tone={actions.verify.data.score === 100 ? 'success' : 'error'}>{t('exercises.verifyResult', { score: actions.verify.data.score })}</Alert>}
-      <Card className="space-y-4"><ExerciseForm key={exercise.version} exercise={exercise} /></Card>
+      <Card className="space-y-4"><ExerciseForm key={exercise.version} exercise={exercise} generated={fiche} onApplied={() => setFiche(null)} /></Card>
       <Card className="space-y-4">
         <CardTitle>{t('exercises.tests')}</CardTitle>
+        <p className="text-sm text-muted-foreground">{t('exercises.ficheHint')}</p>
         {tests.length === 0 && <Alert tone="info">{t('exercises.noTests')}</Alert>}
-        {tests.map((test) => exercise.canEdit ? <TestEditor key={test.id} exerciseId={exercise.id} test={test} /> : (
+        {tests.map((test) => exercise.canEdit ? <TestEditor key={test.id} exerciseId={exercise.id} test={test} onGenerated={setFiche} /> : (
           <p key={test.id} className="text-sm">{test.name} — {test.visibility === 'hidden' ? t('exercises.hidden') : t('exercises.public')} · {t('exercises.weight')} {test.weight}</p>
         ))}
-        {exercise.canEdit && (<><h3 className="pt-2 text-sm font-bold">{t('exercises.addTest')}</h3><TestEditor exerciseId={exercise.id} /></>)}
+        {exercise.canEdit && (<><h3 className="pt-2 text-sm font-bold">{t('exercises.addTest')}</h3><TestEditor exerciseId={exercise.id} onGenerated={setFiche} /></>)}
       </Card>
     </div>
   )

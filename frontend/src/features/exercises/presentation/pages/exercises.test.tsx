@@ -83,4 +83,18 @@ describe('teacher exercise management', () => {
     await userEvent.click(screen.getByRole('button', { name: /^publier$/i }))
     await waitFor(() => expect(repo.managed[0]?.status).toBe('published'))
   })
+
+  it('generates a structured sheet from a test and applies it to the exercise', async () => {
+    const repo = new FakeExercisesRepository()
+    const { router } = renderApp('/gestion/exercices/nouveau', teacher(), repo)
+    await userEvent.type(await screen.findByLabelText('Titre'), 'Brouillon')
+    await userEvent.click(screen.getByRole('button', { name: /créer l’exercice/i }))
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/gestion\/exercices\/[0-9a-f-]+$/))
+    await userEvent.type((await screen.findAllByLabelText('Nom')).at(-1)!, 'Tests de base')
+    await userEvent.click(screen.getByRole('button', { name: /ajouter un fichier de test/i }))
+    // la fiche est générée automatiquement après l’insertion du test
+    expect(await screen.findByText(/fiche générée à partir du test/i)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /appliquer à l’exercice/i }))
+    expect(screen.getByLabelText('Titre')).toHaveValue('Calculer la somme')
+  })
 })

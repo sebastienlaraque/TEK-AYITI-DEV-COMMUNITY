@@ -49,6 +49,8 @@ const en: Messages = {
     status: 'Status', name: 'Name', total: '{{count}} user(s)', previous: 'Previous', next: 'Next', updated: 'User updated.',
   },
   exercises: {
+    ficheGenerated: "Sheet generated from the test", ficheFromTest: "Generate sheet", ficheApply: "Apply to the exercise", ficheIgnore: "Dismiss",
+    ficheReview: "To review: the sheet is incomplete or ambiguous", ficheTargets: "{{count}} test case(s) analysed", ficheHint: "Add a test: title, description, requirements and starter code are generated automatically from it.",
     level: 'Level',
     catalogTitle: 'Exercises', catalogIntro: 'Pick an exercise, write your code and submit it.',
     search: 'Search exercises', empty: 'No exercises available yet.', open: 'Open',

@@ -80,6 +80,12 @@ export class FakeExercisesRepository implements ExercisesRepository {
     return t
   }
   async updateTest(testId: string, input: Partial<TestFileInput>) { const t = this.tests.find((x) => x.id === testId)!; Object.assign(t, input); return t }
+  async generateFiche(content: string, _path: string, _hidden: boolean) {
+    return { title: 'Calculer la somme', description: 'Écrire une fonction qui additionne deux nombres.',
+      instructions: `1. Fichier solution.py\n2. def somme(a, b)\n3. Exemple : somme(2, 3) → 5`, starterCode: 'def somme(a, b):\n    ...',
+      studentFilename: 'solution.py', testFormat: 'pytest', testCount: content.split('def test').length - 1,
+      reviewReasons: [], needsReview: false, targets: ['somme'] }
+  }
   async removeTest(testId: string) { this.tests = this.tests.filter((t) => t.id !== testId) }
   async verifySolution() { return { score: 100 } }
   async exerciseSubmissions() { return [] }

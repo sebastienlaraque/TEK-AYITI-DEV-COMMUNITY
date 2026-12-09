@@ -135,3 +135,17 @@ export function scoreTone(score: number | null): 'success' | 'warning' | 'danger
   if (score >= 100) return 'success'
   return score >= 60 ? 'warning' : 'danger'
 }
+
+/** Fiche générée automatiquement à partir d'un fichier de test (déduite, sans IA). */
+export interface GeneratedFiche {
+  title: string
+  description: string
+  instructions: string
+  starterCode: string
+  studentFilename: string
+  testFormat: string | null
+  testCount: number
+  reviewReasons: string[]
+  needsReview: boolean
+  targets: string[]
+}

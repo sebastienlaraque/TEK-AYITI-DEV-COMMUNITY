@@ -49,6 +49,8 @@ const ht: Messages = {
     status: 'Estati', name: 'Non', total: '{{count}} itilizatè', previous: 'Anvan', next: 'Apre', updated: 'Itilizatè a mete ajou.',
   },
   exercises: {
+    ficheGenerated: "Fich ki jenere apati tès la", ficheFromTest: "Jenere fich la", ficheApply: "Aplike nan egzèsis la", ficheIgnore: "Inyore",
+    ficheReview: "Pou verifye: fich la pa konplè oswa li pa klè", ficheTargets: "{{count}} ka tès analize", ficheHint: "Ajoute yon tès: tit, deskripsyon, konsiy ak kòd depa jenere otomatikman apati li.",
     level: 'Nivo',
     catalogTitle: 'Egzèsis', catalogIntro: 'Chwazi yon egzèsis, ekri kòd ou epi soumèt li.',
     search: 'Chèche yon egzèsis', empty: 'Poko gen egzèsis disponib.', open: 'Louvri',

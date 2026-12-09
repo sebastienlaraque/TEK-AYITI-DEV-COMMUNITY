@@ -131,6 +131,12 @@ export function useSaveExercise() {
   })
 }
 
+/** Génère une fiche structurée (titre, description, consignes, code de départ) à partir d'un test. */
+export function useGenerateFiche() {
+  const { exercises } = useDependencies()
+  return useMutation({ mutationFn: (v: { content: string; path?: string; hidden: boolean }) => exercises.generateFiche(v.content, v.path ?? 'test_exercice.py', v.hidden) })
+}
+
 export function useExerciseActions(id: string) {
   const { exercises } = useDependencies()
   const invalidate = useInvalidateManaged()
