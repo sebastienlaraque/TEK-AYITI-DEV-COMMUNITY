@@ -5,7 +5,7 @@ import { Link, Navigate } from 'react-router-dom'
 import { useCurrentUser } from '@/features/identity/presentation/hooks'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
-import { LogoMark } from '@/shared/ui/logo'
+import { LogoStacked } from '@/shared/ui/logo'
 
 export function LandingPage() {
   const { t } = useTranslation()
@@ -29,7 +29,7 @@ export function LandingPage() {
               <Button asChild variant="onDark" size="lg"><Link to="/connexion">{t('landing.ctaLogin')}</Link></Button>
             </div>
           </div>
-          <div className="hidden lg:block"><LogoMark size={200} /></div>
+          <div className="hidden lg:block"><LogoStacked size={176} /></div>
         </div>
       </section>
       <section className="grid gap-4 md:grid-cols-3">

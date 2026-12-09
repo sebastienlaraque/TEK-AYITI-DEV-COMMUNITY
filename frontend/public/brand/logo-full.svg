@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 720" role="img" aria-label="TEK-AYITI DevCommunity — Learn Together. Build Together.">
+  <defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#1D4ED8"/></linearGradient></defs>
+  <rect width="1080" height="720" fill="#000000"/>
+  <g transform="translate(400,60) scale(4.5)">
+    <polygon points="6,4 50,4 46,15 2,15" fill="url(#t)"/>
+    <polygon points="17,15 30,15 17,52 4,52" fill="url(#t)"/>
+    <polygon points="24,48 43,14 62,48" fill="#FFFFFF"/>
+    <polygon points="43,14 62,48 50,48 41,30" fill="#CBD5E1"/>
+    <polyline points="22,54 34,43 41,49 49,40 62,54" fill="none" stroke="#2563EB" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <text x="540" y="510" text-anchor="middle" font-family="Montserrat, Arial, sans-serif" font-weight="800" font-size="130" letter-spacing="4" fill="#FFFFFF">TEK-AYITI</text>
+  <text x="540" y="610" text-anchor="middle" font-family="Montserrat, Arial, sans-serif" font-weight="700" font-size="104"><tspan fill="#FFFFFF">Dev</tspan><tspan fill="#2563EB">Community</tspan></text>
+  <line x1="150" y1="662" x2="430" y2="662" stroke="#2563EB" stroke-width="4"/>
+  <line x1="650" y1="662" x2="930" y2="662" stroke="#2563EB" stroke-width="4"/>
+  <text x="540" y="672" text-anchor="middle" font-family="Montserrat, Arial, sans-serif" font-weight="500" font-size="30" letter-spacing="4" fill="#94A3B8">Learn Together. Build Together.</text>
+</svg>
