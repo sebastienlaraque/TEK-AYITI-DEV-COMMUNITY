@@ -41,6 +41,25 @@ class CommunityIn(serializers.Serializer):  # type: ignore[type-arg]
     visibility = serializers.ChoiceField(choices=["open", "closed"], required=False, default="open")
     archived = serializers.BooleanField(required=False, allow_null=True, default=None)
     manager_email = serializers.CharField(required=False, allow_blank=True, allow_null=True, default=None, max_length=254)
+    category = serializers.CharField(max_length=80, required=False, allow_blank=True, default="")
+    objective = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+    rules = serializers.CharField(max_length=4000, required=False, allow_blank=True, default="")
+
+
+class CommunityRequestIn(serializers.Serializer):  # type: ignore[type-arg]
+    """Demande de création soumise par un professeur (ou modification d'une demande en attente)."""
+
+    name = serializers.CharField(max_length=200)
+    description = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
+    visibility = serializers.ChoiceField(choices=["open", "closed"], required=False, default="open")
+    category = serializers.CharField(max_length=80, required=False, allow_blank=True, default="")
+    objective = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+    rules = serializers.CharField(max_length=4000, required=False, allow_blank=True, default="")
+
+
+class CreationDecisionIn(serializers.Serializer):  # type: ignore[type-arg]
+    approve = serializers.BooleanField()
+    reason = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
 
 
 class DecisionIn(serializers.Serializer):  # type: ignore[type-arg]
@@ -251,13 +270,22 @@ class ReplyHideView(APIView):
 
 # ---------------------------------------------------------------- communautés
 def _community(c: Community, me: Actor, status: MembershipStatus | None) -> dict[str, Any]:
-    manager = container.people.authors({c.manager_id}).get(c.manager_id) if c.manager_id else None
+    ids = {i for i in (c.manager_id, c.created_by, c.decided_by) if i}
+    people = container.people.authors(ids) if ids else {}
+    is_owner = me.id == c.created_by
     return {"id": str(c.id), "name": c.name, "slug": c.slug, "description": c.description,
             "visibility": c.visibility.value, "archived": c.archived, "member_count": c.member_count,
             "topic_count": c.topic_count, "created_at": c.created_at,
             "membership_status": status.value if status else None, "is_member": status is MembershipStatus.APPROVED,
-            "can_manage": me.is_admin, "manager": _author(manager) if manager else None, "image_version": c.image_version,
-            "pending_count": c.pending_count if me.is_admin else 0}
+            "can_manage": me.is_admin, "manager": _author(people[c.manager_id]) if c.manager_id in people else None,
+            "image_version": c.image_version, "pending_count": c.pending_count if me.is_admin else 0,
+            "category": c.category, "objective": c.objective, "rules": c.rules,
+            "approval_status": c.approval_status.value, "is_published": c.is_published,
+            "rejection_reason": c.rejection_reason if (me.is_admin or is_owner) else "",
+            "requested_by": _author(people[c.created_by]) if c.created_by in people else None,
+            "decided_by": _author(people[c.decided_by]) if c.decided_by in people else None,
+            "decided_at": c.decided_at, "is_owner": is_owner,
+            "can_edit_request": c.approval_status.value == "pending" and (me.is_admin or is_owner)}
 
 
 class CommunityListView(APIView):
@@ -272,7 +300,8 @@ class CommunityListView(APIView):
         a = actor_of(request)
         d = valid(CommunityIn, request)
         c = container.communities().create(a, CommunityInput(d["name"], d["description"], d["visibility"],
-                                                             d["manager_email"]))
+                                                             d["manager_email"], category=d["category"],
+                                                             objective=d["objective"], rules=d["rules"]))
         audit(request, "community.create", target_type="community", target_id=c.id, detail=c.name)
         return Response(_community(c, a, MembershipStatus.APPROVED), status=status.HTTP_201_CREATED)
 
@@ -289,7 +318,9 @@ class CommunityDetailView(APIView):
         a = actor_of(request)
         d = valid(CommunityIn, request)
         c = container.communities().update(a, community_id, CommunityInput(d["name"], d["description"], d["visibility"],
-                                                                           d["manager_email"]), archived=d["archived"])
+                                                                           d["manager_email"], category=d["category"],
+                                                                           objective=d["objective"], rules=d["rules"]),
+                                           archived=d["archived"])
         audit(request, "community.update", target_type="community", target_id=c.id, detail=c.name)
         return Response(_community(c, a, container.communities().get(a, c.id)[1]))
 
@@ -351,6 +382,52 @@ class CommunityDecisionView(APIView):
         audit(request, f"community.{'approve' if approve else 'reject'}", target_type="community",
               target_id=community_id, detail=str(user_id))
         return Response({"membership_status": result.value})
+
+
+class CommunityCreationRequestListView(APIView):
+    """Demandes de création de communautés. GET : admin → toutes les demandes, professeur → les siennes
+    (filtre ?status=pending|approved|rejected|all). POST : un professeur soumet une nouvelle demande."""
+
+    @extend_schema(responses={200: dict})
+    def get(self, request: Request) -> Response:
+        a = actor_of(request)
+        items = container.communities().creation_requests(a, request.query_params.get("status") or "pending")
+        return Response([_community(c, a, None) for c in items])
+
+    @extend_schema(request=CommunityRequestIn, responses={201: dict})
+    def post(self, request: Request) -> Response:
+        a = actor_of(request)
+        d = valid(CommunityRequestIn, request)
+        c = container.communities().request_creation(a, CommunityInput(
+            d["name"], d["description"], d["visibility"], None, d["category"], d["objective"], d["rules"]))
+        audit(request, "community.request", target_type="community", target_id=c.id, detail=c.name)
+        return Response(_community(c, a, MembershipStatus.APPROVED), status=status.HTTP_201_CREATED)
+
+
+class CommunityCreationRequestDetailView(APIView):
+    """Modifier une demande encore EN ATTENTE (auteur professeur ou administrateur)."""
+
+    @extend_schema(request=CommunityRequestIn, responses={200: dict})
+    def put(self, request: Request, community_id: UUID) -> Response:
+        a = actor_of(request)
+        d = valid(CommunityRequestIn, request)
+        c = container.communities().update_request(a, community_id, CommunityInput(
+            d["name"], d["description"], d["visibility"], None, d["category"], d["objective"], d["rules"]))
+        audit(request, "community.request.update", target_type="community", target_id=c.id, detail=c.name)
+        return Response(_community(c, a, container.communities().get(a, c.id)[1]))
+
+
+class CommunityCreationDecisionView(APIView):
+    """L'administrateur approuve ou refuse (motif obligatoire) une demande de création."""
+
+    @extend_schema(request=CreationDecisionIn, responses={200: dict})
+    def post(self, request: Request, community_id: UUID) -> Response:
+        a = actor_of(request)
+        d = valid(CreationDecisionIn, request)
+        c = container.communities().decide_creation(a, community_id, d["approve"], d["reason"])
+        audit(request, f"community.request.{'approve' if d['approve'] else 'reject'}", target_type="community",
+              target_id=c.id, detail=c.rejection_reason or c.name)
+        return Response(_community(c, a, container.communities().get(a, c.id)[1]))
 
 
 class CommunityImageView(APIView):

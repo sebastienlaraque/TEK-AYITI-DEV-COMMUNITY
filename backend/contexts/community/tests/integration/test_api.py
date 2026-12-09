@@ -153,3 +153,59 @@ def test_community_manager_and_image(login_as) -> None:  # type: ignore[no-untyp
     img = prof.get(url)
     assert img.status_code == 200 and img["Content-Type"] == "image/webp"
     assert admin.get(f"/api/v1/community/communities/{c['id']}/").json()["image_version"] == 1
+
+
+def test_teacher_community_creation_request_workflow(login_as) -> None:  # type: ignore[no-untyped-def]
+    """Un professeur propose une communauté (EN ATTENTE) ; l'administrateur approuve ou refuse (motif obligatoire)."""
+    admin, _ = login_as("admin")
+    mentor, mentor_user = login_as("mentor", email="prof@example.com")
+    other_mentor, _ = login_as("mentor", email="prof2@example.com")
+    student, _ = login_as("student", email="eleve2@example.com")
+
+    reqs = "/api/v1/community/creation-requests/"
+    # un élève ne peut pas proposer de communauté
+    assert student.post(reqs, {"name": "Club Python", "category": "Club"}, format="json").status_code == 403
+
+    # le professeur soumet une demande : statut pending, invisible dans la liste publique
+    created = mentor.post(reqs, {"name": "Club Python", "description": "Entraide", "category": "Club",
+                                 "objective": "Progresser ensemble", "rules": "Respect"}, format="json")
+    assert created.status_code == 201, created.json()
+    req = created.json()
+    assert req["approval_status"] == "pending" and req["category"] == "Club" and req["is_published"] is False
+    assert req["id"] not in {c["id"] for c in student.get("/api/v1/community/communities/").json()}
+    # l'auteur peut la retrouver dans ses demandes ; un autre prof ne la voit pas
+    assert [c["id"] for c in mentor.get(reqs).json()] == [req["id"]]
+    assert other_mentor.get(reqs).json() == []
+    # une communauté non validée n'accepte pas encore de sujets
+    assert mentor.post("/api/v1/community/topics/", {"title": "Salut la team", "body": "Bienvenue",
+                                                     "community_id": req["id"]}, format="json").status_code == 409
+
+    # le professeur modifie sa demande tant qu'elle est en attente
+    assert mentor.put(f"{reqs}{req['id']}/", {"name": "Club Python L1", "category": "Club",
+                                              "objective": "Progresser", "rules": "Respect"}, format="json").status_code == 200
+
+    # un professeur ne peut pas décider ; l'admin voit la demande en attente
+    decision = f"{reqs}{req['id']}/decision/"
+    assert mentor.post(decision, {"approve": True}, format="json").status_code == 403
+    assert [c["id"] for c in admin.get(reqs).json()] == [req["id"]]
+    # refus sans motif rejeté
+    assert admin.post(decision, {"approve": False}, format="json").status_code == 400
+
+    # refus avec motif
+    rejected = admin.post(decision, {"approve": False, "reason": "Doublon avec une communauté existante."}, format="json")
+    assert rejected.status_code == 200 and rejected.json()["approval_status"] == "rejected"
+    assert rejected.json()["rejection_reason"].startswith("Doublon")
+    # décision déjà prise : non rejouable
+    assert admin.post(decision, {"approve": True}, format="json").status_code == 409
+    assert [c["id"] for c in admin.get(f"{reqs}?status=rejected").json()] == [req["id"]]
+
+    # nouvelle demande approuvée : la communauté devient active et visible, l'auteur en est membre
+    req2 = mentor.post(reqs, {"name": "Algo & Structures", "category": "Cours"}, format="json").json()
+    approved = admin.post(f"{reqs}{req2['id']}/decision/", {"approve": True}, format="json")
+    assert approved.status_code == 200 and approved.json()["approval_status"] == "approved"
+    assert approved.json()["member_count"] == 1  # l'auteur de la demande en est membre
+    assert mentor.get(f"/api/v1/community/communities/{req2['id']}/").json()["is_member"] is True
+    assert req2["id"] in {c["id"] for c in student.get("/api/v1/community/communities/").json()}
+    # une fois validée, le professeur peut y publier un sujet
+    assert mentor.post("/api/v1/community/topics/", {"title": "Premier sujet", "body": "Bienvenue à tous",
+                                                    "community_id": req2["id"]}, format="json").status_code == 201

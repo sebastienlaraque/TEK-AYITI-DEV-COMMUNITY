@@ -154,6 +154,20 @@ class CommunityVisibility(StrEnum):
     CLOSED = "closed"  # seuls les administrateurs ajoutent les membres ; contenu réservé aux membres
 
 
+class ApprovalStatus(StrEnum):
+    """Validation d'une communauté : un professeur propose (PENDING), un administrateur approuve ou refuse."""
+
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+CATEGORY_MAX = 50
+OBJECTIVE_MAX = 300
+RULES_MAX = 2000
+REJECT_REASON_MAX = 500
+
+
 _SLUG = re.compile(r"[^a-z0-9]+")
 
 
@@ -179,26 +193,69 @@ class Community:
     manager_id: UUID | None = None
     image_version: int = 0
     pending_count: int = 0
+    approval_status: ApprovalStatus = ApprovalStatus.APPROVED
+    category: str = ""
+    objective: str = ""
+    rules: str = ""
+    rejection_reason: str = ""
+    decided_by: UUID | None = None
+    decided_at: datetime | None = None
 
     @staticmethod
     def clean(name: str, description: str) -> tuple[str, str]:
         return (clean_text(name, field_name="name", max_len=80, min_len=3),
                 _CONTROL.sub("", description or "").strip()[:500])
 
+    @staticmethod
+    def clean_request(category: str, objective: str, rules: str) -> tuple[str, str, str]:
+        """Champs propres à une demande de création (catégorie, objectif, règles) : texte simple, bornes de taille."""
+        def trim(value: str, max_len: int) -> str:
+            return _CONTROL.sub("", value or "").strip()[:max_len]
+
+        return trim(category, CATEGORY_MAX), trim(objective, OBJECTIVE_MAX), trim(rules, RULES_MAX)
+
+    @property
+    def is_published(self) -> bool:
+        """Visible comme communauté active (après validation administrative)."""
+        return self.approval_status is ApprovalStatus.APPROVED
+
     def ensure_managed_by(self, actor: Actor) -> None:
         if not actor.is_admin:
             raise PermissionDenied("Seuls les administrateurs gèrent les communautés.")
 
-    def can_read(self, actor: Actor, is_member: bool) -> bool:
+    def visible_to(self, actor: Actor, is_member: bool) -> bool:
+        """Une communauté non validée (en attente / refusée) n'est visible que de son auteur et des administrateurs."""
+        if not self.is_published:
+            return actor.is_admin or actor.id == self.created_by
         return self.visibility is CommunityVisibility.OPEN or is_member or actor.is_staff
 
+    def can_read(self, actor: Actor, is_member: bool) -> bool:
+        return self.visible_to(actor, is_member)
+
+    def ensure_request_editable_by(self, actor: Actor) -> None:
+        """Une demande encore EN ATTENTE peut être modifiée par son auteur (le professeur) ou un administrateur."""
+        if self.approval_status is not ApprovalStatus.PENDING:
+            raise Conflict("Cette demande a déjà été traitée : elle n'est plus modifiable.")
+        if not (actor.is_admin or actor.id == self.created_by):
+            raise PermissionDenied("Seul l'auteur de la demande (ou un administrateur) peut la modifier.")
+
+    def ensure_decidable_by(self, actor: Actor) -> None:
+        if not actor.is_admin:
+            raise PermissionDenied("Seul un administrateur approuve ou refuse une demande de communauté.")
+        if self.approval_status is not ApprovalStatus.PENDING:
+            raise Conflict("Cette demande a déjà été traitée.")
+
     def ensure_can_post(self, actor: Actor, is_member: bool) -> None:
+        if not self.is_published:
+            raise Conflict("Cette communauté n'est pas encore validée.")
         if self.archived:
             raise Conflict("Cette communauté est archivée : les nouvelles publications sont fermées.")
         if not (is_member or actor.is_staff):
             raise PermissionDenied("Rejoignez la communauté pour y publier.")
 
     def ensure_joinable(self) -> None:
+        if not self.is_published:
+            raise Conflict("Cette communauté n'est pas encore disponible.")
         if self.archived:
             raise Conflict("Cette communauté est archivée.")
         if self.visibility is CommunityVisibility.CLOSED:

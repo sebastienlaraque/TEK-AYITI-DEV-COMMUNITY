@@ -11,8 +11,10 @@ from shared.domain.ids import new_id
 from ..domain.model import (
     BODY_MAX,
     MESSAGE_MAX,
+    REJECT_REASON_MAX,
     TITLE_MAX,
     TITLE_MIN,
+    ApprovalStatus,
     Community,
     CommunityVisibility,
     ExerciseInfo,
@@ -264,6 +266,9 @@ class CommunityInput:
     description: str = ""
     visibility: str = "open"
     manager_email: str | None = None  # responsable (facultatif) ; "" pour retirer
+    category: str = ""
+    objective: str = ""
+    rules: str = ""
 
 
 class Communities:
@@ -296,7 +301,7 @@ class Communities:
         statuses = self.repo.statuses(actor.id)
         mine = {c for c, s in statuses.items() if s is MembershipStatus.APPROVED}
         items = [c for c in self.repo.all(include_archived=actor.is_admin)
-                 if c.visibility is CommunityVisibility.OPEN or c.id in mine or actor.is_staff]
+                 if c.is_published and c.visible_to(actor, c.id in mine)]
         return items, statuses
 
     def get(self, actor: Actor, community_id: UUID) -> tuple[Community, MembershipStatus | None]:
@@ -322,14 +327,83 @@ class Communities:
         if not actor.is_admin:
             raise PermissionDenied("Seuls les administrateurs créent des communautés.")
         name, description = Community.clean(data.name, data.description)
+        category, objective, rules = Community.clean_request(data.category, data.objective, data.rules)
         with self.uow():
             c = Community(id=new_id(), name=name, slug=self._unique_slug(name), description=description,
                           visibility=self._visibility(data.visibility), created_by=actor.id, created_at=self.clock.now(),
-                          manager_id=self._manager(data.manager_email, None))
+                          manager_id=self._manager(data.manager_email, None), category=category, objective=objective,
+                          rules=rules)
             self.repo.add(c)
             self.repo.add_member(c.id, actor.id)  # le créateur en est membre
             if c.manager_id:
                 self.repo.add_member(c.id, c.manager_id)
+        return self._get(c.id)
+
+    # ------------------------------------------------ demandes de création (professeurs → validation administrateur)
+    def request_creation(self, actor: Actor, data: CommunityInput) -> Community:
+        """Un professeur propose une communauté : enregistrée EN ATTENTE, l'auteur en est membre et responsable."""
+        if not actor.is_staff:
+            raise PermissionDenied("Seuls les professeurs et administrateurs peuvent proposer une communauté.")
+        name, description = Community.clean(data.name, data.description)
+        category, objective, rules = Community.clean_request(data.category, data.objective, data.rules)
+        with self.uow():
+            c = Community(id=new_id(), name=name, slug=self._unique_slug(name), description=description,
+                          visibility=self._visibility(data.visibility), created_by=actor.id, created_at=self.clock.now(),
+                          manager_id=actor.id, approval_status=ApprovalStatus.PENDING, category=category,
+                          objective=objective, rules=rules)
+            self.repo.add(c)
+            self.repo.add_member(c.id, actor.id)
+        return self._get(c.id)
+
+    def creation_requests(self, actor: Actor, status: str = "pending") -> list[Community]:
+        """Demandes de création : l'administrateur voit toutes les demandes (en attente et décidées) ;
+        un professeur voit uniquement les siennes. `status` filtre (pending|approved|rejected|all)."""
+        if not actor.is_staff:
+            raise PermissionDenied("Réservé aux professeurs et administrateurs.")
+        items = self.repo.all(include_archived=True)
+
+        def is_request(c: Community) -> bool:  # née d'une demande : en attente, ou déjà décidée par un administrateur
+            return c.approval_status is ApprovalStatus.PENDING or c.decided_at is not None
+
+        if actor.is_admin:
+            scope = [c for c in items if is_request(c)]
+        else:
+            scope = [c for c in items if c.created_by == actor.id and is_request(c)]
+        if status and status != "all":
+            try:
+                wanted = ApprovalStatus(status)
+            except ValueError as e:
+                raise ValidationError("Statut inconnu.", details={"status": ["invalid"]}) from e
+            scope = [c for c in scope if c.approval_status is wanted]
+        return scope
+
+    def decide_creation(self, actor: Actor, community_id: UUID, approve: bool, reason: str = "") -> Community:
+        """L'administrateur approuve une demande (la communauté devient active) ou la refuse avec un motif obligatoire."""
+        with self.uow():
+            c = self._get(community_id)
+            c.ensure_decidable_by(actor)
+            if approve:
+                c.approval_status, c.rejection_reason = ApprovalStatus.APPROVED, ""
+            else:
+                if not (reason or "").strip():
+                    raise ValidationError("Indiquez le motif du refus.", details={"reason": ["required"]})
+                c.approval_status = ApprovalStatus.REJECTED
+                c.rejection_reason = clean_text(reason, field_name="reason", max_len=REJECT_REASON_MAX)
+            c.decided_by, c.decided_at = actor.id, self.clock.now()
+            self.repo.save(c)
+        return self._get(c.id)
+
+    def update_request(self, actor: Actor, community_id: UUID, data: CommunityInput) -> Community:
+        """Modifier une demande encore EN ATTENTE (auteur ou administrateur)."""
+        with self.uow():
+            c = self._get(community_id)
+            c.ensure_request_editable_by(actor)
+            name, description = Community.clean(data.name, data.description)
+            if name != c.name:
+                c.name, c.slug = name, self._unique_slug(name, exclude=c.id)
+            c.description, c.visibility = description, self._visibility(data.visibility)
+            c.category, c.objective, c.rules = Community.clean_request(data.category, data.objective, data.rules)
+            self.repo.save(c)
         return self._get(c.id)
 
     def update(self, actor: Actor, community_id: UUID, data: CommunityInput, archived: bool | None = None) -> Community:

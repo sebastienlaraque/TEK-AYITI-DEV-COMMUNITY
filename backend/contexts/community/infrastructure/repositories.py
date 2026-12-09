@@ -8,7 +8,16 @@ from django.utils import timezone
 
 from contexts.exercises.infrastructure import models as ex
 
-from ..domain.model import Community, CommunityVisibility, ExerciseInfo, MembershipStatus, Message, Reply, Topic
+from ..domain.model import (
+    ApprovalStatus,
+    Community,
+    CommunityVisibility,
+    ExerciseInfo,
+    MembershipStatus,
+    Message,
+    Reply,
+    Topic,
+)
 from ..domain.ports import Author
 from . import models as m
 
@@ -130,7 +139,10 @@ def _community(r: m.Community) -> Community:
     return Community(id=r.id, name=r.name, slug=r.slug, description=r.description,
                      visibility=CommunityVisibility(r.visibility), created_by=r.created_by_id, created_at=r.created_at,
                      archived=r.archived, member_count=getattr(r, "n_members", 0), topic_count=getattr(r, "n_topics", 0),
-                     manager_id=r.manager_id, image_version=r.image_version, pending_count=getattr(r, "n_pending", 0))
+                     manager_id=r.manager_id, image_version=r.image_version, pending_count=getattr(r, "n_pending", 0),
+                     approval_status=ApprovalStatus(r.approval_status), category=r.category, objective=r.objective,
+                     rules=r.rules, rejection_reason=r.rejection_reason, decided_by=r.decided_by_id,
+                     decided_at=r.decided_at)
 
 
 class DjangoCommunityRepository:
@@ -151,12 +163,18 @@ class DjangoCommunityRepository:
     def add(self, c: Community) -> None:
         m.Community.objects.create(id=c.id, name=c.name, slug=c.slug, description=c.description,
                                    visibility=c.visibility.value, archived=c.archived, created_by_id=c.created_by,
-                                   manager_id=c.manager_id, created_at=c.created_at or timezone.now())
+                                   manager_id=c.manager_id, created_at=c.created_at or timezone.now(),
+                                   approval_status=c.approval_status.value, category=c.category, objective=c.objective,
+                                   rules=c.rules, rejection_reason=c.rejection_reason, decided_by_id=c.decided_by,
+                                   decided_at=c.decided_at)
 
     def save(self, c: Community) -> None:
         m.Community.objects.filter(pk=c.id).update(name=c.name, slug=c.slug, description=c.description,
                                                    visibility=c.visibility.value, archived=c.archived,
-                                                   manager_id=c.manager_id)
+                                                   manager_id=c.manager_id, approval_status=c.approval_status.value,
+                                                   category=c.category, objective=c.objective, rules=c.rules,
+                                                   rejection_reason=c.rejection_reason, decided_by_id=c.decided_by,
+                                                   decided_at=c.decided_at)
 
     def delete(self, community_id: UUID) -> None:
         m.Community.objects.filter(pk=community_id).delete()

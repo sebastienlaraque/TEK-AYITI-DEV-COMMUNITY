@@ -79,6 +79,15 @@ class Community(models.Model):
     description = models.CharField(max_length=500, blank=True, default="")
     visibility = models.CharField(max_length=10, default="open")
     archived = models.BooleanField(default=False)
+    # Validation : approved (admin direct, ou demande approuvée), pending (demande d'un professeur), rejected.
+    approval_status = models.CharField(max_length=10, default="approved")
+    category = models.CharField(max_length=50, blank=True, default="")
+    objective = models.CharField(max_length=300, blank=True, default="")
+    rules = models.TextField(blank=True, default="")
+    rejection_reason = models.CharField(max_length=500, blank=True, default="")
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")  # administrateur ayant approuvé / refusé
+    decided_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="communities_created")
     manager = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                 related_name="communities_managed")  # responsable
@@ -91,8 +100,12 @@ class Community(models.Model):
     class Meta:
         db_table = "community_community"
         ordering = ["name"]
-        constraints = [models.CheckConstraint(condition=models.Q(visibility__in=["open", "closed"]),
-                                              name="community_visibility_valid")]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(visibility__in=["open", "closed"]),
+                                   name="community_visibility_valid"),
+            models.CheckConstraint(condition=models.Q(approval_status__in=["pending", "approved", "rejected"]),
+                                   name="community_approval_status_valid"),
+        ]
 
     def __str__(self) -> str:
         return self.name
