@@ -149,6 +149,14 @@ class ManageExercises:
             ex = _managed_exercise(self.r, actor, exercise_id)
             self.r.exercises.delete(ex.id)
 
+    def delete_all(self, actor: Actor) -> None:
+        _require_staff(actor)
+        with self.uow():
+            exercises = self.r.exercises.list(statuses=None, author_id=actor.id, search=None)
+            for ex in exercises:
+                if ex.can_be_managed_by(actor):
+                    self.r.exercises.delete(ex.id)
+
     # ----------------------------------------------------------------- fichiers de test
     def add_test(self, actor: Actor, exercise_id: UUID, data: dict[str, Any]) -> TestFile:
         with self.uow():

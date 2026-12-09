@@ -94,6 +94,7 @@ const fr = {
     visibility: 'Visibilité', public: 'Visible', hidden: 'Caché', weight: 'Poids', teacherMessage: 'Message en cas d’échec',
     saveTest: 'Enregistrer le test', deleteTest: 'Supprimer', noTests: 'Aucun fichier de test : ajoutez-en un avant de publier.',
     student: 'Étudiant', date: 'Date', reopen: 'Rouvrir une tentative', reopened: 'Tentative supplémentaire accordée.',
+    deleteAll: 'Supprimer tous', deleteAllConfirm: 'Supprimer définitivement {{count}} exercice(s) et toutes leurs soumissions ?', allDeleted: 'Tous les exercices ont été supprimés.',
     exerciseSaved: 'Exercice enregistré.', view: 'Voir',
   },
   notFound: { title: 'Page introuvable', back: 'Retour à l’accueil' },

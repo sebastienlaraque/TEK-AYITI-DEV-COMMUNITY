@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
 import { errorMessage } from '@/shared/lib/error-message'
+import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { useConfirm } from '@/shared/ui/confirm'
@@ -11,7 +12,7 @@ import { Badge } from '@/shared/ui/page-header'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
 
 import { DifficultyBadge } from '../components'
-import { useExerciseActions, useManagedList } from '../hooks'
+import { useExerciseActions, useManagedList, useRemoveAllExercises } from '../hooks'
 
 /** Fermer / rouvrir (soumissions bloquées côté serveur) et supprimer (suppression douce, historique conservé). */
 function RowActions({ id, title, open }: { id: string; title: string; open: boolean }) {
@@ -39,6 +40,10 @@ export function ManageListPage() {
   const { t } = useTranslation()
   const [mine, setMine] = useState(false)
   const list = useManagedList(mine)
+  const confirm = useConfirm()
+  const removeAll = useRemoveAllExercises()
+  const canDelete = list.data && list.data.length > 0 && list.data.some((e) => e.canEdit)
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -48,9 +53,20 @@ export function ManageListPage() {
           <Button asChild variant="accent"><Link to="/gestion/exercices/nouveau"><Plus className="size-4" aria-hidden /> {t('exercises.newExercise')}</Link></Button>
         </div>
       </div>
-      <label className="inline-flex items-center gap-2 text-sm">
-        <input type="checkbox" className="size-4" checked={mine} onChange={(e) => setMine(e.target.checked)} /> {t('exercises.mine')}
-      </label>
+      {removeAll.isError && <Alert tone="error">{errorMessage(removeAll.error, t)}</Alert>}
+      {removeAll.isSuccess && <Alert tone="success">{t('exercises.allDeleted')}</Alert>}
+      <div className="flex flex-wrap items-center gap-4">
+        <label className="inline-flex items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4" checked={mine} onChange={(e) => setMine(e.target.checked)} /> {t('exercises.mine')}
+        </label>
+        {canDelete && (
+          <Button variant="danger" size="sm" loading={removeAll.isPending}
+            onClick={() => void confirm(t('exercises.deleteAllConfirm', { count: list.data.filter((e) => e.canEdit).length }), { danger: true, confirmLabel: t('exercises.deleteAll') })
+              .then((ok) => ok && removeAll.mutate())}>
+            <Trash2 className="size-4" aria-hidden /> {t('exercises.deleteAll')}
+          </Button>
+        )}
+      </div>
       {list.isPending ? <LoadingState /> : list.isError ? <ErrorState message={errorMessage(list.error, t)} onRetry={() => void list.refetch()} /> :
         list.data.length === 0 ? <EmptyState title={t('exercises.manageEmpty')} /> : (
           <Card className="overflow-x-auto p-0">

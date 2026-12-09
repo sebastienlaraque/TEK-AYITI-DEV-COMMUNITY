@@ -92,6 +92,7 @@ const en: Messages = {
     visibility: 'Visibility', public: 'Visible', hidden: 'Hidden', weight: 'Weight', teacherMessage: 'Message on failure',
     saveTest: 'Save test', deleteTest: 'Delete', noTests: 'No test files: add one before publishing.',
     student: 'Student', date: 'Date', reopen: 'Reopen an attempt', reopened: 'Extra attempt granted.',
+    deleteAll: 'Delete all', deleteAllConfirm: 'Permanently delete {{count}} exercise(s) and all their submissions?', allDeleted: 'All exercises have been deleted.',
     exerciseSaved: 'Exercise saved.', view: 'View',
   },
   notFound: { title: 'Page not found', back: 'Back to home' },

@@ -44,6 +44,12 @@ class ManageListView(APIView):
         audit(request, "exercise.create", target_type="exercise", target_id=ex.id, detail=ex.title)
         return Response(s.exercise_manage(ex), status=status.HTTP_201_CREATED)
 
+    @extend_schema(responses={204: None})
+    def delete(self, request: Request) -> Response:
+        container.manage().delete_all(actor(request))
+        audit(request, "exercise.delete_all", target_type="exercise")
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 class ManageDetailView(APIView):
     @extend_schema(responses={200: dict})

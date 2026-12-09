@@ -111,6 +111,17 @@ export function useManagedList(mine: boolean) {
   return useQuery({ queryKey: exerciseKeys.managed(mine), queryFn: () => exercises.listManaged(mine) })
 }
 
+export function useRemoveAllExercises() {
+  const { exercises } = useDependencies()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => exercises.removeAll(),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['exercises'] })
+    },
+  })
+}
+
 export function useManagedExercise(id: string | undefined) {
   const { exercises } = useDependencies()
   return useQuery({ queryKey: exerciseKeys.managedOne(id ?? ''), queryFn: () => exercises.getManaged(id!), enabled: !!id })

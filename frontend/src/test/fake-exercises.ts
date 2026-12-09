@@ -74,6 +74,7 @@ export class FakeExercisesRepository implements ExercisesRepository {
   }
   async setActive(id: string, active: boolean) { const m = this.managed.find((x) => x.id === id)!; m.isActive = active; return m }
   async remove(id: string) { this.managed = this.managed.filter((m) => m.id !== id) }
+  async removeAll() { this.managed = [] }
   async addTest(_id: string, input: TestFileInput) {
     const t: TestFile = { id: crypto.randomUUID(), name: input.name, visibility: input.visibility ?? 'public', weight: input.weight ?? 1, teacherMessage: input.teacherMessage ?? '', content: input.content }
     this.tests.push(t)

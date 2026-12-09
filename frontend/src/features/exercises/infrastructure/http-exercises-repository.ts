@@ -48,6 +48,7 @@ export const httpExercisesRepository: ExercisesRepository = {
   setStatus: async (id, status) => toManaged(await http.post(`/manage/exercises/${id}/status/`, { status })),
   setActive: async (id, active) => toManaged(await http.post(`/manage/exercises/${id}/active/`, { is_active: active })),
   remove: (id) => http.request(`/manage/exercises/${id}/`, 'DELETE'),
+  removeAll: () => http.request('/manage/exercises/', 'DELETE'),
   addTest: async (id, input) => toTest(await http.post(`/manage/exercises/${id}/tests/`, testBody(input))),
   generateFiche: async (content, path, hidden) => camelize(await http.post('/manage/generate/', { content, path, hidden })),
   updateTest: async (testId, input) => toTest(await http.patch(`/manage/tests/${testId}/`, testBody(input))),

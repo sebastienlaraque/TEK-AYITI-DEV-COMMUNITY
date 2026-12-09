@@ -63,6 +63,7 @@ export interface ExercisesRepository {
   setStatus(id: string, status: ExerciseStatus): Promise<ManagedExercise>
   setActive(id: string, active: boolean): Promise<ManagedExercise>
   remove(id: string): Promise<void>
+  removeAll(): Promise<void>
   addTest(exerciseId: string, input: TestFileInput): Promise<TestFile>
   generateFiche(content: string, path: string, hidden: boolean): Promise<GeneratedFiche>
   updateTest(testId: string, input: Partial<TestFileInput>): Promise<TestFile>

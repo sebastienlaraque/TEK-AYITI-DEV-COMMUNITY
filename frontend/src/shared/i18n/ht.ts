@@ -92,6 +92,7 @@ const ht: Messages = {
     visibility: 'Vizibilite', public: 'Vizib', hidden: 'Kache', weight: 'Pwa', teacherMessage: 'Mesaj si l echwe',
     saveTest: 'Anrejistre tès la', deleteTest: 'Efase', noTests: 'Pa gen fichye tès : ajoute youn anvan ou pibliye.',
     student: 'Etidyan', date: 'Dat', reopen: 'Louvri yon tantativ', reopened: 'Yon lòt tantativ bay.',
+    deleteAll: 'Efase tout', deleteAllConfirm: 'Efase {{count}} egzèsis yo ak tout soumisyon yo nèt?', allDeleted: 'Tout egzèsis yo te efase.',
     exerciseSaved: 'Egzèsis la anrejistre.', view: 'Gade',
   },
   notFound: { title: 'Paj la pa egziste', back: 'Retounen nan akèy' },

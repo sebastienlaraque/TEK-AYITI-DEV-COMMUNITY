@@ -39,6 +39,7 @@ export function makeExercisesUseCases(repo: ExercisesRepository, runner: PythonR
     setStatus: (id: string, status: ExerciseStatus) => repo.setStatus(id, status),
     setActive: (id: string, active: boolean) => repo.setActive(id, active),
     remove: (id: string) => repo.remove(id),
+    removeAll: () => repo.removeAll(),
     addTest: (id: string, input: TestFileInput) => repo.addTest(id, { ...input, name: input.name.trim() }),
     generateFiche: (content: string, path: string, hidden: boolean) => repo.generateFiche(content, path || 'test_exercice.py', hidden),
     updateTest: (testId: string, input: Partial<TestFileInput>) => repo.updateTest(testId, input),
