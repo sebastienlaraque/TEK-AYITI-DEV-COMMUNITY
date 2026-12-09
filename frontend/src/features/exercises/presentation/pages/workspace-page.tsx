@@ -41,8 +41,8 @@ function Editor({ w, onLocked }: { w: Workspace; onLocked: () => void }) {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <div className="space-y-4">
+    <div className="grid gap-4 lg:gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="space-y-3 lg:space-y-4">
         <Card className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <DifficultyBadge value={w.exercise.difficulty} />
@@ -105,12 +105,12 @@ function Editor({ w, onLocked }: { w: Workspace; onLocked: () => void }) {
         </Card>
       </div>
 
-      <div className="min-w-0 space-y-4">
+      <div className="min-w-0 space-y-3 lg:space-y-4">
         {w.locked && <Alert tone="info">{t('exercises.locked')}</Alert>}
         {!w.locked && left === 0 && <Alert tone="error">{t('exercises.noAttempts')}</Alert>}
         {!w.locked && (w.exercise.status !== 'published' || !w.exercise.isActive) && <Alert tone="info">{t('exercises.closed')}</Alert>}
         <CodeEditor label={w.exercise.studentFilename} value={code} onChange={setCode} readOnly={w.locked} />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1 lg:gap-2">
           <Button variant="outline" onClick={() => run.mutate({ w, code }, { onSuccess: (r) => { setLocal(r); setGraded(null) } })}
             loading={run.isPending} disabled={w.publicTests.length === 0}>
             {!run.isPending && <Play className="size-4" aria-hidden />} {run.isPending ? t('exercises.running') : t('exercises.run')}

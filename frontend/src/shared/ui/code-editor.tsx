@@ -29,7 +29,7 @@ function PlainEditor({ value, onChange, readOnly, height, label }: CodeEditorPro
 /** Éditeur Monaco (chargé à la demande) ; zone de texte simple en test et pendant le chargement. */
 export function CodeEditor(props: CodeEditorProps) {
   const theme = useUiStore((s) => s.theme)
-  const height = props.height ?? '420px'
+  const height = props.height ?? 'max(280px, calc(100vh - 500px))'
   if (import.meta.env.MODE === 'test') return <PlainEditor {...props} height={height} />
   return (
     <div className="overflow-hidden rounded-lg border border-border" aria-label={props.label} role="group">
