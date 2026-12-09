@@ -11,7 +11,7 @@ import { RegisterPage } from '@/features/identity/presentation/pages/register-pa
 import { LoadingState } from '@/shared/ui/states'
 
 import { LandingPage } from './landing-page'
-import { AppLayout } from './layout'
+import { AppLayout, AuthLayout } from './layout'
 
 function NotFound() {
   const { t } = useTranslation()
@@ -85,13 +85,18 @@ function auth(path: string, Page: ComponentType, roles?: Role[]): RouteObject {
 
 export const routes: RouteObject[] = [
   {
-    element: <AppLayout />,
+    element: <AuthLayout />,
     children: [
-      { path: '/', element: <LandingPage /> },
       { path: '/connexion', element: <GuestOnly><LoginPage /></GuestOnly> },
       { path: '/inscription', element: <GuestOnly><RegisterPage /></GuestOnly> },
       { path: '/mot-de-passe-oublie', element: <ForgotPasswordPage /> },
       { path: '/reinitialiser-mot-de-passe', element: <ResetPasswordPage /> },
+    ],
+  },
+  {
+    element: <AppLayout />,
+    children: [
+      { path: '/', element: <LandingPage /> },
       { path: '/tableau-de-bord', element: <RequireAuth><DashboardPage /></RequireAuth> },
       auth('/profil', P.profile),
       auth('/membres/:id', P.publicProfile),

@@ -64,7 +64,7 @@ function FolderSection({ node, staff, folders, depth }: { node: TreeNode; staff:
     void confirm(t('learning.deleteConfirm', { name: folder.name })).then((ok) => ok && remove.mutate(folder.id))
   }
   return (
-    <details open={depth === 0} className="group rounded-2xl border border-border bg-surface">
+    <details open={depth === 0} className="group rounded-card border border-border bg-surface">
       <summary className="flex cursor-pointer list-none items-center gap-3 p-4">
         <ChevronRight className="size-4 shrink-0 transition-transform group-open:rotate-90" aria-hidden />
         <FolderOpen className="size-5 shrink-0 text-accent" aria-hidden />

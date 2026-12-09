@@ -73,7 +73,7 @@ export function AdminDashboardPage() {
       )}
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {links.map(({ to, icon: Icon, label }) => (
-          <li key={to}><Link to={to} className="block rounded-2xl"><Card className="flex items-center gap-2 p-4 font-semibold hover:border-accent"><Icon className="size-5 text-accent" aria-hidden />{label}</Card></Link></li>
+          <li key={to}><Link to={to} className="block rounded-card"><Card className="flex items-center gap-2 p-4 font-semibold hover:border-accent"><Icon className="size-5 text-accent" aria-hidden />{label}</Card></Link></li>
         ))}
       </ul>
     </div>

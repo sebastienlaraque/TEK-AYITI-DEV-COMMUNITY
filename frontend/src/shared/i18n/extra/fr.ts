@@ -1,5 +1,11 @@
 /** Textes des parcours, du suivi, de la communauté, des projets et de l'administration (fusionnés avec ../fr). */
 const frExtra = {
+  shell: {
+    authTitle: "Apprends à coder", authAccent: "en pratiquant.",
+    authPoint1: "Des exercices préparés par tes professeurs", authPoint2: "Ton code est testé automatiquement",
+    authPoint3: "Résultat immédiat et suivi de ta progression", authMotto: "La technologie au service d’un meilleur demain.",
+    footer: "Apprendre ensemble. Construire ensemble.", continue: "Continuer",
+  },
   nav: {
     paths: 'Parcours', manageShort: 'Gestion', students: 'Mes étudiants', community: 'Communauté', projects: 'Projets',
     messages: 'Messages', messagesUnread: 'Messages, {{count}} non lu(s)', admin: 'Administration',

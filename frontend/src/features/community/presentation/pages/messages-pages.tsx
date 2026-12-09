@@ -28,7 +28,7 @@ export function InboxPage() {
         <ul className="space-y-2">
           {inbox.data.map((c) => (
             <li key={`${c.exerciseId}-${c.student.id}`}>
-              <Link to={`/messages/${c.exerciseId}${staff ? `?etudiant=${c.student.id}` : ''}`} className="block rounded-2xl">
+              <Link to={`/messages/${c.exerciseId}${staff ? `?etudiant=${c.student.id}` : ''}`} className="block rounded-card">
                 <Card className={cn('flex items-center gap-3 p-4 transition-colors hover:border-accent', c.unread > 0 && 'border-accent')}>
                   <Avatar userId={staff ? c.student.id : c.lastAuthor.id} name={staff ? c.student.fullName : c.lastAuthor.fullName} version={staff ? c.student.avatarVersion : c.lastAuthor.avatarVersion} />
                   <div className="min-w-0 flex-1">

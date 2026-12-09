@@ -1,6 +1,12 @@
 import type { ExtraMessages } from './fr'
 
 const htExtra: ExtraMessages = {
+  shell: {
+    authTitle: "Aprann kode", authAccent: "pandan w ap pratike.",
+    authPoint1: "Egzèsis pwofesè w yo prepare", authPoint2: "Kòd ou teste otomatikman",
+    authPoint3: "Rezilta touswit ak swivi pwogrè w", authMotto: "Teknoloji nan sèvis yon pi bon demen.",
+    footer: "Aprann ansanm. Bati ansanm.", continue: "Kontinye",
+  },
   nav: {
     paths: 'Pakou', manageShort: 'Jesyon', students: 'Elèv mwen', community: 'Kominote', projects: 'Pwojè',
     messages: 'Mesaj', messagesUnread: 'Mesaj, {{count}} poko li', admin: 'Administrasyon',

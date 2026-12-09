@@ -33,7 +33,7 @@ export function ThreadPanel({ exerciseId, studentId, compact = false }: { exerci
         {thread.data.messages.length === 0 && <p className="text-sm text-muted-foreground">{t('messages.emptyThread')}</p>}
         {thread.data.messages.map((m) => (
           <div key={m.id} className={cn('flex', m.mine ? 'justify-end' : 'justify-start')}>
-            <div className={cn('max-w-[85%] rounded-2xl px-3 py-2 text-sm', m.mine ? 'bg-accent text-accent-foreground' : 'bg-surface')}>
+            <div className={cn('max-w-[85%] rounded-card px-3 py-2 text-sm', m.mine ? 'bg-accent text-accent-foreground' : 'bg-surface')}>
               {!m.mine && <p className="text-xs font-bold">{m.author.fullName}</p>}
               <p className="whitespace-pre-wrap break-words">{m.content}</p>
               <p className={cn('mt-1 text-[10px]', m.mine ? 'text-accent-foreground/80' : 'text-muted-foreground')}>

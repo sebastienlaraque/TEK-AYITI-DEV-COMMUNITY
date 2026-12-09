@@ -7,41 +7,54 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Tokens de marque (cahier des charges) */
+/* Tokens de marque (cahier des charges + design de référence tek-ayiti-clcd) */
 :root {
-  --brand-primary: #0b1f3b;
-  --brand-secondary: #2563eb;
+  --brand-primary: #0b1f3b;   /* navy */
+  --brand-primary-2: #12305c; /* navy-2 */
+  --brand-secondary: #2563eb; /* blue */
+  --brand-blue-soft: #60a5fa;
   --brand-background: #f8fafc;
   --brand-muted: #64748b;
   --brand-success: #10b981;
 
   /* Tokens sémantiques — mode clair (contrastes WCAG AA vérifiés sur --background) */
   --background: var(--brand-background);
-  --foreground: #0b1f3b;
+  --foreground: #0f172a;      /* ink */
+  --heading: var(--brand-primary);
   --surface: #ffffff;
-  --surface-muted: #eef2f7;
-  --border: #dbe3ee;
+  --surface-muted: #f1f5f9;
+  --border: #e2e8f0;          /* line */
+  --input-border: #cbd5e1;
   --muted-foreground: #556378; /* 5.9:1 sur fond clair (le #64748B de la palette sert aux éléments non textuels) */
-  --primary: var(--brand-primary);
-  --primary-foreground: #f8fafc;
+  --primary: var(--brand-secondary);
+  --primary-hover: #1d4ed8;
+  --primary-foreground: #ffffff;
   --accent: var(--brand-secondary);
   --accent-foreground: #ffffff;
-  --success: #047857; /* texte de succès : version AA du #10B981 */
+  --success: #047857;         /* texte de succès : version AA du #10B981 */
   --success-surface: #d1fae5;
   --danger: #b91c1c;
   --danger-surface: #fee2e2;
   --ring: var(--brand-secondary);
+  --track: #e2e8f0;
+  --radius: 14px;
+  --shadow: 0 1px 2px rgba(11, 31, 59, 0.05), 0 6px 20px rgba(11, 31, 59, 0.06);
+  --shadow-hover: 0 6px 20px rgba(11, 31, 59, 0.12);
+  --glow: rgba(37, 99, 235, 0.06);
 }
 
 .dark {
   --background: #07142a;
-  --foreground: #f1f5f9;
+  --foreground: #e2e8f0;
+  --heading: #f8fafc;
   --surface: #0b1f3b;
   --surface-muted: #12294a;
   --border: #1e3a5f;
+  --input-border: #2b4a73;
   --muted-foreground: #a3b1c6;
-  --primary: #f8fafc;
-  --primary-foreground: #0b1f3b;
+  --primary: #3b82f6;
+  --primary-hover: #60a5fa;
+  --primary-foreground: #ffffff;
   --accent: #60a5fa;
   --accent-foreground: #07142a;
   --success: #34d399;
@@ -49,17 +62,24 @@
   --danger: #fca5a5;
   --danger-surface: #450a0a;
   --ring: #60a5fa;
+  --track: #1e3a5f;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px rgba(0, 0, 0, 0.25);
+  --shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --glow: rgba(96, 165, 250, 0.08);
 }
 
 @theme inline {
   --font-sans: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-heading: var(--heading);
   --color-surface: var(--surface);
   --color-surface-muted: var(--surface-muted);
   --color-border: var(--border);
+  --color-input: var(--input-border);
   --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
@@ -68,22 +88,40 @@
   --color-danger: var(--danger);
   --color-danger-surface: var(--danger-surface);
   --color-ring: var(--ring);
+  --color-track: var(--track);
   --color-brand-navy: var(--brand-primary);
+  --color-brand-navy-2: var(--brand-primary-2);
   --color-brand-blue: var(--brand-secondary);
+  --color-brand-blue-soft: var(--brand-blue-soft);
   --color-brand-green: var(--brand-success);
+  --radius-card: var(--radius);
+  --shadow-card: var(--shadow);
+  --shadow-card-hover: var(--shadow-hover);
 }
 
 @layer base {
-  html { color-scheme: light; }
+  html { color-scheme: light; background: var(--background); -webkit-text-size-adjust: 100%; }
   html.dark { color-scheme: dark; }
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    @apply text-foreground font-sans antialiased;
+    min-height: 100vh;
+    font-size: 15px;
+    line-height: 1.55;
+    background: radial-gradient(900px 300px at 100% 0, var(--glow), transparent 70%), var(--background);
+    background-attachment: fixed;
   }
+  h1, h2, h3 { color: var(--heading); letter-spacing: -0.01em; }
   :focus-visible {
-    outline: 2px solid var(--ring);
+    outline: 3px solid var(--ring);
     outline-offset: 2px;
+    border-radius: 4px;
   }
+  /* Tableaux (design de référence) : en-têtes navy en capitales, lignes séparées. */
+  th { color: var(--heading); font-weight: 600; }
+  tbody tr { border-top: 1px solid var(--border); }
 }
+
+@keyframes tek-pulse { 50% { opacity: 0.25; transform: scale(0.7); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

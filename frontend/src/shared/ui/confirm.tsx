@@ -31,9 +31,9 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     <ConfirmContext.Provider value={confirm}>
       {children}
       {state && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" onKeyDown={(e) => e.key === 'Escape' && close(false)}>
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-brand-navy/55 px-3 py-[5vh]" onKeyDown={(e) => e.key === 'Escape' && close(false)}>
           <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message"
-            className="w-full max-w-md space-y-4 rounded-2xl border border-border bg-surface p-6 shadow-xl">
+            className="w-full max-w-[520px] space-y-4 rounded-card bg-surface p-5 shadow-[0_20px_60px_rgba(0,0,0,.3)]">
             <div className="flex items-start gap-3">
               {state.options.danger !== false && <AlertTriangle className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden />}
               <div className="space-y-1">

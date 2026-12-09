@@ -51,7 +51,7 @@ export function LivePage() {
                   type="button"
                   onClick={() => setSelected(s.studentId)}
                   aria-pressed={current?.studentId === s.studentId}
-                  className="w-full rounded-2xl border border-border bg-surface p-3 text-left transition-colors hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent/5"
+                  className="w-full rounded-card border border-border bg-surface p-3 text-left transition-colors hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent/5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold">{s.studentName}</span>

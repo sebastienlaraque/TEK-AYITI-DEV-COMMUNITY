@@ -195,13 +195,13 @@ export function ImportPage() {
       <PageHeader title={t('admin.import.title')} intro={t('admin.import.intro')} />
       <Card className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-border p-6 text-center hover:border-accent">
+          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-card border-2 border-dashed border-border p-6 text-center hover:border-accent">
             <FolderUp className="size-8 text-accent" aria-hidden />
             <span className="font-semibold">{t('admin.import.chooseFolder')}</span>
             <span className="text-xs text-muted-foreground">{t('admin.import.folderHelp')}</span>
             <input type="file" className="sr-only" multiple onChange={(e) => void onFolder(e)} {...{ webkitdirectory: '', directory: '' }} />
           </label>
-          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-border p-6 text-center hover:border-accent">
+          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-card border-2 border-dashed border-border p-6 text-center hover:border-accent">
             <FileUp className="size-8 text-accent" aria-hidden />
             <span className="font-semibold">{t('admin.import.chooseZip')}</span>
             <span className="text-xs text-muted-foreground">{t('admin.import.zipHelp')}</span>

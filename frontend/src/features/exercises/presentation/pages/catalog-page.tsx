@@ -32,7 +32,7 @@ export function CatalogPage() {
         <ul className="grid gap-4 md:grid-cols-2">
           {catalog.data.map((e) => (
             <li key={e.id}>
-              <Link to={`/exercices/${e.id}`} className="block h-full rounded-2xl">
+              <Link to={`/exercices/${e.id}`} className="block h-full rounded-card">
                 <Card className="flex h-full flex-col gap-3 transition-colors hover:border-accent">
                   <div className="flex items-start justify-between gap-3">
                     <h2 className="font-bold">{e.title}</h2>

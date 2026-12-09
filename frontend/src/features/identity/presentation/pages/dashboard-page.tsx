@@ -60,18 +60,18 @@ export function DashboardPage() {
   const intro = { student: 'dashboard.studentIntro', mentor: 'dashboard.mentorIntro', admin: 'dashboard.adminIntro' }[user.role]
 
   return (
-    <div className="space-y-8">
-      <header className="rounded-2xl bg-brand-navy p-6 text-white sm:p-8">
-        <p className="text-sm font-semibold text-blue-200">{t(`roles.${user.role}`)}</p>
-        <h1 className="mt-1 text-2xl font-extrabold sm:text-3xl">{t('dashboard.hello', { name: firstName(user.fullName) })}</h1>
-        <p className="mt-2 text-slate-200">{t(intro)}</p>
+    <div className="space-y-5">
+      <header className="rounded-[18px] border-b-[3px] border-brand-blue bg-[linear-gradient(135deg,#0B1F3B_0%,#143A6E_100%)] px-7 py-6 text-white shadow-[0_10px_30px_rgba(11,31,59,.18)]">
+        <p className="text-sm font-semibold text-brand-blue-soft">{t(`roles.${user.role}`)}</p>
+        <h1 className="mt-1 text-[1.6rem] font-extrabold text-white">{t('dashboard.hello', { name: firstName(user.fullName) })} 👋</h1>
+        <p className="mt-1 text-slate-300">{t(intro)}</p>
       </header>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {TILES[user.role].map(({ key, icon: Icon, to }) => (
           <li key={key}>
-            <Link to={to} className="block h-full rounded-2xl">
-              <Card className="h-full space-y-2 transition-colors hover:border-accent">
-                <Icon className="size-6 text-accent" aria-hidden />
+            <Link to={to} className="block h-full rounded-card no-underline">
+              <Card className="h-full space-y-2.5 border-t-[3px] border-t-brand-blue transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-card-hover">
+                <span className="grid size-10 place-items-center rounded-[10px] bg-brand-blue text-white"><Icon className="size-5" aria-hidden /></span>
                 <h2 className="font-bold">{t(`dashboard.${key}`)}</h2>
                 <p className="text-sm text-muted-foreground">{t(`dashboard.${key}Help`)}</p>
               </Card>
