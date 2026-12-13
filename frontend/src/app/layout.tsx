@@ -73,7 +73,9 @@ export function AppLayout() {
   const close = () => setMobileNavOpen(false)
   // Le menu mobile se referme à chaque changement de page (logo, bouton retour, redirection), pas seulement via ses liens.
   const { pathname } = useLocation()
-  useEffect(() => setMobileNavOpen(false), [pathname, setMobileNavOpen])
+  useEffect(() => {
+    setMobileNavOpen(false)
+  }, [pathname, setMobileNavOpen])
 
   const unread = useUnread(!!user).data ?? 0
   const links = user ? (

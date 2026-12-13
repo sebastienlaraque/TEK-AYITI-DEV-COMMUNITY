@@ -20,7 +20,9 @@ export function ThreadPanel({ exerciseId, studentId, compact = false }: { exerci
   const [content, setContent] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const count = thread.data?.messages.length ?? 0
-  useEffect(() => end.current?.scrollIntoView?.({ block: 'nearest' }), [count])
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [count])
   if (thread.isPending) return <LoadingState />
   if (thread.isError) return <ErrorState message={errorMessage(thread.error, t)} onRetry={() => void thread.refetch()} />
   const onSubmit = (e: FormEvent) => {
