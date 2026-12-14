@@ -15,7 +15,7 @@ describe('identity use cases', () => {
   it('trims register input', async () => {
     const repo = new FakeIdentityRepository()
     const r = await makeIdentityUseCases(repo).register({ email: ' New@X.co ', fullName: '  Jean  ', password: 'x' })
-    expect(r).toEqual({ email: 'new@x.co', codeSent: true })
+    expect(r).toEqual({ verificationRequired: true, email: 'new@x.co', codeSent: true })
     expect(repo.calls).toEqual(['register:new@x.co:Jean'])
   })
   it('normalizes the email and the OTP code', async () => {

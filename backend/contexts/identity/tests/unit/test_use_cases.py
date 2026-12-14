@@ -235,6 +235,54 @@ class TestProfileAndPassword:
         assert users.get(user.id).email_verified  # type: ignore[union-attr]
 
 
+class TestAdminResetPassword:
+    def test_temporary_password_follows_the_policy(self) -> None:
+        from contexts.identity.domain.password_policy import password_problems
+
+        pwds = {uc.temporary_password() for _ in range(50)}
+        assert len(pwds) == 50 and all(not password_problems(p) and len(p) == 19 for p in pwds)
+
+    def test_only_an_active_admin_resets_other_accounts(self, users: InMemoryUsers) -> None:
+        admin, student = add(users, "root@example.com", Role.ADMIN), add(users, "s@example.com")
+        mentor, rev = add(users, "m@example.com", Role.MENTOR), RecordingRevoker()
+        reset = uc.AdminResetPassword(users, PlainHasher(), rev, FakeUnitOfWork())
+        with pytest.raises(PermissionDenied):
+            reset.execute(mentor.id, student.id)
+        with pytest.raises(ValidationError):
+            reset.execute(admin.id, admin.id)
+        _, temp = reset.execute(admin.id, student.id)
+        assert users.password_hash(student.id) == f"h:{temp}" and rev.revoked == [student.id]
+        users.rows[student.id].status = UserStatus.DISABLED
+        with pytest.raises(ValidationError):
+            reset.execute(admin.id, student.id)
+        with pytest.raises(NotFound):
+            reset.execute(admin.id, uuid4())
+
+    def test_admin_reset_unblocks_an_unverified_account(self, users: InMemoryUsers) -> None:
+        admin = add(users, "root@example.com", Role.ADMIN)
+        user = register(users, Otp()).user
+        uc.AdminResetPassword(users, PlainHasher(), RecordingRevoker(), FakeUnitOfWork()).execute(admin.id, user.id)
+        assert users.get(user.id).email_verified  # type: ignore[union-attr]
+
+
+class TestSelfServiceSwitches:
+    def test_registration_without_email_verification(self, users: InMemoryUsers) -> None:
+        otp = Otp()
+        r = uc.RegisterUser(users, PlainHasher(), FakeUnitOfWork(), otp.service, verify_email=False).execute(
+            uc.RegisterCommand(email="n@example.com", full_name="Jean Baptiste", password=STRONG))
+        assert not r.verification_required and r.user.email_verified and otp.notifier.sent == []
+
+    def test_self_reset_can_be_disabled(self, users: InMemoryUsers) -> None:
+        add(users, "a@example.com")
+        otp = Otp()
+        with pytest.raises(PermissionDenied):
+            uc.RequestPasswordReset(users, otp.service, FakeUnitOfWork(), enabled=False).execute("a@example.com")
+        with pytest.raises(PermissionDenied):
+            uc.ResetPassword(users, otp.service, PlainHasher(), RecordingRevoker(), FakeUnitOfWork(),
+                             enabled=False).execute("a@example.com", "123456", "Brand-New-Pass-77")
+        assert otp.notifier.sent == []
+
+
 class TestAdministration:
     def test_only_admin_can_change_roles(self, users: InMemoryUsers) -> None:
         student, other = add(users, "s@example.com"), add(users, "o@example.com")

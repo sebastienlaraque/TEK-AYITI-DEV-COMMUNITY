@@ -14,6 +14,8 @@ export function makeIdentityUseCases(repo: IdentityRepository) {
       repo.register({ ...input, email: input.email.trim().toLowerCase(), fullName: input.fullName.trim() }),
     verifyEmail: (email: string, code: string) => repo.verifyEmail(normalizeEmail(email), normalizeCode(code)),
     resendVerification: (email: string) => repo.resendVerification(normalizeEmail(email)),
+    authOptions: () => repo.authOptions(),
+    adminResetPassword: (userId: string) => repo.adminResetPassword(userId),
     logout: () => repo.logout(),
     updateProfile: (input: ProfileInput) =>
       repo.updateProfile({ ...input, ...(input.fullName !== undefined && { fullName: input.fullName.trim() }) }),

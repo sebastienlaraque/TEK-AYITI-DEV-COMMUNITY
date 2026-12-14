@@ -26,7 +26,24 @@ export function useLogin() {
 
 export function useRegister() {
   const { identity } = useDependencies()
-  return useMutation({ mutationFn: (input: RegisterInput) => identity.register(input) })  // pas de session avant le code
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: RegisterInput) => identity.register(input),
+    onSuccess: (r) => {
+      // Avec code par e-mail : pas de session avant sa saisie. Sans : session immédiate si le compte est actif.
+      if (!r.verificationRequired && r.user.status === 'active') qc.setQueryData(identityKeys.me, r.user)
+    },
+  })
+}
+
+export function useAuthOptions() {
+  const { identity } = useDependencies()
+  return useQuery({ queryKey: ['identity', 'options'], queryFn: () => identity.authOptions(), staleTime: 5 * 60_000 })
+}
+
+export function useAdminResetPassword() {
+  const { identity } = useDependencies()
+  return useMutation({ mutationFn: (userId: string) => identity.adminResetPassword(userId) })
 }
 
 export function useVerifyEmail() {

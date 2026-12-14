@@ -1,5 +1,6 @@
 """Use cases Identity. Chaque cas gère sa transaction via UnitOfWork ; aucune dépendance au framework."""
 
+import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
@@ -15,6 +16,7 @@ from ..domain.model import (
     InvalidCredentials,
     LastAdminRequired,
     Role,
+    SelfResetDisabled,
     User,
     UserStatus,
     WeakPassword,
@@ -113,27 +115,31 @@ class RegisterCommand:
 class Registration:
     user: User
     code_sent: bool
+    verification_required: bool = True
 
 
 class RegisterUser:
     def __init__(self, users: UserRepository, hasher: PasswordHasher, uow: UnitOfWork, otp: OtpService,
-                 requires_approval: Callable[[], bool] = lambda: False) -> None:
+                 requires_approval: Callable[[], bool] = lambda: False, verify_email: bool = True) -> None:
         self.users, self.hasher, self.uow, self.otp = users, hasher, uow, otp
-        self.requires_approval = requires_approval
+        self.requires_approval, self.verify_email = requires_approval, verify_email
 
     def execute(self, cmd: RegisterCommand) -> Registration:
         """Inscription d'un étudiant : l'adresse doit être confirmée par le code envoyé par e-mail.
         Le compte est en plus « en attente » si les inscriptions doivent être approuvées."""
         email = Email(cmd.email)
         status = UserStatus.PENDING if self.requires_approval() else UserStatus.ACTIVE
+        # Sans envoi d'e-mails configuré, pas de code : l'adresse est acceptée telle quelle.
         user = User(id=new_id(), email=email, full_name=cmd.full_name, role=Role.STUDENT, status=status,
-                    email_verified=False)
+                    email_verified=not self.verify_email)
         _check_password(cmd.password, full_name=user.full_name, email=email)
         with self.uow():
             if self.users.email_exists(email):
                 raise EmailAlreadyUsed()
             self.users.add(user, self.hasher.hash(cmd.password))
-            code = self.otp.issue(user, OtpPurpose.VERIFY_EMAIL, force=True)
+            code = self.otp.issue(user, OtpPurpose.VERIFY_EMAIL, force=True) if self.verify_email else None
+        if not self.verify_email:
+            return Registration(user, code_sent=False, verification_required=False)
         return Registration(user, self.otp.send(user, OtpPurpose.VERIFY_EMAIL, code))
 
 
@@ -263,10 +269,12 @@ class ChangePassword:
 class RequestPasswordReset:
     """Envoie un code de réinitialisation. Ne révèle jamais si l'adresse existe."""
 
-    def __init__(self, users: UserRepository, otp: OtpService, uow: UnitOfWork) -> None:
-        self.users, self.otp, self.uow = users, otp, uow
+    def __init__(self, users: UserRepository, otp: OtpService, uow: UnitOfWork, enabled: bool = True) -> None:
+        self.users, self.otp, self.uow, self.enabled = users, otp, uow, enabled
 
     def execute(self, email: str) -> None:
+        if not self.enabled:
+            raise SelfResetDisabled()
         address = _parse_email(email)
         with self.uow():
             user = self.users.get_by_email(address) if address else None
@@ -278,10 +286,13 @@ class RequestPasswordReset:
 
 class ResetPassword:
     def __init__(self, users: UserRepository, otp: OtpService, hasher: PasswordHasher,
-                 revoker: SessionRevoker, uow: UnitOfWork) -> None:
+                 revoker: SessionRevoker, uow: UnitOfWork, enabled: bool = True) -> None:
         self.users, self.otp, self.hasher, self.revoker, self.uow = users, otp, hasher, revoker, uow
+        self.enabled = enabled
 
     def execute(self, email: str, code: str, new_password: str) -> None:
+        if not self.enabled:
+            raise SelfResetDisabled()
         clean = normalize_code(code)
         address = _parse_email(email)
         user = self.users.get_by_email(address) if address else None
@@ -330,6 +341,45 @@ class ChangeUserRole:
                 self.users.save(target)
                 self.revoker.revoke_all(target.id)
         return target
+
+
+_TEMP_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"  # sans 0/O, 1/l/I
+
+
+def temporary_password() -> str:
+    """Mot de passe provisoire lisible (« Xk7m-p4Qz-9tRw-b3Nc »), conforme à la politique de mots de passe."""
+    while True:
+        raw = "-".join("".join(secrets.choice(_TEMP_ALPHABET) for _ in range(4)) for _ in range(4))
+        if any(c.isdigit() for c in raw) and any(c.isalpha() for c in raw) and not password_problems(raw):
+            return raw
+
+
+class AdminResetPassword:
+    """Un administrateur actif réinitialise le mot de passe d'un autre compte : mot de passe provisoire affiché une
+    seule fois à l'administrateur, sessions du compte fermées. Jamais pour soi-même (passer par son profil)."""
+
+    def __init__(self, users: UserRepository, hasher: PasswordHasher, revoker: SessionRevoker, uow: UnitOfWork) -> None:
+        self.users, self.hasher, self.revoker, self.uow = users, hasher, revoker, uow
+
+    def execute(self, actor_id: UUID, target_id: UUID) -> tuple[User, str]:
+        if actor_id == target_id:
+            raise ValidationError("Pour votre propre compte, utilisez « Changer mon mot de passe » dans votre profil.",
+                                  details={"user": ["self"]})
+        password = temporary_password()
+        with self.uow():
+            _require_admin(self.users, actor_id)
+            target = self.users.lock_for_update(target_id)
+            if target is None:
+                raise NotFound("Utilisateur introuvable.")
+            if target.status is UserStatus.DISABLED:
+                raise ValidationError("Compte désactivé : réactivez-le avant de réinitialiser son mot de passe.",
+                                      details={"status": ["disabled"]})
+            self.users.set_password_hash(target.id, self.hasher.hash(password))
+            self.revoker.revoke_all(target.id)
+            if not target.email_verified:  # l'administrateur transmet lui-même le mot de passe à la personne
+                target.email_verified = True
+                self.users.save(target)
+        return target, password
 
 
 class ChangeUserStatus:

@@ -24,6 +24,9 @@ export class FakeIdentityRepository implements IdentityRepository {
   calls: string[] = []
   /** Comptes inscrits dont l'adresse n'a pas encore été confirmée par code. */
   unverified = new Set<string>()
+  /** Réglages publics du serveur ; `emailVerification: false` = inscription sans code (pas d'e-mails). */
+  selfPasswordReset = true
+  emailVerification = true
 
   constructor(current: User | null = null, users: User[] = []) {
     this.current = current
@@ -49,9 +52,18 @@ export class FakeIdentityRepository implements IdentityRepository {
     }
     const user = makeUser({ id: crypto.randomUUID(), email: input.email, fullName: input.fullName })
     this.users.push(user)
-    this.unverified.add(user.email)
     this.calls.push(`register:${user.email}:${user.fullName}`)
-    return { email: user.email, codeSent: true }
+    if (!this.emailVerification) {
+      this.current = user
+      return { verificationRequired: false as const, user }
+    }
+    this.unverified.add(user.email)
+    return { verificationRequired: true as const, email: user.email, codeSent: true }
+  }
+  async authOptions() { return { selfPasswordReset: this.selfPasswordReset } }
+  async adminResetPassword(userId: string) {
+    this.calls.push(`admin-reset:${userId}`)
+    return 'Xk7m-p4Qz-9tRw-b3Nc'
   }
   async verifyEmail(email: string, code: string) {
     this.calls.push(`verify:${email}:${code}`)

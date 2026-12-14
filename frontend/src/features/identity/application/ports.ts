@@ -6,10 +6,14 @@ export interface RegisterInput {
   password: string
 }
 
-/** Inscription : le compte n'est utilisable qu'après saisie du code reçu par e-mail. */
-export interface Registration {
-  email: string
-  codeSent: boolean
+/** Inscription : avec envoi d'e-mails, le compte n'est utilisable qu'après saisie du code reçu ;
+ * sans, il est créé directement (session ouverte, ou compte en attente d'approbation). */
+export type Registration =
+  | { verificationRequired: true; email: string; codeSent: boolean }
+  | { verificationRequired: false; user: User }
+
+export interface AuthOptions {
+  selfPasswordReset: boolean
 }
 
 export interface ProfileInput {
@@ -31,6 +35,8 @@ export interface IdentityRepository {
   currentUser(): Promise<User | null>
   login(email: string, password: string): Promise<User>
   register(input: RegisterInput): Promise<Registration>
+  authOptions(): Promise<AuthOptions>
+  adminResetPassword(userId: string): Promise<string>
   verifyEmail(email: string, code: string): Promise<User>
   resendVerification(email: string): Promise<void>
   logout(): Promise<void>

@@ -2,7 +2,7 @@ import { camelize } from '@/shared/lib/camelize'
 import { ApiError, http } from '@/shared/lib/http'
 
 import type { IdentityRepository } from '../application/ports'
-import { toRegistration, toUser, toUserPage } from './dto'
+import { toAuthOptions, toRegistration, toTemporaryPassword, toUser, toUserPage } from './dto'
 
 export const httpIdentityRepository: IdentityRepository = {
   async currentUser() {
@@ -16,6 +16,8 @@ export const httpIdentityRepository: IdentityRepository = {
   login: async (email, password) => toUser(await http.post('/auth/login/', { email, password })),
   register: async ({ email, fullName, password }) =>
     toRegistration(await http.post('/auth/register/', { email, full_name: fullName, password })),
+  authOptions: async () => toAuthOptions(await http.get('/auth/options/')),
+  adminResetPassword: async (userId) => toTemporaryPassword(await http.post(`/users/${userId}/password-reset/`)),
   verifyEmail: async (email, code) => toUser(await http.post('/auth/verify-email/', { email, code })),
   resendVerification: (email) => http.post('/auth/verify-email/resend/', { email }),
   logout: () => http.post('/auth/logout/'),

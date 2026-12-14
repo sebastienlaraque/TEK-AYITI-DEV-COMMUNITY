@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import type { Registration } from '../application/ports'
+import type { AuthOptions, Registration } from '../application/ports'
 import { ROLES, USER_STATUSES, type Page, type User } from '../domain/user'
 
 export const userDtoSchema = z.object({
@@ -38,8 +38,18 @@ export function toUser(raw: unknown): User {
 const registrationDtoSchema = z.object({ email: z.string(), code_sent: z.boolean() })
 
 export function toRegistration(raw: unknown): Registration {
+  const flag = z.object({ verification_required: z.boolean() }).parse(raw).verification_required
+  if (!flag) return { verificationRequired: false, user: toUser(raw) }
   const dto = registrationDtoSchema.parse(raw)
-  return { email: dto.email, codeSent: dto.code_sent }
+  return { verificationRequired: true, email: dto.email, codeSent: dto.code_sent }
+}
+
+export function toAuthOptions(raw: unknown): AuthOptions {
+  return { selfPasswordReset: z.object({ self_password_reset: z.boolean() }).parse(raw).self_password_reset }
+}
+
+export function toTemporaryPassword(raw: unknown): string {
+  return z.object({ temporary_password: z.string().min(12) }).parse(raw).temporary_password
 }
 
 export function toUserPage(raw: unknown): Page<User> {

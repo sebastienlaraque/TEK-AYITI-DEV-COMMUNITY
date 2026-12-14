@@ -125,6 +125,41 @@ describe('identity pages', () => {
     expect(student.role).toBe('mentor')
   })
 
+  it('lets an admin reset a password and shows the temporary one once', async () => {
+    const admin = makeUser({ id: '22222222-2222-4222-8222-222222222222', role: 'admin', fullName: 'Admin Root', email: 'root@x.co' })
+    const student = makeUser()
+    const repo = new FakeIdentityRepository(admin, [admin, student])
+    renderApp('/admin/utilisateurs', repo)
+    expect(screen.queryByRole('button', { name: /réinitialiser le mot de passe de admin root/i })).toBeNull()  // pas soi-même
+    await userEvent.click(await screen.findByRole('button', { name: /réinitialiser le mot de passe de ana pierre/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^réinitialiser le mot de passe$/i }))  // confirmation
+    expect(await screen.findByText('Xk7m-p4Qz-9tRw-b3Nc')).toBeInTheDocument()
+    expect(screen.getByText(/mot de passe provisoire de ana pierre/i)).toHaveTextContent('ana@example.com')
+    expect(repo.calls).toContain(`admin-reset:${student.id}`)
+    await userEvent.click(screen.getByRole('button', { name: /j’ai transmis le mot de passe/i }))
+    expect(screen.queryByText('Xk7m-p4Qz-9tRw-b3Nc')).toBeNull()
+  })
+
+  it('tells users to contact an administrator while self-service reset is off', async () => {
+    const repo = new FakeIdentityRepository()
+    repo.selfPasswordReset = false
+    renderApp('/mot-de-passe-oublie', repo)
+    expect(await screen.findByText(/contactez un administrateur/i)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/adresse e-mail/i)).toBeNull()
+  })
+
+  it('opens the session right away when the server does not send codes', async () => {
+    const repo = new FakeIdentityRepository()
+    repo.emailVerification = false
+    const { router } = renderApp('/inscription', repo)
+    await userEvent.type(await screen.findByLabelText(/nom complet/i), 'Jean Baptiste')
+    await userEvent.type(screen.getByLabelText(/adresse e-mail/i), 'jean@example.com')
+    await userEvent.type(screen.getByLabelText(/^mot de passe$/i), PASSWORD)
+    await userEvent.click(screen.getByRole('button', { name: /créer mon compte/i }))
+    expect(await screen.findByRole('heading', { name: /bonjour jean/i })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/tableau-de-bord')
+  })
+
   it('switches language to Haitian Creole', async () => {
     renderApp('/', new FakeIdentityRepository())
     await userEvent.selectOptions((await screen.findAllByLabelText(/langue/i))[0]!, 'ht')

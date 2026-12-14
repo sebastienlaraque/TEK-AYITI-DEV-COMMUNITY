@@ -3,6 +3,7 @@
 from typing import Any
 from uuid import UUID
 
+from django.conf import settings
 from django.http import HttpResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -59,8 +60,22 @@ class RegisterView(PublicView):
     def post(self, request: Request) -> Response:
         """Crée le compte et envoie un code à l'adresse saisie ; aucune session avant la saisie du code."""
         result = container.register().execute(RegisterCommand(**_valid(s.RegisterIn, request)))
-        return Response({"email": result.user.email.value, "verification_required": True,
-                         "code_sent": result.code_sent}, status=status.HTTP_201_CREATED)
+        if result.verification_required:
+            return Response({"email": result.user.email.value, "verification_required": True,
+                             "code_sent": result.code_sent}, status=status.HTTP_201_CREATED)
+        # Envoi d'e-mails non configuré : pas de code, comportement d'origine (session immédiate ou attente).
+        body = {**s.user_to_dict(result.user), "verification_required": False}
+        if not result.user.is_active:  # inscriptions soumises à approbation : pas de session avant validation
+            return Response({**body, "pending": True}, status=status.HTTP_201_CREATED)
+        response = Response(body, status=status.HTTP_201_CREATED)
+        set_auth_cookies(response, *tokens.issue_tokens(result.user.id))
+        return response
+
+
+class AuthOptionsView(PublicView):
+    @extend_schema(responses={200: None})
+    def get(self, request: Request) -> Response:
+        return Response({"self_password_reset": settings.PASSWORD_SELF_RESET})
 
 
 class VerifyEmailView(PublicView):
@@ -176,6 +191,16 @@ class UserRoleView(APIView):
         user = container.change_role().execute(current_user_id(request), user_id, _valid(s.RoleIn, request)["role"])
         audit(request, "user.role", target_type="user", target_id=user.id, detail=f"{user.email.value} -> {user.role.value}")
         return Response(s.user_to_dict(user))
+
+
+class UserPasswordResetView(APIView):
+    permission_classes = [IsAdmin]
+
+    @extend_schema(request=None, responses={200: None})
+    def post(self, request: Request, user_id: UUID) -> Response:
+        user, password = container.admin_reset_password().execute(current_user_id(request), user_id)
+        audit(request, "user.password_reset", target_type="user", target_id=user.id, detail=user.email.value)
+        return Response({"temporary_password": password})  # affiché une seule fois ; jamais journalisé
 
 
 class UserStatusView(APIView):

@@ -2,6 +2,7 @@ import re
 
 import pytest
 from django.core import mail
+from django.test import override_settings
 from rest_framework.test import APIClient
 
 from contexts.identity.infrastructure.models import EmailOtp, LoginFailure, User
@@ -186,3 +187,46 @@ def test_admin_soft_deletes_users(make_client) -> None:  # type: ignore[no-untyp
     # l'adresse peut resservir
     assert make_client().post("/api/v1/auth/register/", {"email": "gone@example.com", "full_name": "Nouveau Compte",
                                                          "password": PASSWORD}, format="json").status_code == 201
+
+
+@override_settings(EMAIL_VERIFICATION=False, PASSWORD_SELF_RESET=False)
+def test_without_email_registration_opens_a_session_and_self_reset_is_closed(client) -> None:  # type: ignore[no-untyped-def]
+    r = client.post("/api/v1/auth/register/",
+                    {"email": "solo@example.com", "full_name": "Jean Baptiste", "password": PASSWORD}, format="json")
+    assert r.status_code == 201 and r.json()["verification_required"] is False and r.json()["email"] == "solo@example.com"
+    assert r.cookies["tek_access"]["httponly"] and mail.outbox == []
+    assert client.get("/api/v1/auth/options/").json() == {"self_password_reset": False}
+    for path, body in (("/api/v1/auth/password-reset/", {"email": "solo@example.com"}),
+                       ("/api/v1/auth/password-reset/confirm/",
+                        {"email": "solo@example.com", "code": "123456", "new_password": "Brand-New-Pass-77"})):
+        r = client.post(path, body, format="json")
+        assert r.status_code == 403 and r.json()["error"]["code"] == "self_reset_disabled"
+    assert mail.outbox == []
+
+
+def test_admin_resets_a_password(make_client) -> None:  # type: ignore[no-untyped-def]
+    UserFactory(role="admin", email="root@example.com")
+    target = UserFactory(email="lost@example.com")
+    other = UserFactory(email="other@example.com")
+    student, admin = make_client(), make_client()
+    assert login(student, "lost@example.com").status_code == 200
+    login(admin, "root@example.com")
+    outsider = make_client()
+    login(outsider, "other@example.com")
+    assert outsider.post(f"/api/v1/users/{target.id}/password-reset/").status_code == 403  # pas un administrateur
+
+    r = admin.post(f"/api/v1/users/{target.id}/password-reset/")
+    assert r.status_code == 200 and r["Cache-Control"] == "no-store"
+    temp = r.json()["temporary_password"]
+    assert len(temp) == 19 and temp.count("-") == 3
+    assert student.post("/api/v1/auth/refresh/").status_code in (400, 401, 403)  # sessions fermées (non renouvelables)
+    assert login(make_client(), "lost@example.com").status_code == 400  # ancien mot de passe refusé
+    assert login(make_client(), "lost@example.com", temp).status_code == 200
+    entry = admin.get("/api/v1/admin/audit/?action=user.password_reset").json()["results"][0]
+    assert entry["detail"] == "lost@example.com" and temp not in str(entry)
+
+    me = User.objects.get(email="root@example.com")
+    r = admin.post(f"/api/v1/users/{me.id}/password-reset/")
+    assert r.status_code == 400  # jamais pour soi-même
+    other.refresh_from_db()
+    assert login(make_client(), "other@example.com").status_code == 200  # autres comptes intacts

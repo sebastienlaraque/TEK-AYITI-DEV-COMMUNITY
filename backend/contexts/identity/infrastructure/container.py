@@ -30,7 +30,8 @@ def _policy() -> ThrottlePolicy:
 
 
 def register() -> uc.RegisterUser:
-    return uc.RegisterUser(users, hasher, uow, _otp(), registration_requires_approval)
+    return uc.RegisterUser(users, hasher, uow, _otp(), registration_requires_approval,
+                           verify_email=settings.EMAIL_VERIFICATION)
 
 
 def request_email_verification() -> uc.RequestEmailVerification:
@@ -58,11 +59,15 @@ def change_password() -> uc.ChangePassword:
 
 
 def request_password_reset() -> uc.RequestPasswordReset:
-    return uc.RequestPasswordReset(users, _otp(), uow)
+    return uc.RequestPasswordReset(users, _otp(), uow, enabled=settings.PASSWORD_SELF_RESET)
 
 
 def reset_password() -> uc.ResetPassword:
-    return uc.ResetPassword(users, _otp(), hasher, revoker, uow)
+    return uc.ResetPassword(users, _otp(), hasher, revoker, uow, enabled=settings.PASSWORD_SELF_RESET)
+
+
+def admin_reset_password() -> uc.AdminResetPassword:
+    return uc.AdminResetPassword(users, hasher, revoker, uow)
 
 
 def change_role() -> uc.ChangeUserRole:

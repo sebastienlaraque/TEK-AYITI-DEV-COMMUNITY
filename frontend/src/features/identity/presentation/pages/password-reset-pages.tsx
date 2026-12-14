@@ -10,9 +10,10 @@ import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
 import { FormField } from '@/shared/ui/form-field'
 import { Input } from '@/shared/ui/input'
+import { LoadingState } from '@/shared/ui/states'
 
 import { AuthCard } from '../auth-card'
-import { useConfirmPasswordReset, useRequestPasswordReset } from '../hooks'
+import { useAuthOptions, useConfirmPasswordReset, useRequestPasswordReset } from '../hooks'
 import { forgotSchema, resetSchema } from '../schemas'
 import { otpInputProps, useCooldown } from './verify-email-page'
 
@@ -66,6 +67,21 @@ function ResetWithCode({ email, onChangeEmail }: { email: string; onChangeEmail:
 }
 
 export function ForgotPasswordPage() {
+  const { t } = useTranslation()
+  const options = useAuthOptions()
+  if (options.isPending) return <LoadingState />
+  // Réinitialisation en libre-service fermée (ou statut inconnu) : seul un administrateur réinitialise.
+  if (!options.data?.selfPasswordReset) {
+    return (
+      <AuthCard title={t('auth.forgotTitle')} footer={<BackToLogin />}>
+        <Alert tone="info">{t('auth.resetByAdmin')}</Alert>
+      </AuthCard>
+    )
+  }
+  return <SelfServiceReset />
+}
+
+function SelfServiceReset() {
   const { t } = useTranslation()
   const request = useRequestPasswordReset()
   const [email, setEmail] = useState<string | null>(null)

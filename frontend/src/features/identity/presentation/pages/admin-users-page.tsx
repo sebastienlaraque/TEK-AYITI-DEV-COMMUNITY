@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react'
+import { KeyRound, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -11,7 +11,7 @@ import { Input } from '@/shared/ui/input'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
 
 import { ROLES, USER_STATUSES, type Role, type UserStatus } from '../../domain/user'
-import { useCurrentUser, useDeleteUser, useUpdateUser, useUsers } from '../hooks'
+import { useAdminResetPassword, useCurrentUser, useDeleteUser, useUpdateUser, useUsers } from '../hooks'
 
 const PAGE = 20
 const selectCls = 'min-h-9 rounded-lg border border-border bg-surface px-2 text-sm'
@@ -26,6 +26,21 @@ export function AdminUsersPage() {
   const update = useUpdateUser()
   const remove = useDeleteUser()
   const confirm = useConfirm()
+  const reset = useAdminResetPassword()
+  // Mot de passe provisoire : affiché une seule fois, jamais conservé ailleurs que dans cet écran.
+  const [temp, setTemp] = useState<{ name: string; email: string; password: string } | null>(null)
+  const [copied, setCopied] = useState(false)
+  const onReset = (u: { id: string; fullName: string; email: string }) =>
+    void confirm(t('users.resetConfirm', { name: u.fullName }), { confirmLabel: t('users.resetPassword') }).then((ok) => {
+      if (!ok) return
+      setTemp(null)
+      setCopied(false)
+      reset.mutate(u.id, { onSuccess: (password) => setTemp({ name: u.fullName, email: u.email, password }) })
+    })
+  const copy = () => {
+    if (!temp) return
+    void navigator.clipboard?.writeText(temp.password).then(() => setCopied(true), () => setCopied(false))
+  }
   const onDelete = (id: string, name: string) =>
     void confirm(t('users.deleteConfirm', { name }), { confirmLabel: t('users.delete') }).then((ok) => ok && remove.mutate(id))
 
@@ -62,6 +77,18 @@ export function AdminUsersPage() {
       </div>
       {update.isError && <Alert tone="error">{errorMessage(update.error, t)}</Alert>}
       {remove.isError && <Alert tone="error">{errorMessage(remove.error, t)}</Alert>}
+      {reset.isError && <Alert tone="error">{errorMessage(reset.error, t)}</Alert>}
+      {temp && (
+        <Card role="status" className="space-y-3 border-accent">
+          <p className="text-sm font-semibold">{t('users.tempPasswordTitle', { name: temp.name, email: temp.email })}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="select-all rounded-lg bg-surface-muted px-3 py-2 font-mono text-base tracking-wide">{temp.password}</code>
+            <Button variant="outline" size="sm" onClick={copy}>{copied ? t('users.copied') : t('users.copy')}</Button>
+          </div>
+          <p className="text-xs text-muted-foreground">{t('users.tempPasswordHint')}</p>
+          <Button size="sm" onClick={() => setTemp(null)}>{t('users.tempPasswordDone')}</Button>
+        </Card>
+      )}
       {remove.isSuccess && <Alert tone="success">{t('users.deleted')}</Alert>}
       {update.isSuccess && <Alert tone="success">{t('users.updated')}</Alert>}
       {users.isPending ? (
@@ -119,7 +146,14 @@ export function AdminUsersPage() {
                       ))}
                     </select>
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="whitespace-nowrap px-4 py-3 text-right">
+                    {u.id !== me?.id && u.status !== 'disabled' && (
+                      <Button variant="ghost" size="icon" aria-label={t('users.resetPasswordNamed', { name: u.fullName })}
+                        title={t('users.resetPassword')}
+                        loading={reset.isPending && reset.variables === u.id} onClick={() => onReset(u)}>
+                        <KeyRound className="size-4" aria-hidden />
+                      </Button>
+                    )}
                     {u.id !== me?.id && (
                       <Button variant="ghost" size="icon" aria-label={t('users.deleteNamed', { name: u.fullName })}
                         loading={remove.isPending && remove.variables === u.id} onClick={() => onDelete(u.id, u.fullName)}>

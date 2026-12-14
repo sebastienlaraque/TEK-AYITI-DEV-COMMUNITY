@@ -151,6 +151,8 @@ SECURE_REFERRER_POLICY = "same-origin"
 # Service d'exécution séparé (executor/) : Django n'exécute jamais de code étudiant
 EXECUTOR_URL = env("EXECUTOR_URL", default="http://127.0.0.1:9101")
 EXECUTOR_API_KEY = env("EXECUTOR_API_KEY", default="")
+# Mémoire maximale d'une exécution de code étudiant (Mo). Render gratuit (512 Mo au total) : voir render.py.
+EXECUTION_MEMORY_MB = env.int("EXECUTION_MEMORY_MB", default=256)
 
 # Génération des métadonnées d'exercice par IA (facultative ; sans ANTHROPIC_API_KEY : analyse statique des tests)
 AI_METADATA_ENABLED = env.bool("AI_METADATA_ENABLED", default=True)
@@ -173,6 +175,11 @@ EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=EMAIL_PORT == 465)
 EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=not EMAIL_USE_SSL)
 EMAIL_TIMEOUT = 15
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="TEK-AYITI DevCommunity <no-reply@tekayiti.local>")
+# Code OTP à l'inscription : actif dès que l'envoi d'e-mails est configuré (sinon personne ne recevrait son code).
+EMAIL_VERIFICATION = env.bool("EMAIL_VERIFICATION", default=bool(EMAIL_HOST))
+# « Mot de passe oublié » en libre-service (code par e-mail). Désactivé pour l'instant : seul un administrateur
+# réinitialise un mot de passe (Administration > Utilisateurs).
+PASSWORD_SELF_RESET = env.bool("PASSWORD_SELF_RESET", default=False)
 
 LOGGING = {
     "version": 1,

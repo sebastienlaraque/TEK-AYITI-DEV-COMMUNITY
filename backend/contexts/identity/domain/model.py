@@ -59,6 +59,11 @@ class AccountInactive(PermissionDenied):
     default_message = "Ce compte n'est pas actif."
 
 
+class SelfResetDisabled(PermissionDenied):
+    code = "self_reset_disabled"
+    default_message = "Pour réinitialiser votre mot de passe, contactez un administrateur de la plateforme."
+
+
 class LastAdminRequired(Conflict):
     code = "last_admin"
     default_message = "Il doit rester au moins un administrateur actif."
