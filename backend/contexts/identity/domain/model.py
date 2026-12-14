@@ -8,6 +8,8 @@ from uuid import UUID
 
 from shared.domain.errors import Conflict, PermissionDenied, ValidationError
 
+from .otp import EmailNotVerified
+
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -74,6 +76,7 @@ class User:
     preferred_language: str = "fr"
     group_name: str = ""
     avatar_version: int = 0
+    email_verified: bool = True  # False tant que le code reçu à l'inscription n'a pas été saisi
     _events: list[str] = field(default_factory=list, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -90,6 +93,8 @@ class User:
         return self.role is Role.ADMIN
 
     def ensure_can_log_in(self) -> None:
+        if not self.email_verified:
+            raise EmailNotVerified(details={"email": [self.email.value]})
         if not self.is_active:
             raise AccountInactive()
 

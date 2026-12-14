@@ -4,30 +4,13 @@ import { describe, expect, it } from 'vitest'
 
 import { EX_ID, FakeExercisesRepository } from '@/test/fake-exercises'
 import { featureDeps } from '@/test/fake-features'
-import { FakeIdentityRepository, makeUser, PASSWORD } from '@/test/fake-identity'
+import { FakeIdentityRepository, makeUser } from '@/test/fake-identity'
 import { renderApp } from '@/test/render'
 
 const mentor = makeUser({ id: 'm1', role: 'mentor' })
 
 describe('other pages', () => {
-  it('requests and confirms a password reset', async () => {
-    const repo = new FakeIdentityRepository()
-    const { unmount } = renderApp('/mot-de-passe-oublie', repo, undefined, featureDeps())
-    await userEvent.type(await screen.findByLabelText(/adresse e-mail/i), 'Ana@Example.com')
-    await userEvent.click(screen.getByRole('button', { name: /envoyer le lien/i }))
-    expect(await screen.findByRole('status')).toHaveTextContent(/vient d’être envoyé/i)
-    expect(repo.calls).toContain('reset:ana@example.com')
-    unmount()
-    renderApp('/reinitialiser-mot-de-passe?uid=u&token=t', repo, undefined, featureDeps())
-    await userEvent.type(await screen.findByLabelText(/nouveau mot de passe/i), PASSWORD)
-    await userEvent.click(screen.getByRole('button', { name: /changer le mot de passe/i }))
-    expect(await screen.findByText(/mot de passe modifié/i)).toBeInTheDocument()
-  })
-
-  it('reports an incomplete reset link', async () => {
-    renderApp('/reinitialiser-mot-de-passe', new FakeIdentityRepository(), undefined, featureDeps())
-    expect(await screen.findByText(/lien incomplet/i)).toBeInTheDocument()
-  })
+  // Mot de passe oublié (codes OTP) : voir features/identity/presentation/pages/pages.test.tsx.
 
   it('lists managed exercises and the submissions of one exercise', async () => {
     const exercises = new FakeExercisesRepository()

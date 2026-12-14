@@ -5,6 +5,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from ..domain.model import Email, Role, User, UserStatus
+from ..domain.otp import OtpChallenge, OtpPurpose
 from ..domain.throttle import FailureCounter
 from . import models as m
 
@@ -14,6 +15,7 @@ def to_domain(row: m.User) -> User:
         id=row.id, email=Email(row.email), full_name=row.full_name, role=Role(row.role),
         status=UserStatus(row.status), bio=row.bio, created_at=row.created_at,
         preferred_language=row.preferred_language, group_name=row.group_name, avatar_version=row.avatar_version,
+        email_verified=row.email_verified_at is not None,
     )
 
 
@@ -33,7 +35,7 @@ class DjangoUserRepository:
         m.User.objects.create(
             id=user.id, email=user.email.value, full_name=user.full_name, role=user.role.value,
             status=user.status.value, bio=user.bio, preferred_language=user.preferred_language,
-            password=password_hash,
+            password=password_hash, email_verified_at=timezone.now() if user.email_verified else None,
         )
 
     def save(self, user: User) -> None:
@@ -41,6 +43,8 @@ class DjangoUserRepository:
             full_name=user.full_name, role=user.role.value, status=user.status.value, bio=user.bio,
             preferred_language=user.preferred_language, group_name=user.group_name,
         )
+        if user.email_verified:  # une adresse vérifiée le reste ; on garde la date de la première vérification
+            m.User.objects.filter(pk=user.id, email_verified_at__isnull=True).update(email_verified_at=timezone.now())
         if user.role is not Role.ADMIN:  # un compte rétrogradé perd aussi l'accès à l'admin Django
             m.User.objects.filter(pk=user.id, is_superuser=True).update(is_superuser=False)
 
@@ -87,3 +91,26 @@ class DjangoFailureCounterRepository:
 
     def delete(self, keys: list[str]) -> None:
         m.LoginFailure.objects.filter(key__in=keys).delete()
+
+
+class DjangoOtpRepository:
+    def get(self, user_id: UUID, purpose: OtpPurpose) -> OtpChallenge | None:
+        row = m.EmailOtp.objects.select_for_update().filter(user_id=user_id, purpose=purpose.value).first()
+        if row is None:
+            return None
+        return OtpChallenge(user_id=row.user_id, purpose=OtpPurpose(row.purpose), code_hash=row.code_hash,
+                            created_at=row.created_at, expires_at=row.expires_at, attempts=row.attempts)
+
+    def replace(self, challenge: OtpChallenge) -> None:
+        m.EmailOtp.objects.update_or_create(
+            user_id=challenge.user_id, purpose=challenge.purpose.value,
+            defaults={"code_hash": challenge.code_hash, "attempts": challenge.attempts,
+                      "created_at": challenge.created_at, "expires_at": challenge.expires_at},
+        )
+
+    def save_attempts(self, challenge: OtpChallenge) -> None:
+        m.EmailOtp.objects.filter(user_id=challenge.user_id, purpose=challenge.purpose.value).update(
+            attempts=challenge.attempts)
+
+    def delete(self, user_id: UUID, purpose: OtpPurpose) -> None:
+        m.EmailOtp.objects.filter(user_id=user_id, purpose=purpose.value).delete()

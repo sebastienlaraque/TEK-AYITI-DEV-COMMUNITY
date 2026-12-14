@@ -4,7 +4,7 @@ import pytest
 from django.core import mail
 from rest_framework.test import APIClient
 
-from contexts.identity.infrastructure.models import LoginFailure, User
+from contexts.identity.infrastructure.models import EmailOtp, LoginFailure, User
 from contexts.identity.tests.factories import PASSWORD, UserFactory
 
 pytestmark = [pytest.mark.django_db, pytest.mark.integration]
@@ -20,16 +20,43 @@ def test_health(client) -> None:  # type: ignore[no-untyped-def]
     assert r["Cache-Control"] == "no-store"
 
 
-def test_register_sets_httponly_cookies_and_me_works(client) -> None:  # type: ignore[no-untyped-def]
+def code_in(message) -> str:  # type: ignore[no-untyped-def]
+    return re.search(r"\b(\d{6})\b", message.body).group(1)  # type: ignore[union-attr]
+
+
+def test_register_emails_a_code_then_verification_opens_the_session(client) -> None:  # type: ignore[no-untyped-def]
     r = client.post("/api/v1/auth/register/",
                     {"email": "New@Example.com", "full_name": "Jean Baptiste", "password": PASSWORD}, format="json")
     assert r.status_code == 201, r.json()
-    assert r.json()["role"] == "student" and r.json()["email"] == "new@example.com"
+    assert r.json() == {"email": "new@example.com", "verification_required": True, "code_sent": True}
+    assert "tek_access" not in r.cookies and client.get("/api/v1/me/").status_code in (401, 403)
+    assert len(mail.outbox) == 1 and mail.outbox[0].to == ["new@example.com"]
+    code = code_in(mail.outbox[0])
+    assert code in mail.outbox[0].subject
+    row = User.objects.get(email="new@example.com")
+    assert row.email_verified_at is None and row.password.startswith(("md5$", "argon2"))
+    assert code not in str(list(EmailOtp.objects.values_list("code_hash", flat=True)))  # seule l'empreinte est stockée
+
+    r = login(client, "new@example.com")
+    assert r.status_code == 403 and r.json()["error"]["code"] == "email_not_verified"
+    assert len(mail.outbox) == 1  # moins d'une minute après l'inscription : pas de nouveau code
+
+    r = client.post("/api/v1/auth/verify-email/", {"email": "new@example.com", "code": "000000"}, format="json")
+    assert r.status_code == 400 and r.json()["error"]["code"] == "invalid_otp"
+    r = client.post("/api/v1/auth/verify-email/", {"email": "new@example.com", "code": code}, format="json")
+    assert r.status_code == 200 and r.json()["email"] == "new@example.com"
     assert r.cookies["tek_access"]["httponly"] and r.cookies["tek_refresh"]["httponly"]
-    assert "password" not in r.json()
-    me = client.get("/api/v1/me/")
-    assert me.status_code == 200 and me.json()["full_name"] == "Jean Baptiste"
-    assert User.objects.get(email="new@example.com").password.startswith(("md5$", "argon2"))
+    assert client.get("/api/v1/me/").json()["full_name"] == "Jean Baptiste"
+    assert login(client, "new@example.com").status_code == 200
+    r = client.post("/api/v1/auth/verify-email/", {"email": "new@example.com", "code": code}, format="json")
+    assert r.status_code == 400  # code à usage unique, pas de session sans code
+
+
+def test_resend_code_never_reveals_accounts(client) -> None:  # type: ignore[no-untyped-def]
+    UserFactory(email="known@example.com")  # compte déjà vérifié
+    for email in ("known@example.com", "ghost@example.com", "pas-un-email"):
+        assert client.post("/api/v1/auth/verify-email/resend/", {"email": email}, format="json").status_code == 202
+    assert mail.outbox == []
 
 
 def test_register_errors_use_central_format(client) -> None:  # type: ignore[no-untyped-def]
@@ -118,14 +145,17 @@ def test_password_reset_flow(client) -> None:  # type: ignore[no-untyped-def]
     assert client.post("/api/v1/auth/password-reset/", {"email": u.email}, format="json").status_code == 202
     assert client.post("/api/v1/auth/password-reset/", {"email": "ghost@example.com"}, format="json").status_code == 202
     assert len(mail.outbox) == 1
-    uid, token = re.search(r"uid=([0-9a-f-]+)&token=(\S+)", mail.outbox[0].body).groups()  # type: ignore[union-attr]
+    code = code_in(mail.outbox[0])
     r = client.post("/api/v1/auth/password-reset/confirm/",
-                    {"uid": uid, "token": token, "new_password": "Brand-New-Pass-77"}, format="json")
+                    {"email": u.email, "code": "000000", "new_password": "Brand-New-Pass-77"}, format="json")
+    assert r.status_code == 400 and r.json()["error"]["code"] == "invalid_otp"
+    r = client.post("/api/v1/auth/password-reset/confirm/",
+                    {"email": u.email, "code": code, "new_password": "Brand-New-Pass-77"}, format="json")
     assert r.status_code == 204
     assert login(client, u.email, "Brand-New-Pass-77").status_code == 200
     r = client.post("/api/v1/auth/password-reset/confirm/",
-                    {"uid": uid, "token": token, "new_password": "Other-New-Pass-88"}, format="json")
-    assert r.status_code == 400  # jeton à usage unique
+                    {"email": u.email, "code": code, "new_password": "Other-New-Pass-88"}, format="json")
+    assert r.status_code == 400  # code à usage unique
 
 
 def test_change_password(client) -> None:  # type: ignore[no-untyped-def]

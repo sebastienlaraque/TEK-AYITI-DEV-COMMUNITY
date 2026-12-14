@@ -19,6 +19,7 @@ from shared.interface.cookies import clear_auth_cookies, read_refresh_cookie, se
 from shared.interface.permissions import IsAdmin
 
 from ..application.use_cases import LoginCommand, RegisterCommand, UpdateProfileCommand
+from ..domain.otp import EmailNotVerified
 from ..infrastructure import avatar, container, tokens
 from ..infrastructure.public_profile import public_profile
 from . import serializers as s
@@ -54,21 +55,43 @@ class CsrfView(PublicView):
 
 
 class RegisterView(PublicView):
-    @extend_schema(request=s.RegisterIn, responses={201: s.UserOut})
+    @extend_schema(request=s.RegisterIn, responses={201: s.RegisterOut})
     def post(self, request: Request) -> Response:
-        user = container.register().execute(RegisterCommand(**_valid(s.RegisterIn, request)))
+        """Crée le compte et envoie un code à l'adresse saisie ; aucune session avant la saisie du code."""
+        result = container.register().execute(RegisterCommand(**_valid(s.RegisterIn, request)))
+        return Response({"email": result.user.email.value, "verification_required": True,
+                         "code_sent": result.code_sent}, status=status.HTTP_201_CREATED)
+
+
+class VerifyEmailView(PublicView):
+    @extend_schema(request=s.VerifyEmailIn, responses={200: s.UserOut})
+    def post(self, request: Request) -> Response:
+        data = _valid(s.VerifyEmailIn, request)
+        user = container.verify_email().execute(data["email"], data["code"])
         if not user.is_active:  # inscriptions soumises à approbation : pas de session avant validation
-            return Response({**s.user_to_dict(user), "pending": True}, status=status.HTTP_201_CREATED)
-        response = Response(s.user_to_dict(user), status=status.HTTP_201_CREATED)
+            return Response({**s.user_to_dict(user), "pending": True})
+        response = Response(s.user_to_dict(user))
         set_auth_cookies(response, *tokens.issue_tokens(user.id))
         return response
+
+
+class ResendVerificationView(PublicView):
+    @extend_schema(request=s.ResetRequestIn, responses={202: None})
+    def post(self, request: Request) -> Response:
+        container.request_email_verification().execute(_valid(s.ResetRequestIn, request)["email"])
+        return Response(status=status.HTTP_202_ACCEPTED)  # identique que le compte existe ou non
 
 
 class LoginView(PublicView):
     @extend_schema(request=s.LoginIn, responses={200: s.UserOut})
     def post(self, request: Request) -> Response:
         data = _valid(s.LoginIn, request)
-        user = container.authenticate().execute(LoginCommand(ip=_client_ip(request), **data))
+        try:
+            user = container.authenticate().execute(LoginCommand(ip=_client_ip(request), **data))
+        except EmailNotVerified:
+            # Bon mot de passe mais adresse non confirmée : un nouveau code part (au plus un par minute).
+            container.request_email_verification().execute(data["email"])
+            raise
         response = Response(s.user_to_dict(user))
         set_auth_cookies(response, *tokens.issue_tokens(user.id))
         return response
@@ -103,7 +126,7 @@ class PasswordResetConfirmView(PublicView):
     @extend_schema(request=s.ResetConfirmIn, responses={204: None})
     def post(self, request: Request) -> Response:
         data = _valid(s.ResetConfirmIn, request)
-        container.reset_password().execute(data["uid"], data["token"], data["new_password"])
+        container.reset_password().execute(data["email"], data["code"], data["new_password"])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

@@ -160,9 +160,19 @@ AI_METADATA_MAX_TOKENS = env.int("AI_METADATA_MAX_TOKENS", default=4000)
 
 LOGIN_THROTTLE ={"email": 5, "ip": 30, "window_minutes": 15, "lock_minutes": 15}
 DEMO_PASSWORD = env("DEMO_PASSWORD", default="")
-PASSWORD_RESET_URL = f"{FRONTEND_ORIGIN}/reinitialiser-mot-de-passe"
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-DEFAULT_FROM_EMAIL = "TEK-AYITI DevCommunity <no-reply@tekayiti.local>"
+# E-mails (codes OTP). Sans EMAIL_HOST, ils sont seulement écrits dans les logs (développement).
+# Production : EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD (secret) et DEFAULT_FROM_EMAIL dans l'environnement.
+EMAIL_HOST = env("EMAIL_HOST", default="")
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST else "django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=EMAIL_PORT == 465)
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=not EMAIL_USE_SSL)
+EMAIL_TIMEOUT = 15
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="TEK-AYITI DevCommunity <no-reply@tekayiti.local>")
 
 LOGGING = {
     "version": 1,

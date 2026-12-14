@@ -3,6 +3,11 @@ import type { PublicProfile, User } from '@/features/identity/domain/user'
 import { ApiError } from '@/shared/lib/http'
 
 export const PASSWORD = 'Kokoye-Lanmè-2026!'
+/** Seul code OTP accepté par le faux dépôt. */
+export const OTP = '123456'
+
+const invalidOtp = () =>
+  new ApiError(400, { code: 'invalid_otp', message: 'Code invalide ou expiré. Vérifiez le code reçu ou demandez-en un nouveau.', details: {} })
 
 export function makeUser(over: Partial<User> = {}): User {
   return {
@@ -17,6 +22,8 @@ export class FakeIdentityRepository implements IdentityRepository {
   current: User | null
   users: User[]
   calls: string[] = []
+  /** Comptes inscrits dont l'adresse n'a pas encore été confirmée par code. */
+  unverified = new Set<string>()
 
   constructor(current: User | null = null, users: User[] = []) {
     this.current = current
@@ -30,6 +37,9 @@ export class FakeIdentityRepository implements IdentityRepository {
     if (!user || password !== PASSWORD) {
       throw new ApiError(400, { code: 'invalid_credentials', message: 'E-mail ou mot de passe incorrect.', details: {} })
     }
+    if (this.unverified.has(email)) {
+      throw new ApiError(403, { code: 'email_not_verified', message: 'Adresse e-mail non vérifiée : saisissez le code reçu par e-mail.', details: {} })
+    }
     this.current = user
     return user
   }
@@ -39,9 +49,19 @@ export class FakeIdentityRepository implements IdentityRepository {
     }
     const user = makeUser({ id: crypto.randomUUID(), email: input.email, fullName: input.fullName })
     this.users.push(user)
+    this.unverified.add(user.email)
+    this.calls.push(`register:${user.email}:${user.fullName}`)
+    return { email: user.email, codeSent: true }
+  }
+  async verifyEmail(email: string, code: string) {
+    this.calls.push(`verify:${email}:${code}`)
+    const user = this.users.find((u) => u.email === email)
+    if (!user || !this.unverified.has(email) || code !== OTP) throw invalidOtp()
+    this.unverified.delete(email)
     this.current = user
     return user
   }
+  async resendVerification(email: string) { this.calls.push(`resend:${email}`) }
   async logout() { this.current = null }
   async updateProfile(input: { fullName?: string; bio?: string }) {
     this.current = { ...(this.current as User), ...input }
@@ -49,7 +69,10 @@ export class FakeIdentityRepository implements IdentityRepository {
   }
   async changePassword() {}
   async requestPasswordReset(email: string) { this.calls.push(`reset:${email}`) }
-  async confirmPasswordReset() {}
+  async confirmPasswordReset(email: string, code: string, password: string) {
+    if (code !== OTP) throw invalidOtp()
+    this.calls.push(`reset-confirm:${email}:${password}`)
+  }
   async listUsers({ offset, limit }: { offset: number; limit: number }) {
     return { count: this.users.length, results: this.users.slice(offset, offset + limit) }
   }

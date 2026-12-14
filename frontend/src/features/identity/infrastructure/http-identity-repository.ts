@@ -2,7 +2,7 @@ import { camelize } from '@/shared/lib/camelize'
 import { ApiError, http } from '@/shared/lib/http'
 
 import type { IdentityRepository } from '../application/ports'
-import { toUser, toUserPage } from './dto'
+import { toRegistration, toUser, toUserPage } from './dto'
 
 export const httpIdentityRepository: IdentityRepository = {
   async currentUser() {
@@ -15,7 +15,9 @@ export const httpIdentityRepository: IdentityRepository = {
   },
   login: async (email, password) => toUser(await http.post('/auth/login/', { email, password })),
   register: async ({ email, fullName, password }) =>
-    toUser(await http.post('/auth/register/', { email, full_name: fullName, password })),
+    toRegistration(await http.post('/auth/register/', { email, full_name: fullName, password })),
+  verifyEmail: async (email, code) => toUser(await http.post('/auth/verify-email/', { email, code })),
+  resendVerification: (email) => http.post('/auth/verify-email/resend/', { email }),
   logout: () => http.post('/auth/logout/'),
   updateProfile: async ({ fullName, bio, preferredLanguage, groupName }) =>
     toUser(
@@ -28,8 +30,8 @@ export const httpIdentityRepository: IdentityRepository = {
     ),
   changePassword: (current, next) => http.post('/me/password/', { current_password: current, new_password: next }),
   requestPasswordReset: (email) => http.post('/auth/password-reset/', { email }),
-  confirmPasswordReset: (uid, token, password) =>
-    http.post('/auth/password-reset/confirm/', { uid, token, new_password: password }),
+  confirmPasswordReset: (email, code, password) =>
+    http.post('/auth/password-reset/confirm/', { email, code, new_password: password }),
   async listUsers({ role, search, offset, limit }) {
     const params = new URLSearchParams({ offset: String(offset), limit: String(limit) })
     if (role) params.set('role', role)

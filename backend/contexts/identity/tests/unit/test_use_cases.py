@@ -14,14 +14,16 @@ from contexts.identity.domain.model import (
     UserStatus,
     WeakPassword,
 )
+from contexts.identity.domain.otp import EmailNotVerified, InvalidOtp
 from contexts.identity.domain.throttle import ThrottlePolicy
 from contexts.identity.tests.fakes import (
-    FakeResetTokens,
     InMemoryCounters,
+    InMemoryOtps,
     InMemoryUsers,
     PlainHasher,
     RecordingNotifier,
     RecordingRevoker,
+    SequentialCodes,
 )
 from shared.application.testing import FakeClock, FakeUnitOfWork
 from shared.domain.errors import NotFound, PermissionDenied, RateLimited, ValidationError
@@ -40,22 +42,106 @@ def add(users: InMemoryUsers, email: str, role: Role = Role.STUDENT, status: Use
     return u
 
 
+class Otp:
+    """OtpService branché sur des doubles en mémoire, avec accès à l'horloge et aux e-mails envoyés."""
+
+    def __init__(self, *, fail: bool = False) -> None:
+        self.clock, self.notifier, self.otps = FakeClock(), RecordingNotifier(fail=fail), InMemoryOtps()
+        self.service = uc.OtpService(self.otps, SequentialCodes(), self.notifier, self.clock, InMemoryCounters())
+
+
+def register(users: InMemoryUsers, otp: Otp, email: str = "New@Example.com") -> uc.Registration:
+    return uc.RegisterUser(users, PlainHasher(), FakeUnitOfWork(), otp.service).execute(
+        uc.RegisterCommand(email=email, full_name="Jean Baptiste", password=STRONG))
+
+
 class TestRegister:
-    def test_creates_student_with_hashed_password(self, users: InMemoryUsers) -> None:
-        u = uc.RegisterUser(users, PlainHasher(), FakeUnitOfWork()).execute(
-            uc.RegisterCommand(email="New@Example.com", full_name="Jean Baptiste", password=STRONG))
-        assert u.role is Role.STUDENT and u.email.value == "new@example.com"
-        assert users.password_hash(u.id) == f"h:{STRONG}"
+    def test_creates_unverified_student_and_emails_a_code(self, users: InMemoryUsers) -> None:
+        otp = Otp()
+        r = register(users, otp)
+        assert r.code_sent and r.user.role is Role.STUDENT and r.user.email.value == "new@example.com"
+        assert users.password_hash(r.user.id) == f"h:{STRONG}"
+        assert not users.get(r.user.id).email_verified  # type: ignore[union-attr]
+        assert otp.notifier.sent == [("new@example.com", "verify_email", "100001")]
+
+    def test_unverified_account_cannot_log_in(self, users: InMemoryUsers) -> None:
+        register(users, Otp())
+        auth = uc.AuthenticateUser(users, InMemoryCounters(), PlainHasher(), FakeClock(), FakeUnitOfWork())
+        with pytest.raises(EmailNotVerified):
+            auth.execute(uc.LoginCommand(email="new@example.com", password=STRONG, ip="1.1.1.1"))
+
+    def test_verify_email_with_code(self, users: InMemoryUsers) -> None:
+        otp = Otp()
+        user = register(users, otp).user
+        verify = uc.VerifyEmail(users, otp.service, FakeUnitOfWork())
+        with pytest.raises(InvalidOtp):
+            verify.execute("new@example.com", "999999")
+        with pytest.raises(InvalidOtp):
+            verify.execute("new@example.com", "12ab")  # format refusé sans consommer d'essai
+        assert verify.execute("new@example.com", " 100 001 ").email_verified
+        assert users.get(user.id).email_verified  # type: ignore[union-attr]
+        with pytest.raises(InvalidOtp):  # usage unique ; et jamais de session pour un compte déjà vérifié
+            verify.execute("new@example.com", "100001")
+
+    def test_code_expires_and_attempts_are_limited(self, users: InMemoryUsers) -> None:
+        otp = Otp()
+        register(users, otp)
+        verify = uc.VerifyEmail(users, otp.service, FakeUnitOfWork())
+        otp.clock.advance(minutes=11)
+        with pytest.raises(InvalidOtp):
+            verify.execute("new@example.com", "100001")  # expiré
+        resend = uc.RequestEmailVerification(users, otp.service, FakeUnitOfWork())
+        resend.execute("new@example.com")
+        assert otp.notifier.last_code() == "100002"
+        for _ in range(5):
+            with pytest.raises(InvalidOtp):
+                verify.execute("new@example.com", "000000")
+        with pytest.raises(InvalidOtp):
+            verify.execute("new@example.com", "100002")  # 5 essais épuisés : il faut un nouveau code
+
+    def test_wrong_codes_lock_the_account_for_an_hour(self, users: InMemoryUsers) -> None:
+        otp = Otp()
+        register(users, otp)
+        verify = uc.VerifyEmail(users, otp.service, FakeUnitOfWork())
+        resend = uc.RequestEmailVerification(users, otp.service, FakeUnitOfWork())
+        for _ in range(2):
+            for _ in range(5):
+                with pytest.raises(InvalidOtp):
+                    verify.execute("new@example.com", "000000")
+            otp.clock.advance(seconds=61)
+            resend.execute("new@example.com")
+        with pytest.raises(RateLimited):
+            verify.execute("new@example.com", otp.notifier.last_code())
+        otp.clock.advance(minutes=61)  # verrou levé ; l'ancien code a expiré entre-temps : on en redemande un
+        resend.execute("new@example.com")
+        assert verify.execute("new@example.com", otp.notifier.last_code()).email_verified
+
+    def test_resend_is_silent_and_throttled(self, users: InMemoryUsers) -> None:
+        otp = Otp()
+        register(users, otp)
+        resend = uc.RequestEmailVerification(users, otp.service, FakeUnitOfWork())
+        resend.execute("new@example.com")  # moins d'une minute après l'inscription : rien n'est renvoyé
+        resend.execute("ghost@example.com")
+        resend.execute("not an email")
+        add(users, "verified@example.com")
+        resend.execute("verified@example.com")
+        assert len(otp.notifier.sent) == 1
+        otp.clock.advance(seconds=61)
+        resend.execute("new@example.com")
+        assert [c for (_, _, c) in otp.notifier.sent] == ["100001", "100002"]
+
+    def test_send_failure_keeps_the_account(self, users: InMemoryUsers) -> None:
+        r = register(users, Otp(fail=True))
+        assert not r.code_sent and users.email_exists(Email("new@example.com"))
 
     def test_rejects_duplicate_email_case_insensitive(self, users: InMemoryUsers) -> None:
         add(users, "dup@example.com")
         with pytest.raises(EmailAlreadyUsed):
-            uc.RegisterUser(users, PlainHasher(), FakeUnitOfWork()).execute(
-                uc.RegisterCommand(email="DUP@example.com", full_name="Jean Baptiste", password=STRONG))
+            register(users, Otp(), "DUP@example.com")
 
     def test_rejects_weak_password(self, users: InMemoryUsers) -> None:
         with pytest.raises(WeakPassword) as err:
-            uc.RegisterUser(users, PlainHasher(), FakeUnitOfWork()).execute(
+            uc.RegisterUser(users, PlainHasher(), FakeUnitOfWork(), Otp().service).execute(
                 uc.RegisterCommand(email="x@example.com", full_name="Jean Baptiste", password="short"))
         assert err.value.details["password"]
 
@@ -121,17 +207,32 @@ class TestProfileAndPassword:
         use.execute(u.id, STRONG, "Another-Strong-Pass-9")
         assert users.password_hash(u.id) == "h:Another-Strong-Pass-9" and rev.revoked == [u.id]
 
-    def test_reset_flow(self, users: InMemoryUsers) -> None:
-        u, notifier, rev = add(users, "a@example.com"), RecordingNotifier(), RecordingRevoker()
-        uc.RequestPasswordReset(users, FakeResetTokens(), notifier).execute("A@example.com")
-        uc.RequestPasswordReset(users, FakeResetTokens(), notifier).execute("ghost@example.com")
-        uc.RequestPasswordReset(users, FakeResetTokens(), notifier).execute("not an email")
-        assert notifier.sent == [("a@example.com", f"tok-{u.id}")]
-        reset = uc.ResetPassword(users, FakeResetTokens(), PlainHasher(), rev, FakeUnitOfWork())
-        with pytest.raises(ValidationError):
-            reset.execute(u.id, "forged", "Brand-New-Pass-77")
-        reset.execute(u.id, f"tok-{u.id}", "Brand-New-Pass-77")
+    def test_reset_flow_with_code(self, users: InMemoryUsers) -> None:
+        u, otp, rev = add(users, "a@example.com"), Otp(), RecordingRevoker()
+        request = uc.RequestPasswordReset(users, otp.service, FakeUnitOfWork())
+        request.execute("A@example.com")
+        request.execute("ghost@example.com")
+        request.execute("not an email")
+        assert otp.notifier.sent == [("a@example.com", "password_reset", "100001")]
+        reset = uc.ResetPassword(users, otp.service, PlainHasher(), rev, FakeUnitOfWork())
+        with pytest.raises(InvalidOtp):
+            reset.execute("a@example.com", "999999", "Brand-New-Pass-77")
+        with pytest.raises(WeakPassword):  # mot de passe refusé : le code reste valable
+            reset.execute("a@example.com", "100001", "court")
+        with pytest.raises(InvalidOtp):
+            reset.execute("ghost@example.com", "100001", "Brand-New-Pass-77")
+        reset.execute("a@example.com", "100001", "Brand-New-Pass-77")
         assert users.password_hash(u.id) == "h:Brand-New-Pass-77" and rev.revoked == [u.id]
+        with pytest.raises(InvalidOtp):
+            reset.execute("a@example.com", "100001", "Other-New-Pass-88")  # usage unique
+
+    def test_reset_code_also_verifies_the_address(self, users: InMemoryUsers) -> None:
+        otp = Otp()
+        user = register(users, otp).user
+        uc.RequestPasswordReset(users, otp.service, FakeUnitOfWork()).execute("new@example.com")
+        uc.ResetPassword(users, otp.service, PlainHasher(), RecordingRevoker(), FakeUnitOfWork()).execute(
+            "new@example.com", otp.notifier.last_code(), "Kayak-Solide-4821")
+        assert users.get(user.id).email_verified  # type: ignore[union-attr]
 
 
 class TestAdministration:

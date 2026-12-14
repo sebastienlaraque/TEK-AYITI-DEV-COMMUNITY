@@ -41,3 +41,15 @@ services:
         value: Administrateur EduLink
       - key: SUPERADMIN_PASSWORD
         generateValue: true
+      # Envoi des codes OTP par e-mail (inscription, mot de passe oublié). Valeurs saisies dans Render > Environment.
+      # Sans EMAIL_HOST, les codes ne partent pas : ils sont seulement écrits dans les logs.
+      - key: EMAIL_HOST          # ex. smtp-relay.brevo.com, smtp.gmail.com
+        sync: false
+      - key: EMAIL_PORT          # 587 (STARTTLS) ou 465 (SSL)
+        value: "587"
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD # secret : mot de passe d'application ou clé SMTP
+        sync: false
+      - key: DEFAULT_FROM_EMAIL  # ex. TEK-AYITI DevCommunity <no-reply@votre-domaine>
+        sync: false

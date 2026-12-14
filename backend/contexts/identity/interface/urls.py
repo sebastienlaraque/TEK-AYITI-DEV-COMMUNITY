@@ -5,6 +5,8 @@ from . import views as v
 urlpatterns = [
     path("auth/csrf/", v.CsrfView.as_view(), name="auth-csrf"),
     path("auth/register/", v.RegisterView.as_view(), name="auth-register"),
+    path("auth/verify-email/", v.VerifyEmailView.as_view(), name="auth-verify-email"),
+    path("auth/verify-email/resend/", v.ResendVerificationView.as_view(), name="auth-verify-email-resend"),
     path("auth/login/", v.LoginView.as_view(), name="auth-login"),
     path("auth/refresh/", v.RefreshView.as_view(), name="auth-refresh"),
     path("auth/logout/", v.LogoutView.as_view(), name="auth-logout"),

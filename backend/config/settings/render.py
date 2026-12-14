@@ -2,6 +2,7 @@
 
 Variables attendues (render.yaml) : DATABASE_URL, DJANGO_SECRET_KEY, EXECUTOR_API_KEY, RENDER_EXTERNAL_HOSTNAME
 (fournie par Render), et facultativement DJANGO_ALLOWED_HOSTS / FRONTEND_ORIGIN pour un domaine personnalisé.
+Envoi réel des codes OTP : EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, DEFAULT_FROM_EMAIL (voir base.py).
 """
 
 import os
@@ -14,7 +15,6 @@ _render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME", "")
 ALLOWED_HOSTS = [h for h in [_render_host, *env.list("DJANGO_ALLOWED_HOSTS", default=[])] if h]
 FRONTEND_ORIGIN = env("FRONTEND_ORIGIN", default=f"https://{_render_host}" if _render_host else "")
 CSRF_TRUSTED_ORIGINS = [f"https://{h}" for h in ALLOWED_HOSTS]
-PASSWORD_RESET_URL = f"{FRONTEND_ORIGIN}/reinitialiser-mot-de-passe"
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # TLS terminé par Render
 SECURE_SSL_REDIRECT = True

@@ -2,6 +2,7 @@ from dataclasses import replace
 from uuid import UUID
 
 from contexts.identity.domain.model import Email, Role, User, UserStatus
+from contexts.identity.domain.otp import OtpChallenge, OtpPurpose
 from contexts.identity.domain.throttle import FailureCounter
 
 
@@ -76,17 +77,51 @@ class RecordingRevoker:
         self.revoked.append(user_id)
 
 
-class FakeResetTokens:
-    def make(self, user_id: UUID) -> str:
-        return f"tok-{user_id}"
+class InMemoryOtps:
+    def __init__(self) -> None:
+        self.rows: dict[tuple[UUID, OtpPurpose], OtpChallenge] = {}
 
-    def check(self, user_id: UUID, token: str) -> bool:
-        return token == f"tok-{user_id}"
+    def get(self, user_id: UUID, purpose: OtpPurpose) -> OtpChallenge | None:
+        c = self.rows.get((user_id, purpose))
+        return replace(c) if c else None
+
+    def replace(self, challenge: OtpChallenge) -> None:
+        self.rows[(challenge.user_id, challenge.purpose)] = replace(challenge)
+
+    def save_attempts(self, challenge: OtpChallenge) -> None:
+        self.rows[(challenge.user_id, challenge.purpose)].attempts = challenge.attempts
+
+    def delete(self, user_id: UUID, purpose: OtpPurpose) -> None:
+        self.rows.pop((user_id, purpose), None)
+
+
+class SequentialCodes:
+    """Codes prévisibles : 100001, 100002… ; empreinte lisible pour les tests."""
+
+    def __init__(self) -> None:
+        self.n = 100_000
+
+    def generate(self) -> str:
+        self.n += 1
+        return str(self.n)
+
+    def digest(self, code: str) -> str:
+        return f"d:{code}"
+
+    def matches(self, code: str, code_hash: str) -> bool:
+        return code_hash == f"d:{code}"
 
 
 class RecordingNotifier:
-    def __init__(self) -> None:
-        self.sent: list[tuple[str, str]] = []
+    def __init__(self, *, fail: bool = False) -> None:
+        self.sent: list[tuple[str, str, str]] = []
+        self.fail = fail
 
-    def send_password_reset(self, email: Email, full_name: str, user_id: UUID, token: str) -> None:
-        self.sent.append((email.value, token))
+    def send_otp(self, email: Email, full_name: str, purpose: OtpPurpose, code: str) -> bool:
+        if self.fail:
+            return False
+        self.sent.append((email.value, purpose.value, code))
+        return True
+
+    def last_code(self) -> str:
+        return self.sent[-1][2]

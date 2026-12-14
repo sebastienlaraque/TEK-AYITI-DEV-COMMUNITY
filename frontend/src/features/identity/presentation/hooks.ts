@@ -26,13 +26,23 @@ export function useLogin() {
 
 export function useRegister() {
   const { identity } = useDependencies()
+  return useMutation({ mutationFn: (input: RegisterInput) => identity.register(input) })  // pas de session avant le code
+}
+
+export function useVerifyEmail() {
+  const { identity } = useDependencies()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (input: RegisterInput) => identity.register(input),
+    mutationFn: ({ email, code }: { email: string; code: string }) => identity.verifyEmail(email, code),
     onSuccess: (user) => {
       if (user.status === 'active') qc.setQueryData(identityKeys.me, user)  // compte en attente : pas de session
     },
   })
+}
+
+export function useResendVerification() {
+  const { identity } = useDependencies()
+  return useMutation({ mutationFn: (email: string) => identity.resendVerification(email) })
 }
 
 export function useAvatar() {
@@ -84,8 +94,8 @@ export function useRequestPasswordReset() {
 export function useConfirmPasswordReset() {
   const { identity } = useDependencies()
   return useMutation({
-    mutationFn: ({ uid, token, password }: { uid: string; token: string; password: string }) =>
-      identity.confirmPasswordReset(uid, token, password),
+    mutationFn: ({ email, code, password }: { email: string; code: string; password: string }) =>
+      identity.confirmPasswordReset(email, code, password),
   })
 }
 

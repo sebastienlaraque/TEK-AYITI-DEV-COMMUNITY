@@ -14,8 +14,17 @@ describe('identity use cases', () => {
   })
   it('trims register input', async () => {
     const repo = new FakeIdentityRepository()
-    const u = await makeIdentityUseCases(repo).register({ email: ' New@X.co ', fullName: '  Jean  ', password: 'x' })
-    expect(u).toMatchObject({ email: 'new@x.co', fullName: 'Jean' })
+    const r = await makeIdentityUseCases(repo).register({ email: ' New@X.co ', fullName: '  Jean  ', password: 'x' })
+    expect(r).toEqual({ email: 'new@x.co', codeSent: true })
+    expect(repo.calls).toEqual(['register:new@x.co:Jean'])
+  })
+  it('normalizes the email and the OTP code', async () => {
+    const repo = new FakeIdentityRepository()
+    const uc = makeIdentityUseCases(repo)
+    await uc.register({ email: 'new@x.co', fullName: 'Jean', password: 'x' })
+    await uc.verifyEmail(' New@X.co ', ' 123 456 ')
+    await uc.confirmPasswordReset('NEW@x.co', '123-456', 'p')
+    expect(repo.calls.slice(1)).toEqual(['verify:new@x.co:123456', 'reset-confirm:new@x.co:p'])
   })
   it('clamps the page size and drops blank searches', async () => {
     const repo = new FakeIdentityRepository()

@@ -1,13 +1,18 @@
+import hashlib
+import hmac
+import logging
+import secrets
 from uuid import UUID
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
-from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.mail import send_mail
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
 from ..domain.model import Email
-from . import models as m
+from ..domain.otp import CODE_LENGTH, CODE_TTL, OtpPurpose
+
+logger = logging.getLogger(__name__)
 
 _DUMMY_HASH = make_password("mot-de-passe-factice-anti-timing")
 
@@ -30,25 +35,42 @@ class JwtSessionRevoker:
             BlacklistedToken.objects.get_or_create(token=token)
 
 
-class DjangoPasswordResetTokens:
-    """Jeton signé, invalidé dès que le mot de passe change (générateur Django)."""
+class HmacOtpCodes:
+    """Code à 6 chiffres tiré au hasard (secrets) ; empreinte HMAC-SHA256 liée à la clé secrète du serveur."""
 
-    _generator = PasswordResetTokenGenerator()
+    def generate(self) -> str:
+        return f"{secrets.randbelow(10**CODE_LENGTH):0{CODE_LENGTH}d}"
 
-    def make(self, user_id: UUID) -> str:
-        return self._generator.make_token(m.User.objects.get(pk=user_id))
+    def digest(self, code: str) -> str:
+        return hmac.new(settings.SECRET_KEY.encode(), f"otp:{code}".encode(), hashlib.sha256).hexdigest()
 
-    def check(self, user_id: UUID, token: str) -> bool:
-        user = m.User.objects.filter(pk=user_id).first()
-        return bool(user and self._generator.check_token(user, token))
+    def matches(self, code: str, code_hash: str) -> bool:
+        return hmac.compare_digest(self.digest(code), code_hash)
+
+
+_SUBJECTS = {
+    OtpPurpose.VERIFY_EMAIL: "Votre code de vérification",
+    OtpPurpose.PASSWORD_RESET: "Votre code de réinitialisation du mot de passe",
+}
+_INTROS = {
+    OtpPurpose.VERIFY_EMAIL: "Voici votre code pour confirmer votre adresse e-mail et activer votre compte :",
+    OtpPurpose.PASSWORD_RESET: "Voici votre code pour choisir un nouveau mot de passe :",
+}
 
 
 class EmailNotifier:
-    def send_password_reset(self, email: Email, full_name: str, user_id: UUID, token: str) -> None:
-        link = f"{settings.PASSWORD_RESET_URL}?uid={user_id}&token={token}"
-        send_mail(
-            subject="TEK-AYITI DevCommunity — réinitialisation du mot de passe",
-            message=(f"Bonjour {full_name},\n\nPour choisir un nouveau mot de passe, ouvrez ce lien :\n{link}\n\n"
-                     "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message."),
-            from_email=None, recipient_list=[email.value],
-        )
+    def send_otp(self, email: Email, full_name: str, purpose: OtpPurpose, code: str) -> bool:
+        minutes = int(CODE_TTL.total_seconds() // 60)
+        try:
+            send_mail(
+                subject=f"TEK-AYITI DevCommunity — {_SUBJECTS[purpose]} : {code}",
+                message=(f"Bonjour {full_name},\n\n{_INTROS[purpose]}\n\n    {code}\n\n"
+                         f"Ce code expire dans {minutes} minutes et ne peut servir qu'une fois.\n"
+                         "Ne le communiquez à personne : l'équipe TEK-AYITI ne vous le demandera jamais.\n\n"
+                         "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message."),
+                from_email=None, recipient_list=[email.value],
+            )
+        except Exception:  # SMTP injoignable, identifiants refusés… : l'utilisateur pourra redemander un code
+            logger.exception("Envoi du code OTP impossible (%s)", purpose.value)
+            return False
+        return True

@@ -23,7 +23,8 @@ export function RegisterPage() {
 
   const onSubmit = handleSubmit((values) =>
     signup.mutate(values, {
-      onSuccess: (user) => { if (user.status === 'active') navigate('/tableau-de-bord', { replace: true }) },
+      // Le compte n'existe vraiment qu'une fois l'adresse confirmée par le code reçu par e-mail.
+      onSuccess: ({ email, codeSent }) => navigate(`/verifier-email?email=${encodeURIComponent(email)}`, { state: { codeSent } }),
       onError: (e) => applyServerErrors(e, setError, { email: 'email', full_name: 'fullName', password: 'password' }),
     }),
   )
@@ -41,9 +42,6 @@ export function RegisterPage() {
         </>
       }
     >
-      {signup.data?.status === 'pending' ? (
-        <Alert tone="success">{t('auth.pendingApproval')}</Alert>
-      ) : (
       <form noValidate onSubmit={onSubmit} className="space-y-4">
         {signup.isError && <Alert tone="error">{errorMessage(signup.error, t)}</Alert>}
         <FormField label={t('auth.fullName')} error={err(formState.errors.fullName?.message)}>
@@ -59,7 +57,6 @@ export function RegisterPage() {
           {t('auth.submitRegister')}
         </Button>
       </form>
-      )}
     </AuthCard>
   )
 }

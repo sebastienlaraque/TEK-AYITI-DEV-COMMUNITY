@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import type { Registration } from '../application/ports'
 import { ROLES, USER_STATUSES, type Page, type User } from '../domain/user'
 
 export const userDtoSchema = z.object({
@@ -32,6 +33,13 @@ export function toUser(raw: unknown): User {
     groupName: dto.group_name,
     avatarVersion: dto.avatar_version,
   }
+}
+
+const registrationDtoSchema = z.object({ email: z.string(), code_sent: z.boolean() })
+
+export function toRegistration(raw: unknown): Registration {
+  const dto = registrationDtoSchema.parse(raw)
+  return { email: dto.email, codeSent: dto.code_sent }
 }
 
 export function toUserPage(raw: unknown): Page<User> {
