@@ -14,7 +14,8 @@ from ..domain.ports import ExecutorUnavailable
 
 log = logging.getLogger("tek.exercises.executor")
 
-LIMITS = {"time_seconds": 5, "memory_mb": 256, "max_output_bytes": 65536}
+def _limits() -> dict[str, int]:
+    return {"time_seconds": 5, "memory_mb": settings.EXECUTION_MEMORY_MB, "max_output_bytes": 65536}
 
 
 class HttpCodeExecutor:
@@ -24,7 +25,7 @@ class HttpCodeExecutor:
 
     def run(self, student_filename: str, code: str, tests: list[TestFile]) -> ExecutionResult:
         payload = {
-            "language": "python", "student_filename": student_filename, "student_code": code, "limits": LIMITS,
+            "language": "python", "student_filename": student_filename, "student_code": code, "limits": _limits(),
             "test_files": [{"id": str(t.id), "content": t.content, "weight": t.weight, "visibility": t.visibility.value}
                            for t in tests],
         }

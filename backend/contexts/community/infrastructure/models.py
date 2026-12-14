@@ -70,6 +70,11 @@ class Reply(models.Model):
         return self.body[:40]
 
 
+class _CommunityManager(models.Manager["Community"]):
+    def get_queryset(self) -> models.QuerySet["Community"]:
+        return super().get_queryset().defer("image")  # image lue seulement par sa vue dédiée (values_list)
+
+
 class Community(models.Model):
     """Espace de discussion créé par un administrateur (classe, promotion, thème…)."""
 
@@ -96,6 +101,8 @@ class Community(models.Model):
     created_at = models.DateTimeField()
     members = models.ManyToManyField(settings.AUTH_USER_MODEL, through="Membership", through_fields=("community", "user"),
                                      related_name="communities")
+
+    objects = _CommunityManager()
 
     class Meta:
         db_table = "community_community"

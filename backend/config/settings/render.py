@@ -32,3 +32,6 @@ STORAGES = {
 
 # Service d'exécution lancé dans le même conteneur, sur la boucle locale uniquement (scripts/render-start.sh)
 EXECUTOR_URL = env("EXECUTOR_URL", default="http://127.0.0.1:9101")
+# Instance gratuite = 512 Mo pour Django + l'exécuteur + les exécutions simultanées (MAX_CONCURRENT_RUNS) :
+# 128 Mo par exécution suffisent aux exercices et évitent qu'un pic de soumissions fasse tuer le conteneur.
+EXECUTION_MEMORY_MB = env.int("EXECUTION_MEMORY_MB", default=128)

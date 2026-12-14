@@ -68,6 +68,21 @@ class ExecutorBusy(Exception):
     pass
 
 
+def purge_stale_runs() -> int:
+    """Au démarrage : supprime les dossiers d'exécution laissés par un arrêt brutal (aucune exécution en cours)."""
+    removed = 0
+    for base, prefix in ((config.SANDBOX_BASE, "run-"), (tempfile.gettempdir(), "tek-out-")):
+        try:
+            names = os.listdir(base)
+        except OSError:
+            continue
+        for name in names:
+            if name.startswith(prefix):
+                shutil.rmtree(os.path.join(base, name), ignore_errors=True)
+                removed += 1
+    return removed
+
+
 # ------------------------------------------------------------------ détection
 def detect_sandbox() -> dict:
     uid: int | None = None
@@ -80,6 +95,7 @@ def detect_sandbox() -> dict:
             uid, gid = config.SANDBOX_UID, config.SANDBOX_UID  # uid numérique sans entrée passwd
     _state["uid"], _state["gid"], _state["bwrap"] = uid, gid, False
     os.makedirs(config.SANDBOX_BASE, mode=0o711, exist_ok=True)
+    purge_stale_runs()
     try:
         os.chmod(config.SANDBOX_BASE, 0o711)
     except OSError:
@@ -246,7 +262,9 @@ def _run_harness(workdir, modname, tf, time_s, mem, out_limit) -> dict:
     _chown(tfile)
     outdir = tempfile.mkdtemp(prefix="tek-out-")  # lisible seulement par le processus parent
     out_path = os.path.join(outdir, "out")
-    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "LANG": "C.UTF-8", "HOME": workdir}
+    # TMPDIR = dossier de l'exécution : tout fichier temporaire du code étudiant est supprimé avec lui.
+    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "LANG": "C.UTF-8", "HOME": workdir,
+           "TMPDIR": workdir, "TEMP": workdir, "TMP": workdir}
     if os.name == "nt":  # Python a besoin de SYSTEMROOT pour démarrer sous Windows
         env.update(PATH=os.environ.get("PATH", ""), SYSTEMROOT=os.environ.get("SYSTEMROOT", r"C:\Windows"),
                    PYTHONIOENCODING="utf-8")

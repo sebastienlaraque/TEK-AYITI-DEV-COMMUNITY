@@ -9,6 +9,11 @@ from django.utils import timezone
 
 
 class UserManager(BaseUserManager["User"]):
+    def get_queryset(self) -> models.QuerySet["User"]:
+        # La photo (BinaryField) n'est lue que par sa vue dédiée (values_list) : ne pas la charger à chaque
+        # requête authentifiée ni pour chaque ligne d'une liste.
+        return super().get_queryset().defer("avatar")
+
     def create_user(self, email: str, password: str | None = None, **extra: Any) -> "User":
         user = self.model(email=self.normalize_email(email).lower(), **extra)
         user.set_password(password)
