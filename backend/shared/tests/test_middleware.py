@@ -19,6 +19,9 @@ def test_spa_page_gets_csp_allowing_monaco_and_pyodide() -> None:
     assert csp == SPA_CSP
     assert "https://cdn.jsdelivr.net" in csp
     assert "wasm-unsafe-eval" in csp
+    # Feuille de style et police de Monaco : sans elles, l'éditeur s'affiche cassé.
+    assert "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net" in csp
+    assert "font-src 'self' data: https://cdn.jsdelivr.net" in csp
     assert response.headers["Permissions-Policy"]
 
 

@@ -10,10 +10,12 @@ API_CSP = (
 
 # CSP de l'application React (page HTML) : autorise l'éditeur Monaco et Pyodide (WebAssembly)
 # chargés depuis cdn.jsdelivr.net et leurs workers (blob:), l'API en même origine, et les styles en ligne
-# injectés par Tailwind et Monaco. Si l'exécuteur Python ou l'éditeur est bloqué, élargir script-src/connect-src.
+# injectés par Tailwind et Monaco. La feuille de style et la police de Monaco viennent aussi du CDN : sans
+# style-src/font-src jsdelivr, l'éditeur s'affiche cassé et ne peut plus être modifié à la souris.
 SPA_CSP = (
     "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; "
-    "img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; font-src 'self' data: https://cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
     "script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; worker-src 'self' blob:; "
     "connect-src 'self' https://cdn.jsdelivr.net"
 )
