@@ -74,14 +74,23 @@ describe('teacher exercise management', () => {
     await userEvent.type(screen.getByLabelText(/fichier de l’étudiant/i), 'somme.py')
     await userEvent.click(screen.getByRole('button', { name: /créer l’exercice/i }))
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/gestion\/exercices\/[0-9a-f-]+$/))
-    await userEvent.click(await screen.findByRole('button', { name: /^publier$/i }))
+    // « Publier » apparaît en haut et à côté d'« Enregistrer » tant que l'exercice n'est pas publié.
+    expect(await screen.findAllByRole('button', { name: /^publier$/i })).toHaveLength(2)
+    await userEvent.click(screen.getAllByRole('button', { name: /^publier$/i })[1]!)
     expect(await screen.findByText(/au moins un fichier de test/i)).toBeInTheDocument()
 
     await userEvent.type(screen.getAllByLabelText('Nom').at(-1)!, 'Tests de base')
     await userEvent.click(screen.getByRole('button', { name: /ajouter un fichier de test/i }))
     await waitFor(() => expect(repo.tests).toHaveLength(1))
-    await userEvent.click(screen.getByRole('button', { name: /^publier$/i }))
+    await userEvent.click(screen.getAllByRole('button', { name: /^publier$/i })[0]!)
     await waitFor(() => expect(repo.managed[0]?.status).toBe('published'))
+
+    // Exercice publié : plus de bouton « Publier », et l'enregistrement confirme que la version est en ligne.
+    expect(await screen.findByText(/pas besoin de republier/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^publier$/i })).toBeNull()
+    await userEvent.type(screen.getByLabelText('Titre'), ' (v2)')
+    await userEvent.click(screen.getByRole('button', { name: /^enregistrer$/i }))
+    expect(await screen.findByText(/les étudiants voient déjà la nouvelle version/i)).toBeInTheDocument()
   })
 
   it('generates a structured sheet from a test and applies it to the exercise', async () => {

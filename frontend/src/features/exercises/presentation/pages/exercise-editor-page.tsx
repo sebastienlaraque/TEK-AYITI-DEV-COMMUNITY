@@ -104,7 +104,9 @@ function FichePreview({ fiche, onApply, onIgnore }: { fiche: GeneratedFiche; onA
   )
 }
 
-function ExerciseForm({ exercise, generated, onApplied }: { exercise?: ManagedExercise; generated?: GeneratedFiche | null; onApplied?: () => void }) {
+interface PublishControl { saved: boolean; onSaved: () => void; onPublish: () => void; publishing: boolean }
+
+function ExerciseForm({ exercise, generated, onApplied, publish }: { exercise?: ManagedExercise; generated?: GeneratedFiche | null; onApplied?: () => void; publish?: PublishControl }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const save = useSaveExercise()
@@ -130,14 +132,14 @@ function ExerciseForm({ exercise, generated, onApplied }: { exercise?: ManagedEx
       starterCode: v.starterCode, solutionCode: v.solutionCode, hints: v.hints.split('\n').map((h) => h.trim()).filter(Boolean),
     }
     save.mutate({ ...(exercise && { id: exercise.id, version: exercise.version }), input }, {
-      onSuccess: (saved) => !exercise && navigate(`/gestion/exercices/${saved.id}`, { replace: true }),
+      onSuccess: (saved) => (exercise ? publish?.onSaved() : navigate(`/gestion/exercices/${saved.id}`, { replace: true })),
     })
   })
 
   return (
     <form noValidate onSubmit={onSubmit} className="space-y-4">
       {generated && !readOnly && <FichePreview fiche={generated} onApply={applyFiche} onIgnore={() => onApplied?.()} />}
-      {save.isSuccess && <Alert tone="success">{t('exercises.exerciseSaved')}</Alert>}
+      {save.isSuccess && !exercise && <Alert tone="success">{t('exercises.exerciseSaved')}</Alert>}
       {save.isError && <Alert tone="error">{errorMessage(save.error, t)}</Alert>}
       <fieldset disabled={readOnly} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -171,7 +173,21 @@ function ExerciseForm({ exercise, generated, onApplied }: { exercise?: ManagedEx
           )}
         </div>
       </fieldset>
-      {!readOnly && <Button type="submit" loading={save.isPending}>{exercise ? t('exercises.saveExercise') : t('exercises.createExercise')}</Button>}
+      {/* Le retour d'enregistrement vit dans Management : ce formulaire est recréé à chaque nouvelle version. */}
+      {exercise && publish?.saved && (
+        <Alert tone="success">{exercise.status === 'published' ? t('exercises.savedLive') : t('exercises.savedNotPublished')}</Alert>
+      )}
+      {!readOnly && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" loading={save.isPending}>{exercise ? t('exercises.saveExercise') : t('exercises.createExercise')}</Button>
+            {exercise && publish && exercise.status !== 'published' && (
+              <Button type="button" variant="accent" loading={publish.publishing} onClick={publish.onPublish}>{t('exercises.publish')}</Button>
+            )}
+          </div>
+          {exercise?.status === 'published' && <p className="text-sm text-muted-foreground">{t('exercises.liveHint')}</p>}
+        </div>
+      )}
     </form>
   )
 }
@@ -227,6 +243,7 @@ function Management({ exercise, tests }: { exercise: ManagedExercise; tests: Tes
   const navigate = useNavigate()
   const actions = useExerciseActions(exercise.id)
   const [fiche, setFiche] = useState<GeneratedFiche | null>(null)
+  const [saved, setSaved] = useState(false)
   const busy = actions.setStatus.isPending || actions.setActive.isPending
   const anyError = [actions.setStatus, actions.setActive, actions.remove, actions.verify].find((m) => m.isError)?.error
   return (
@@ -250,7 +267,9 @@ function Management({ exercise, tests }: { exercise: ManagedExercise; tests: Tes
       )}
       {anyError && <Alert tone={anyError instanceof ApiError && anyError.status === 503 ? 'info' : 'error'}>{errorMessage(anyError, t)}</Alert>}
       {actions.verify.data && <Alert tone={actions.verify.data.score === 100 ? 'success' : 'error'}>{t('exercises.verifyResult', { score: actions.verify.data.score })}</Alert>}
-      <Card className="space-y-4"><ExerciseForm key={exercise.version} exercise={exercise} generated={fiche} onApplied={() => setFiche(null)} /></Card>
+      <Card className="space-y-4"><ExerciseForm key={exercise.version} exercise={exercise} generated={fiche} onApplied={() => setFiche(null)}
+        publish={{ saved, onSaved: () => setSaved(true), publishing: actions.setStatus.isPending,
+          onPublish: () => actions.setStatus.mutate('published', { onSuccess: () => setSaved(false) }) }} /></Card>
       <Card className="space-y-4">
         <CardTitle>{t('exercises.tests')}</CardTitle>
         <p className="text-sm text-muted-foreground">{t('exercises.ficheHint')}</p>
