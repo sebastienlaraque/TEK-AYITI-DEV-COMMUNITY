@@ -20,6 +20,7 @@ from shared.interface.authentication import current_user_id, enforce_csrf
 from shared.interface.cookies import clear_auth_cookies, read_refresh_cookie, set_auth_cookies
 from shared.interface.notify import notify
 from shared.interface.permissions import IsAdmin
+from shared.interface.throttles import EmailCodeThrottle, SignupThrottle
 
 from ..application.use_cases import LoginCommand, RegisterCommand, UpdateProfileCommand
 from ..domain.otp import EmailNotVerified
@@ -60,6 +61,8 @@ class CsrfView(PublicView):
 
 
 class RegisterView(PublicView):
+    throttle_classes = [SignupThrottle]
+
     @extend_schema(request=s.RegisterIn, responses={201: s.RegisterOut})
     def post(self, request: Request) -> Response:
         """Crée le compte et envoie un code à l'adresse saisie ; aucune session avant la saisie du code."""
@@ -95,6 +98,8 @@ class VerifyEmailView(PublicView):
 
 
 class ResendVerificationView(PublicView):
+    throttle_classes = [EmailCodeThrottle]
+
     @extend_schema(request=s.ResetRequestIn, responses={202: None})
     def post(self, request: Request) -> Response:
         container.request_email_verification().execute(_valid(s.ResetRequestIn, request)["email"])
@@ -135,6 +140,8 @@ class LogoutView(PublicView):
 
 
 class PasswordResetRequestView(PublicView):
+    throttle_classes = [EmailCodeThrottle]
+
     @extend_schema(request=s.ResetRequestIn, responses={202: None})
     def post(self, request: Request) -> Response:
         container.request_password_reset().execute(_valid(s.ResetRequestIn, request)["email"])

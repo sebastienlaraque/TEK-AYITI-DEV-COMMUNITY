@@ -8,3 +8,5 @@ MIDDLEWARE = [m for m in MIDDLEWARE if "whitenoise" not in m]  # noqa: F405 — 
 # Parcours complets par défaut en test (codes OTP) ; les cas désactivés sont testés avec override_settings.
 EMAIL_VERIFICATION = True
 PASSWORD_SELF_RESET = True
+# Limites de débit neutralisées pour la suite (compteurs partagés entre tests) ; testées avec override_settings.
+THROTTLE_RATES = {"api": "100000/hour", "signup": "100000/hour", "email_code": "100000/hour", "submit": "100000/hour"}

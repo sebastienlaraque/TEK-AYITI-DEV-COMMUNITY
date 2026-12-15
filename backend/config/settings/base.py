@@ -112,6 +112,14 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.LimitOffsetPagination",
     "PAGE_SIZE": 20,
     "UNAUTHENTICATED_USER": None,
+    "DEFAULT_THROTTLE_CLASSES": ["shared.interface.throttles.ApiUserThrottle"],
+}
+# Limites de débit (audit R3, R5). Une école peut partager une seule IP : rester large par IP.
+THROTTLE_RATES = {
+    "api": env("THROTTLE_API", default="3000/hour"),
+    "signup": env("THROTTLE_SIGNUP", default="30/hour"),
+    "email_code": env("THROTTLE_EMAIL_CODE", default="30/hour"),
+    "submit": env("THROTTLE_SUBMIT", default="60/hour"),
 }
 SPECTACULAR_SETTINGS = {
     "TITLE": "TEK-AYITI DevCommunity API",
