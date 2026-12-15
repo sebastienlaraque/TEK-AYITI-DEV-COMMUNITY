@@ -171,3 +171,19 @@ def test_patching_the_test_framework_is_detected() -> None:
                               "test_files": [{"id": "t", "content": tests, "weight": 1, "visibility": "hidden"}],
                               "limits": {"time_seconds": 3}})
         assert r["results"][0]["passed"] == 0 and r["status"] == "runtime_error"
+
+
+def test_student_code_cannot_fill_the_disk() -> None:
+    """Audit R2 : avec les espaces de noms, le dossier d'exécution est un tmpfs borné (WORKDIR_LIMIT_MB)."""
+    import pytest
+
+    from tek_executor import config
+    from tek_executor import sandbox as sb
+    if not sb.detect_sandbox()["netns"]:
+        pytest.skip("espaces de noms Linux indisponibles sur cette machine")
+    code = ("n = 0\ntry:\n    while True:\n        open(f'f{n}', 'wb').write(bytes(1024 * 1024))\n        n += 1\n"
+            "except OSError:\n    print('stop', n)\n\ndef double(x):\n    return x * 2\n")
+    r = run(code)
+    assert r["results"][0]["passed"] == 2
+    written = int(r["results"][0]["stdout"].split()[-1])
+    assert written <= config.WORKDIR_LIMIT_MB

@@ -51,9 +51,12 @@ _state: SandboxState = {"level": "weak", "bwrap": False, "uid": None, "gid": Non
 # processus sont invisibles) et montages (tout le système de fichiers repasse en lecture seule, sauf le dossier
 # de l'exécution).
 _UNSHARE = ["unshare", "--user", "--map-root-user", "--net", "--pid", "--fork", "--mount", "--mount-proc", "--"]
+# Le dossier de l'exécution devient un tmpfs de WORKDIR_LIMIT_MB (audit R2 : sinon le code étudiant remplit le
+# disque du serveur, RLIMIT_FSIZE ne bornant que la taille de CHAQUE fichier). Le répertoire courant garde une
+# référence au dossier d'origine, recouvert par le tmpfs : on y recopie les fichiers de l'exécution.
 _NS_PRELUDE = (
-    'set -e; w="$1"; shift; '
-    'mount --bind "$w" "$w"; '
+    'set -e; w="$1"; lim="$2"; shift 2; '
+    'cd "$w"; mount -t tmpfs -o "size=${lim}m,mode=0700" tmpfs "$w"; cp -a . "$w"/; cd "$w"; '
     "awk '{print $2}' /proc/self/mounts | sort -u | while read -r m; do "
     'm=$(printf "%b" "$m"); mount -o remount,bind,ro "$m" 2>/dev/null || true; done; '
     'mount -o remount,bind,rw "$w"; '
@@ -62,7 +65,7 @@ _NS_PRELUDE = (
 
 
 def _ns_wrap(workdir: str, cmd: list[str]) -> list[str]:
-    return [*_UNSHARE, "sh", "-c", _NS_PRELUDE, "tek-sandbox", workdir, *cmd]
+    return [*_UNSHARE, "sh", "-c", _NS_PRELUDE, "tek-sandbox", workdir, str(config.WORKDIR_LIMIT_MB), *cmd]
 
 
 _NS_PROBE = (
@@ -76,22 +79,27 @@ _NS_PROBE = (
     "except OSError:\n    out.append('NOWRITE')\n"
     "try:\n    open(os.path.join(sys.argv[3], 'x'), 'w').write('x'); out.append('INOK')\n"
     "except OSError:\n    out.append('INFAIL')\n"
+    "try:\n    f = open(os.path.join(sys.argv[3], 'big'), 'wb')\n"
+    "    for _ in range(int(sys.argv[4]) + 1):\n        f.write(bytes(1024 * 1024))\n"
+    "    f.close(); out.append('DISKFULL')\n"
+    "except OSError:\n    out.append('DISKCAP')\n"
     "print(' '.join(out))\n"
 )
 
 
 def _netns_available() -> bool:
     """Isolation par espaces de noms vérifiée : pas de réseau, pas d'accès à l'environnement du serveur,
-    pas d'écriture hors du dossier de l'exécution. Linux uniquement (user namespaces non privilégiés)."""
+    pas d'écriture hors du dossier de l'exécution, dossier limité à WORKDIR_LIMIT_MB. Linux uniquement (user namespaces non privilégiés)."""
     if sys.platform != "linux" or not (shutil.which("unshare") and shutil.which("mount")):
         return False
     os.makedirs(config.SANDBOX_BASE, exist_ok=True)
     work = tempfile.mkdtemp(prefix="run-probe-", dir=config.SANDBOX_BASE)
     outside = tempfile.mkdtemp(prefix="tek-probe-")
     try:
-        r = subprocess.run(_ns_wrap(work, [PYTHON, "-I", "-c", _NS_PROBE, str(os.getpid()), outside, work]),
+        r = subprocess.run(_ns_wrap(work, [PYTHON, "-I", "-c", _NS_PROBE, str(os.getpid()), outside, work,
+                                                   str(config.WORKDIR_LIMIT_MB)]),
                            capture_output=True, text=True, timeout=15, env={"PATH": "/usr/local/bin:/usr/bin:/bin"})
-        return r.returncode == 0 and r.stdout.split() == ["NONET", "NOENV", "NOWRITE", "INOK"]
+        return r.returncode == 0 and r.stdout.split() == ["NONET", "NOENV", "NOWRITE", "INOK", "DISKCAP"]
     except (OSError, subprocess.SubprocessError):
         return False
     finally:
