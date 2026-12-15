@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import environ
 
@@ -93,11 +94,31 @@ else:
         }
     }
 DATABASES["default"].update({"CONN_MAX_AGE": 60, "ATOMIC_REQUESTS": False})  # transactions explicites via UnitOfWork
+
+
+def enable_db_pool(database: dict[str, Any], max_size: int, timeout: int) -> None:
+    """Pool de connexions psycopg (Django ≥ 5.1) : au plus max_size connexions par processus.
+
+    Au-delà, une requête attend une connexion libre au plus `timeout` secondes puis échoue proprement (503)
+    au lieu d'ouvrir une connexion de plus : la base (100 connexions sur l'offre Render 256 Mo) n'est jamais
+    saturée par un pic de trafic. max_size=0 désactive le pool (connexions persistantes classiques).
+    """
+    if max_size <= 0:
+        return
+    database["CONN_MAX_AGE"] = 0  # obligatoire avec le pool
+    database["CONN_HEALTH_CHECKS"] = True  # connexion coupée par la base → remplacée sans erreur
+    database.setdefault("OPTIONS", {})["pool"] = {
+        "min_size": 1,
+        "max_size": max_size,
+        "timeout": timeout,
+        "max_idle": 300,
+    }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "identity.User"
 
 PASSWORD_HASHERS = [
-    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    # Argon2 borné (19 Mio, 2 calculs à la fois au plus) : voir contexts/identity/infrastructure/hashers.py
+    "contexts.identity.infrastructure.hashers.BoundedArgon2PasswordHasher",
     "django.contrib.auth.hashers.PBKDF2PasswordHasher",
 ]
 

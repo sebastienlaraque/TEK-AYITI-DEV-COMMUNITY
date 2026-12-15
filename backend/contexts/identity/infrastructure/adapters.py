@@ -18,8 +18,18 @@ class DjangoPasswordHasher:
 
     def verify(self, raw: str, password_hash: str | None) -> bool:
         # Toujours un calcul Argon2, même sans compte : pas d'énumération par le temps de réponse.
-        ok = check_password(raw, password_hash or _DUMMY_HASH)
+        ok = check_password(raw, password_hash or _DUMMY_HASH, setter=self._rehasher(password_hash))
         return ok and password_hash is not None
+
+    @staticmethod
+    def _rehasher(password_hash: str | None):  # type: ignore[no-untyped-def]
+        """Réécrit un ancien hachage (paramètres Argon2 plus lourds) après une connexion réussie."""
+
+        def _set(raw: str) -> None:
+            if password_hash:
+                User.objects.filter(password=password_hash).update(password=make_password(raw))
+
+        return _set
 
 
 class JwtSessionRevoker:
