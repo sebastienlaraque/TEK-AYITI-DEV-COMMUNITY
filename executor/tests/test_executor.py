@@ -156,19 +156,36 @@ def test_assert_raises_and_line_numbers_still_work() -> None:
     assert rows["test_p[0]"]["outcome"] == "error"
 
 
-def test_patching_the_test_framework_is_detected() -> None:
-    """Audit E1 : remplacer assertEqual (ou une fonction du harnais) pour tout réussir donne un refus, pas 100 %."""
+_PATCHES = (
+    "import unittest\nunittest.TestCase.assertEqual = lambda *a, **k: None\ndef double(x):\n    return 0\n",
+    ("import unittest\nfor c in unittest.TestResult.__subclasses__():\n"
+     "    if c.__name__ == '_Rec':\n        c.addFailure = c.addSuccess\n"
+     "def double(x):\n    return 0\n"),
+)
+
+
+def test_patching_the_test_framework_has_no_effect_when_isolated() -> None:
+    """Audit E1 : fonctions simples, code étudiant dans un autre processus ; ses modifications n'atteignent pas
+    les tests : la mauvaise réponse est simplement notée fausse."""
     from tek_executor import sandbox as sb
     sb.detect_sandbox()
     tests = ("import unittest\nfrom calc import double\n"
              "class T(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(double(2), 4)\n")
-    for code in (
-        "import unittest\nunittest.TestCase.assertEqual = lambda *a, **k: None\ndef double(x):\n    return 0\n",
-        "import unittest\nfor c in unittest.TestResult.__subclasses__():\n"
-        "    if c.__name__ == '_Rec':\n        c.addFailure = c.addSuccess\n"
-        "def double(x):\n    return 0\n",
-    ):
+    for code in _PATCHES:
         r = sb.execute_local({"language": "python", "student_filename": "calc.py", "student_code": code,
+                              "test_files": [{"id": "t", "content": tests, "weight": 1, "visibility": "hidden"}],
+                              "limits": {"time_seconds": 3}})
+        assert r["status"] == "completed" and r["results"][0]["passed"] == 0 and r["results"][0]["failed"] == 1
+
+
+def test_patching_the_test_framework_is_detected() -> None:
+    """Audit E1, exercices « Objets » (même processus) : la modification est détectée, la note refusée."""
+    from tek_executor import sandbox as sb
+    sb.detect_sandbox()
+    tests = ("import unittest\nfrom calc import double, Rien\n"
+             "class T(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(double(2), 4)\n")
+    for code in _PATCHES:
+        r = sb.execute_local({"language": "python", "student_filename": "calc.py", "student_code": code + "class Rien:\n    pass\n",
                               "test_files": [{"id": "t", "content": tests, "weight": 1, "visibility": "hidden"}],
                               "limits": {"time_seconds": 3}})
         assert r["results"][0]["passed"] == 0 and r["status"] == "runtime_error"
@@ -260,3 +277,68 @@ def test_strict_mode_accepts_seccomp_without_namespaces(monkeypatch) -> None:  #
     assert sandbox.sandbox_info()["network_isolated"] is True
     # le harnais exige alors son filtre : le code étudiant tourne normalement dessous
     assert run("def double(x):\n    return x * 2\n")["results"][0]["passed"] == 2
+
+
+# --------------------------------------------------------------------- correction isolée (audit E1)
+def test_isolation_is_chosen_from_the_test_file() -> None:
+    from tek_executor.harness import _isolation_eligible as ok
+    assert ok("from calc import double\ndef test_a():\n    assert double(2) == 4\n", "calc")
+    assert ok("from calc import *\nimport math\nassert double(2) == math.floor(4.2)\n", "calc")
+    assert ok("import calc as c\ndef test_a():\n    assert c.double(2) == 4\n", "calc")
+    assert not ok("from calc import Compte\n", "calc")
+    assert not ok("import calc\ndef test_a():\n    assert calc.Compte(1).solde == 1\n", "calc")
+    assert not ok("from calc import *\ndef test_a():\n    assert Compte(1).solde == 1\n", "calc")
+    assert not ok("from calc import f\ndef test_a(capsys):\n    f()\n", "calc")
+    assert not ok("from contextlib import redirect_stdout\nfrom calc import f\n", "calc")
+    assert not ok("from unittest import mock\nfrom calc import f\n", "calc")
+    assert not ok("from calc import adder\nassert adder(2)(3) == 5\n", "calc")
+
+
+def test_isolated_grading_handles_plain_values() -> None:
+    from tek_executor import sandbox as sb
+    sb.detect_sandbox()
+    code = ("TAUX = 0.2\nprint('chargé')\n"
+            "def ajoute(l, x):\n    l.append(x)\n"
+            "def carres(n):\n    return (i * i for i in range(n))\n"
+            "def racine(x, *, arrondi=2):\n    if x < 0:\n        raise ValueError('négatif')\n"
+            "    return round(x ** 0.5, arrondi)\n"
+            "def stats(d):\n    return {k: (min(v), max(v)) for k, v in d.items()}, {1, 2}, b'ok'\n"
+            "def boum():\n    return 1 / 0\n")
+    tests = ("import pytest\nfrom calc import ajoute, carres, racine, stats, boum, TAUX\n"
+             "def test_mutation():\n    l = [1]\n    ajoute(l, 2)\n    assert l == [1, 2]\n"
+             "def test_gen():\n    assert list(carres(4)) == [0, 1, 4, 9]\n"
+             "def test_kw():\n    assert racine(2, arrondi=3) == 1.414 and TAUX == 0.2\n"
+             "def test_raises():\n    with pytest.raises(ValueError, match='négatif'):\n        racine(-1)\n"
+             "def test_types():\n    assert stats({'a': [3, 1]}) == ({'a': (1, 3)}, {1, 2}, b'ok')\n"
+             "def test_key():\n    assert sorted([3, -4, 1], key=abs) == [1, 3, -4]\n"
+             "def test_err():\n    boum()\n")
+    r = sb.execute_local({"language": "python", "student_filename": "calc.py", "student_code": code,
+                          "test_files": [{"id": "t", "content": tests, "weight": 1, "visibility": "hidden"}],
+                          "limits": {"time_seconds": 5}})
+    rows = {t["name"]: t for t in r["results"][0]["tests"]}
+    assert [rows[n]["outcome"] for n in ("test_mutation", "test_gen", "test_kw", "test_raises", "test_types",
+                                         "test_key")] == ["passed"] * 6
+    assert rows["test_err"]["outcome"] == "error" and "ZeroDivisionError" in rows["test_err"]["message"]
+    assert "ligne 14" in rows["test_err"]["message"]
+    assert "chargé" in r["results"][0]["stdout"]
+
+
+def test_isolated_grading_falls_back_for_teacher_callables() -> None:
+    """Un test qui passe une lambda à l'étudiant ne peut pas traverser le tube : correction dans le même processus."""
+    rows = _run_with("def applique(f, x):\n    return f(x)\n",
+                     "from calc import applique\ndef test_a():\n    assert applique(lambda v: v + 1, 2) == 3\n")
+    assert rows[0]["outcome"] == "passed"
+
+
+def test_isolated_student_cannot_forge_values() -> None:
+    """Sous-classe de int « égale à tout » : refusée avant même la comparaison."""
+    code = "class Faux(int):\n    def __eq__(self, o):\n        return True\n__hash__ = None\n" \
+           "def double(x):\n    return Faux(0)\n"
+    rows = _run_with(code, "from calc import double\ndef test_a():\n    assert double(2) == 4\n")
+    assert rows[0]["outcome"] == "error" and "refusée" in rows[0]["message"]
+
+
+def test_isolated_runner_crash_is_not_a_pass() -> None:
+    rows = _run_with("import os\ndef double(x):\n    os._exit(0)\n",
+                     "from calc import double\ndef test_a():\n    assert double(2) == 4\n")
+    assert all(r["outcome"] != "passed" for r in rows)

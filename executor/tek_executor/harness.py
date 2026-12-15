@@ -312,7 +312,10 @@ def _describe_error(exc: BaseException, student_path: str):
         _MEM_HIT["flag"] = True
     etype = type(exc).__name__
     msg = _short(f"{etype}: {exc}")
-    line = _LINE[0](exc, student_path) if _LINE else None
+    if _ISO["on"]:  # erreur rapportée par le processus exécutant (numéro de ligne déjà calculé là-bas)
+        line = getattr(exc, "_tek_line", None)
+    else:
+        line = _LINE[0](exc, student_path) if _LINE else None
     if line:
         msg += f" (ligne {line} de ton fichier)"
     return msg, _hint("error", etype, str(exc))
@@ -782,9 +785,478 @@ def _tamper_guard():
     return tampered
 
 
+# ------------------------------------------------------------------ correction isolée (audit E1)
+# Exercices à fonctions simples : le code de l'étudiant tourne dans un processus « exécutant » séparé. Le processus
+# « correcteur » (celui-ci) garde les tests, le nonce et la ligne de résultat ; il n'importe jamais le module de
+# l'étudiant. Seules des valeurs simples (nombres, textes, listes, tuples, ensembles, dictionnaires…) traversent le
+# tube : un objet « égal à tout » ou une modification de unittest dans l'exécutant ne peut donc plus fausser la note.
+# Les exercices « Objets » (classes de l'étudiant, capture de sortie, mocks…) restent corrigés dans le même processus,
+# avec la détection existante (_harden_student, _tamper_guard).
+
+_ISO = {"on": False, "fallback": False, "dead": False}
+_MAX_FRAME = 8 * 1024 * 1024
+_MAX_NODES = 200_000
+_MAX_GEN = 10_000
+# Noms qui, dans un fichier de test, supposent un accès direct aux objets de l'étudiant ou à sa sortie.
+_ISO_BLOCK = frozenset({
+    "capsys", "capfd", "capsysbinary", "capfdbinary", "monkeypatch", "redirect_stdout", "redirect_stderr",
+    "patch", "mock", "Mock", "MagicMock", "stdout", "stderr", "stdin", "input", "builtins", "__builtins__",
+    "StringIO", "contextlib", "inspect", "importlib", "reload", "setattr", "delattr", "__dict__", "globals",
+    "vars", "modules", "getsource", "signature", "__code__", "__wrapped__", "__globals__",
+})
+
+
+class _NotPlain(Exception):
+    pass
+
+
+class _IsoFallback(BaseException):
+    """Le test de l'enseignant passe une valeur non transmissible (lambda, objet…) : correction dans le même processus."""
+
+
+class _RunnerGone(BaseException):
+    """Processus exécutant arrêté ou réponse illisible (BaseException : aucun « except Exception » ne l'avale)."""
+
+
+def _enc(v, fnref=None, budget=None, depth=0):
+    """Valeur simple -> JSON balisé. Types exacts seulement : une sous-classe (int, list…) de l'étudiant est refusée."""
+    if budget is None:
+        budget = [_MAX_NODES]
+    budget[0] -= 1
+    if budget[0] < 0 or depth > 60:
+        raise _NotPlain("valeur trop grande ou trop profonde")
+    t = type(v)
+    if v is None or t is bool or t is int or t is str or t is float:
+        return v
+    if t is list:
+        return [_enc(x, fnref, budget, depth + 1) for x in v]
+    tags = {tuple: "$t", set: "$s", frozenset: "$z"}
+    if t in tags:
+        return {tags[t]: [_enc(x, fnref, budget, depth + 1) for x in v]}
+    if t is dict:
+        return {"$d": [[_enc(k, fnref, budget, depth + 1), _enc(x, fnref, budget, depth + 1)] for k, x in v.items()]}
+    if t is bytes:
+        return {"$b": v.hex()}
+    if t is complex:
+        return {"$c": [v.real, v.imag]}
+    if t is range:
+        return {"$r": [v.start, v.stop, v.step]}
+    if fnref is not None:
+        ref = fnref(v)
+        if ref is not None:
+            return {"$fn": ref}
+    raise _NotPlain(t.__name__)
+
+
+def _dec(v, fnres=None, depth=0):
+    if depth > 70:
+        raise ValueError("profondeur")
+    t = type(v)
+    if v is None or t is bool or t is int or t is str or t is float:
+        return v
+    if t is list:
+        return [_dec(x, fnres, depth + 1) for x in v]
+    if t is not dict or len(v) != 1:
+        raise ValueError("valeur inconnue")
+    (tag, x), = v.items()
+    if tag == "$t":
+        return tuple(_dec(i, fnres, depth + 1) for i in x)
+    if tag == "$s":
+        return {_dec(i, fnres, depth + 1) for i in x}
+    if tag == "$z":
+        return frozenset(_dec(i, fnres, depth + 1) for i in x)
+    if tag == "$d":
+        return {_dec(k, fnres, depth + 1): _dec(i, fnres, depth + 1) for k, i in x}
+    if tag == "$b" and type(x) is str:
+        return bytes.fromhex(x)
+    if tag == "$c":
+        return complex(float(x[0]), float(x[1]))
+    if tag == "$r":
+        return range(int(x[0]), int(x[1]), int(x[2]))
+    if tag == "$fn" and type(x) is str and fnres is not None:
+        return fnres(x)
+    raise ValueError("balise inconnue")
+
+
+def _send(fd: int, obj) -> None:
+    data = json.dumps(obj).encode("utf-8")
+    if len(data) > _MAX_FRAME:
+        raise _NotPlain("valeur trop volumineuse")
+    data = len(data).to_bytes(4, "big") + data
+    while data:
+        n = os.write(fd, data)
+        data = data[n:]
+
+
+def _recv(fd: int):
+    def exact(n):
+        buf = b""
+        while len(buf) < n:
+            chunk = os.read(fd, n - len(buf))
+            if not chunk:
+                raise _RunnerGone()
+            buf += chunk
+        return buf
+
+    size = int.from_bytes(exact(4), "big")
+    if size > _MAX_FRAME:
+        raise _RunnerGone()
+    return json.loads(exact(size).decode("utf-8"))
+
+
+def _isolation_eligible(src: str, modname: str) -> bool:
+    """Lecture statique du fichier de test : peut-on le corriger sans jamais toucher aux objets de l'étudiant ?"""
+    import builtins
+
+    try:
+        tree = ast.parse(src)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return False
+    aliases, star, local = set(), False, set(dir(builtins))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            if node.level or mod.startswith(modname + "."):
+                return False
+            for a in node.names:
+                if mod == modname:
+                    if a.name == "*":
+                        star = True
+                    elif a.name[:1].isupper():
+                        return False  # classe de l'étudiant : exercice « Objets »
+                if a.name in _ISO_BLOCK or mod.split(".")[0] in _ISO_BLOCK:
+                    return False
+                local.add(a.asname or a.name)
+        elif isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name == modname:
+                    aliases.add(a.asname or a.name)
+                elif a.name.startswith(modname + ".") or a.name.split(".")[0] in _ISO_BLOCK:
+                    return False
+                local.add((a.asname or a.name).split(".")[0])
+        elif isinstance(node, ast.Attribute):
+            if node.attr in _ISO_BLOCK:
+                return False
+            if isinstance(node.value, ast.Name) and node.value.id in aliases and node.attr[:1].isupper():
+                return False
+        elif isinstance(node, ast.Name):
+            if node.id in _ISO_BLOCK:
+                return False
+            if not isinstance(node.ctx, ast.Load):
+                local.add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            local.add(node.name)
+            if not isinstance(node, ast.ClassDef):
+                for p in node.args.posonlyargs + node.args.args + node.args.kwonlyargs:
+                    if p.arg in _ISO_BLOCK:
+                        return False  # fixture pytest (capsys, monkeypatch…)
+                    local.add(p.arg)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Call):
+            return False  # f(1)(2) : l'étudiant renvoie une fonction
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            local.add(node.name)
+    if star:  # from module import * : une majuscule inconnue du fichier de test vient de l'étudiant
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id[:1].isupper() \
+                    and node.id not in local:
+                return False
+    return True
+
+
+def _runner_main(workdir: str, modname: str, mem_mb: str, cpu_s: str, out_limit: str) -> None:
+    """Processus exécutant : charge le code de l'étudiant et répond aux appels du correcteur. N'a jamais vu les tests."""
+    if os.environ.get("TEK_KERNEL_GUARD") == "1" and not _kernel_net_guard():
+        os._exit(70)
+    rfd, wfd = os.dup(0), os.dup(1)
+    null = os.open(os.devnull, os.O_RDWR)
+    os.dup2(null, 0)
+    os.dup2(null, 1)
+    os.dup2(null, 2)
+    _set_limits(int(mem_mb), int(cpu_s))
+    cap = _Capped(int(out_limit))
+    sys.stdout = sys.stderr = cap
+    sys.stdin = open(os.devnull)  # noqa: SIM115
+    _block_dangerous()
+    os.chdir(workdir)
+    sys.path.insert(0, workdir)
+    traceback.clear_frames = lambda tb: None
+    _install_mini_pytest()
+    line_of = _install_audit_hook(workdir)
+    student_path = os.path.join(workdir, modname + ".py")
+    import builtins
+
+    natives = {n for n, o in vars(builtins).items() if isinstance(o, type) and issubclass(o, Exception)}
+
+    def exc_msg(e):
+        name = "RuntimeError"
+        for k in type(e).__mro__:
+            if k.__name__ in natives and getattr(builtins, k.__name__, None) is k:
+                name = k.__name__
+                break
+        if isinstance(e, BaseException) and not isinstance(e, Exception):
+            name, text = "RuntimeError", type(e).__name__
+        else:
+            try:
+                text = _short(str(e))
+            except BaseException:  # noqa: BLE001
+                text = ""
+        return {"k": "exc", "t": name, "m": text, "line": line_of(e, student_path)}
+
+    def fnref(v):
+        return None
+
+    def materialize(v):
+        if isinstance(v, types.GeneratorType):
+            out = []
+            for x in v:
+                out.append(x)
+                if len(out) > _MAX_GEN:
+                    raise _NotPlain("générateur trop long")
+            return {"$g": _enc(out)}
+        return _enc(v, fnref)
+
+    try:
+        mod = importlib.import_module(modname)
+    except BaseException as e:  # noqa: BLE001
+        try:
+            _send(wfd, exc_msg(e))
+        finally:
+            os._exit(0)
+
+    def resolve(name):
+        fn = getattr(mod, name)
+        if not callable(fn):
+            raise TypeError(name)
+        return fn
+
+    public = [n for n, o in list(vars(mod).items()) if not n.startswith("_")
+              and not isinstance(o, (types.ModuleType, type))]
+    _send(wfd, {"k": "ready", "all": public})
+    while True:
+        try:
+            req = _recv(rfd)
+        except BaseException:  # noqa: BLE001
+            os._exit(0)
+        op = req.get("op")
+        try:
+            if op == "out":
+                resp = {"k": "out", "v": cap.getvalue()[:8000], "trunc": cap.truncated or cap.size > 8000}
+            elif op == "get":
+                name = req["name"]
+                try:
+                    v = getattr(mod, name)
+                except AttributeError:
+                    resp = {"k": "missing"}
+                else:
+                    if isinstance(v, (types.FunctionType, types.BuiltinFunctionType, functools.partial)):
+                        resp = {"k": "fn"}
+                    else:
+                        try:
+                            resp = {"k": "val", "v": _enc(v)}
+                        except _NotPlain:
+                            resp = {"k": "other", "t": type(v).__name__}
+            elif op == "call":
+                args = [_dec(a, resolve) for a in req["args"]]
+                kwargs = {k: _dec(a, resolve) for k, a in req["kwargs"].items()}
+                try:
+                    ret = resolve(req["name"])(*args, **kwargs)
+                    value = materialize(ret)
+                    back = [_enc(a) if type(a) in (list, dict, set) else None for a in args]
+                    resp = {"k": "ret", "v": value, "args": back}
+                except _NotPlain as e:
+                    resp = {"k": "bad", "m": str(e)}
+                except BaseException as e:  # noqa: BLE001
+                    resp = exc_msg(e)
+            else:
+                resp = {"k": "bad", "m": "requête inconnue"}
+            _send(wfd, resp)
+        except MemoryError:
+            _send(wfd, {"k": "exc", "t": "MemoryError", "m": "", "line": None})
+        except _NotPlain as e:
+            _send(wfd, {"k": "bad", "m": str(e)})
+
+
+def _nondumpable() -> None:
+    """Le processus exécutant (même utilisateur) ne doit pas pouvoir lire la mémoire du correcteur (/proc/pid/mem)."""
+    if sys.platform == "linux":
+        import ctypes
+
+        ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)  # PR_SET_DUMPABLE = 0
+
+
+def _run_isolated(src: str, modname: str, workdir: str, mem_mb: str, cpu_s: str, out_limit: str):
+    """Renvoie le résultat, ou None si le fichier de test exige la correction dans le même processus."""
+    import builtins
+    import subprocess
+
+    student_path = os.path.join(workdir, modname + ".py")
+    with open(student_path, encoding="utf-8") as f:
+        code = f.read()
+    try:
+        compile(code, student_path, "exec")
+    except SyntaxError as e:
+        return {"status": "compile_error", "message": _short(f"SyntaxError: {e.msg} (ligne {e.lineno})"), "tests": []}
+    _nondumpable()
+    proc = subprocess.Popen(
+        [sys.executable, "-I", os.path.abspath(__file__), "--runner", workdir, modname, mem_mb, cpu_s, out_limit],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=workdir, close_fds=True,
+        env=dict(os.environ),
+    )
+    assert proc.stdin is not None and proc.stdout is not None
+    wfd, rfd = proc.stdin.fileno(), proc.stdout.fileno()
+    natives = {n: o for n, o in vars(builtins).items() if isinstance(o, type) and issubclass(o, Exception)}
+    stubs: dict[int, tuple] = {}
+    _ISO["on"] = True
+
+    def ask(req):
+        if _ISO["dead"]:
+            raise _RunnerGone()
+        try:
+            _send(wfd, req)
+            resp = _recv(rfd)
+        except (OSError, ValueError, _RunnerGone):
+            _ISO["dead"] = True
+            raise _RunnerGone() from None
+        if type(resp) is not dict:
+            _ISO["dead"] = True
+            raise _RunnerGone()
+        return resp
+
+    def raise_remote(resp):
+        if resp.get("k") == "bad":
+            raise StudentValueError("Valeur renvoyée refusée par la correction : seules les valeurs simples "
+                                    "(nombres, textes, listes, dictionnaires…) sont acceptées.")
+        if resp.get("k") != "exc":
+            _ISO["dead"] = True
+            raise _RunnerGone()
+        cls = natives.get(resp.get("t"), RuntimeError)
+        exc = cls(str(resp.get("m", ""))[:MAX_MSG])
+        line = resp.get("line")
+        exc._tek_line = line if type(line) is int else None
+        if cls is MemoryError:
+            _MEM_HIT["flag"] = True
+        raise exc
+
+    def fnref(v):
+        s = stubs.get(id(v))
+        return s[0] if s and s[1] is v else None
+
+    def encode_arg(v):
+        try:
+            return _enc(v, fnref)
+        except _NotPlain:
+            _ISO["fallback"] = True
+            raise _IsoFallback() from None
+
+    def stub(name):
+        def call(*args, **kwargs):
+            if _ISO["fallback"]:
+                raise _IsoFallback()
+            resp = ask({"op": "call", "name": name, "args": [encode_arg(a) for a in args],
+                        "kwargs": {k: encode_arg(a) for k, a in kwargs.items()}})
+            if resp.get("k") != "ret":
+                raise_remote(resp)
+            try:
+                for a, b in zip(args, resp.get("args") or []):
+                    if b is not None and type(a) in (list, dict, set):
+                        nb = _dec(b)
+                        if type(nb) is type(a):  # liste, dictionnaire ou ensemble modifié en place par l'étudiant
+                            if type(a) is list:
+                                a[:] = nb
+                            else:
+                                a.clear()
+                                a.update(nb)
+                v = resp.get("v")
+                if type(v) is dict and set(v) == {"$g"}:
+                    return iter(_dec(v["$g"]))
+                return _dec(v)
+            except (ValueError, TypeError, KeyError, IndexError):
+                _ISO["dead"] = True
+                raise _RunnerGone() from None
+        call.__name__ = call.__qualname__ = name
+        stubs[id(call)] = (name, call)
+        return call
+
+    class Proxy(types.ModuleType):
+        def __getattr__(self, name):
+            if name.startswith("__"):
+                raise AttributeError(name)
+            resp = ask({"op": "get", "name": name})
+            kind = resp.get("k")
+            if kind == "fn":
+                return stub(name)
+            if kind == "val":
+                try:
+                    return _dec(resp.get("v"))
+                except (ValueError, TypeError):
+                    _ISO["dead"] = True
+                    raise _RunnerGone() from None
+            if kind == "other":  # objet non simple au niveau du module : exercice « Objets »
+                _ISO["fallback"] = True
+                raise _IsoFallback()
+            raise AttributeError(f"module '{modname}' has no attribute '{name}'")
+
+    try:
+        try:
+            first = _recv(rfd)
+        except (OSError, ValueError, _RunnerGone):
+            first = {}
+        if type(first) is not dict:
+            first = {}
+        if first.get("k") != "ready":
+            if first.get("k") == "exc":
+                try:
+                    raise_remote(first)
+                except MemoryError:
+                    raise
+                except BaseException as e:  # noqa: BLE001
+                    msg, _ = _describe_error(e, student_path)
+                    return {"status": "runtime_error", "message": msg, "tests": []}
+            raise _RunnerGone()
+        proxy = Proxy(modname)
+        proxy.__file__ = student_path
+        proxy.__all__ = [n for n in first.get("all", []) if type(n) is str]  # type: ignore[attr-defined]
+        sys.modules[modname] = proxy
+        result = _run_tests(src, student_path)
+        if _ISO["fallback"]:
+            return None
+        if _ISO["dead"]:
+            raise _RunnerGone()
+        if _MEM_HIT["flag"]:
+            return {"status": "memory_limit", "message": "Mémoire dépassée.", "tests": []}
+        out = ask({"op": "out"})
+        result["runner_stdout"] = str(out.get("v", ""))[:8000]
+        result["runner_truncated"] = bool(out.get("trunc"))
+        return result
+    except _IsoFallback:
+        return None
+    except _RunnerGone:
+        if _ISO["fallback"]:
+            return None
+        import signal
+
+        try:
+            rc = proc.wait(timeout=0.2)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            rc = proc.wait()
+        if rc == -signal.SIGXCPU:
+            return {"status": "timeout", "message": "Temps limite dépassé : boucle infinie ?", "tests": []}
+        return {"status": "runtime_error", "message": "Le programme s'est arrêté de façon inattendue.", "tests": []}
+    finally:
+        _ISO["on"] = False
+        sys.modules.pop(modname, None)
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+
+
 def main() -> None:
     if sys.argv[1] == "--kernel-guard-probe":
         _kernel_guard_probe()
+        return
+    if sys.argv[1] == "--runner":
+        _runner_main(*sys.argv[2:7])
         return
     workdir, modname, tpath, mem_mb, cpu_s, out_limit = sys.argv[1:7]
     # Filtre noyau exigé par sandbox.py (vérifié au démarrage) : sans lui, aucune exécution du code étudiant.
@@ -799,12 +1271,34 @@ def main() -> None:
     cap = _Capped(int(out_limit))
     sys.stdout = sys.stderr = cap
     sys.stdin = open(os.devnull)
-    _block_dangerous()
     os.chdir(workdir)
-    sys.path.insert(0, workdir)
     # assertRaises nettoie les cadres de la trace (tb_frame) : sans objet ici, le processus meurt à la fin.
     traceback.clear_frames = lambda tb: None
     _install_mini_pytest()
+    iso = None
+    if sys.platform == "linux" and _isolation_eligible(src, modname):
+        try:
+            iso = _run_isolated(src, modname, workdir, mem_mb, cpu_s, out_limit)
+        except MemoryError:
+            iso = {"status": "memory_limit", "message": "Mémoire dépassée.", "tests": []}
+        except BaseException as e:
+            iso = {"status": "runtime_error", "message": _short(f"{type(e).__name__}: {e}"), "tests": []}
+        if iso is None:  # le test exige un accès direct aux objets de l'étudiant : correction dans ce processus
+            _MEM_HIT["flag"] = False
+            cap.parts.clear()
+            cap.size, cap.truncated = 0, False
+    if iso is not None:
+        stdout = iso.pop("runner_stdout", "") + cap.getvalue()
+        iso["stdout"] = stdout[:8000]
+        iso["stdout_truncated"] = bool(iso.pop("runner_truncated", False)) or cap.truncated or len(stdout) > 8000
+        iso["isolated"] = True
+        try:
+            real_out.write(nonce + json.dumps(iso) + "\n")
+            real_out.flush()
+        finally:
+            os._exit(0)
+    _block_dangerous()
+    sys.path.insert(0, workdir)  # jamais avant : le correcteur isolé ne doit importer aucun fichier de l'étudiant
     _LINE.append(_install_audit_hook(workdir))
     try:
         tampered = _tamper_guard()  # après le hook : la photographie inclut l'état final du harnais
