@@ -17,11 +17,11 @@ import io
 import json
 import posixpath
 import re
-import unicodedata
 import zipfile
 import zlib
 
 from . import testtools
+from .text import plain as _plain
 
 TEXT_EXT = {".py", ".md", ".markdown", ".txt", ".json", ".yaml", ".yml", ".rst"}
 SKIP_DIRS = {"__pycache__", ".git", ".venv", "venv", "env", "node_modules", ".idea", ".vscode", "__macosx", ".ipynb_checkpoints"}
@@ -43,11 +43,6 @@ DIFF_WORDS = {"facile": "easy", "easy": "easy", "debutant": "easy", "moyen": "me
 
 class ImportErrorUser(ValueError):
     """Erreur affichable au professeur."""
-
-
-def _plain(s: str) -> str:
-    """Minuscules sans accents (pour comparer des noms de fichiers ou des mots-clés)."""
-    return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
 
 
 # ------------------------------------------------------------------ lecture des fichiers

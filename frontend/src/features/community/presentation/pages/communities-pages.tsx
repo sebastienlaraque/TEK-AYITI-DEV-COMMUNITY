@@ -1,5 +1,5 @@
 import { Archive, Check, Clock, ImageUp, Lock, Plus, Trash2, UserMinus, UserPlus, Users, X } from 'lucide-react'
-import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
@@ -7,16 +7,18 @@ import { hasRole } from '@/features/identity/domain/user'
 import { useCurrentUser } from '@/features/identity/presentation/hooks'
 import { errorMessage } from '@/shared/lib/error-message'
 import { ApiError } from '@/shared/lib/http'
+import { IMAGE_ACCEPT, useImageFile } from '@/shared/lib/use-image-file'
 import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
 import { useConfirm } from '@/shared/ui/use-confirm'
 import { Card, CardTitle } from '@/shared/ui/card'
 import { FormField } from '@/shared/ui/form-field'
-import { Input, Textarea } from '@/shared/ui/input'
-import { Badge, PageHeader, selectClass } from '@/shared/ui/page-header'
+import { Input } from '@/shared/ui/input'
+import { Badge, PageHeader } from '@/shared/ui/page-header'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
 
 import type { Community, CommunityInput } from '../../domain/community'
+import { CommunityFields } from '../community-fields'
 import { AuthorLine } from '../components'
 import { useCommunities, useCommunity, useCommunityActions, useCommunityMembers, useJoinRequests, useTopics } from '../hooks'
 
@@ -40,18 +42,7 @@ function CommunityForm({ initial, onDone }: { initial?: Community; onDone?: (c: 
     <form noValidate onSubmit={onSubmit} className="space-y-3">
       {save.isError && <Alert tone="error">{errorMessage(save.error, t)}</Alert>}
       {save.isSuccess && initial && <Alert tone="success">{t('common.saved')}</Alert>}
-      <FormField label={t('spaces.name')} error={errors.name}>
-        <Input value={form.name} maxLength={80} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-      </FormField>
-      <FormField label={t('spaces.description')} error={errors.description}>
-        <Textarea rows={3} maxLength={500} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-      </FormField>
-      <FormField label={t('spaces.visibility')} hint={t(`spaces.visibilityHelp.${form.visibility}`)}>
-        <select className={`${selectClass} w-full`} value={form.visibility} onChange={(e) => setForm({ ...form, visibility: e.target.value as CommunityInput['visibility'] })}>
-          <option value="open">{t('spaces.open')}</option>
-          <option value="closed">{t('spaces.closed')}</option>
-        </select>
-      </FormField>
+      <CommunityFields value={form} errors={errors} onChange={(patch) => setForm({ ...form, ...patch })} />
       <FormField label={t('spaces.manager')} hint={initial?.manager ? t('spaces.managerCurrent', { name: initial.manager.fullName }) : t('spaces.managerHint')}
         error={errors.manager_email}>
         <Input type="email" value={form.managerEmail ?? ''} onChange={(e) => setForm({ ...form, managerEmail: e.target.value })} />
@@ -234,25 +225,14 @@ function JoinRequests({ c }: { c: Community }) {
 function ImageUpload({ c }: { c: Community }) {
   const { t } = useTranslation()
   const { setImage } = useCommunityActions()
-  const [error, setError] = useState<string | null>(null)
-  const onFile = (e: ChangeEvent<HTMLInputElement>) => {
-    setError(null)
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) return setError(t('profile.avatarFormat'))
-    if (file.size > 2 * 1024 * 1024) return setError(t('profile.avatarTooBig'))
-    const reader = new FileReader()
-    reader.onload = () => setImage.mutate({ id: c.id, dataUrl: String(reader.result) })
-    reader.readAsDataURL(file)
-  }
+  const { error, onChange: onFile } = useImageFile((dataUrl) => setImage.mutate({ id: c.id, dataUrl }))
   return (
     <div className="flex items-center gap-3">
       <SpaceImage c={c} size="size-16" />
       <Button asChild variant="outline" size="sm">
         <label className="cursor-pointer">
           <ImageUp className="size-4" aria-hidden />{setImage.isPending ? t('common.loading') : t('spaces.image')}
-          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={onFile} />
+          <input type="file" accept={IMAGE_ACCEPT} className="sr-only" onChange={onFile} />
         </label>
       </Button>
       {(error ?? (setImage.isError ? errorMessage(setImage.error, t) : null)) && (

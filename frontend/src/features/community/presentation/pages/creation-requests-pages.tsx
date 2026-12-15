@@ -13,10 +13,11 @@ import { useConfirm } from '@/shared/ui/use-confirm'
 import { Card, CardTitle } from '@/shared/ui/card'
 import { FormField } from '@/shared/ui/form-field'
 import { Input, Textarea } from '@/shared/ui/input'
-import { Badge, PageHeader, selectClass } from '@/shared/ui/page-header'
+import { Badge, PageHeader } from '@/shared/ui/page-header'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
 
 import type { ApprovalStatus, Community, CommunityRequestInput } from '../../domain/community'
+import { CommunityFields } from '../community-fields'
 import { useCommunity, useCreationRequestActions, useCreationRequests } from '../hooks'
 
 const EMPTY: CommunityRequestInput = { name: '', description: '', visibility: 'open', category: '', objective: '', rules: '' }
@@ -67,27 +68,20 @@ export function RequestCommunityPage() {
         <Card>
           <form noValidate onSubmit={onSubmit} className="space-y-3">
             {mutation.isError && <Alert tone="error">{errorMessage(mutation.error, t)}</Alert>}
-            <FormField label={t('spaces.name')} error={errors.name}>
-              <Input value={value.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} />
-            </FormField>
-            <FormField label={t('spaces.req.category')} hint={t('spaces.req.categoryHint')} error={errors.category}>
-              <Input value={value.category} maxLength={50} onChange={(e) => set({ category: e.target.value })} />
-            </FormField>
-            <FormField label={t('spaces.req.objective')} hint={t('spaces.req.objectiveHint')} error={errors.objective}>
-              <Input value={value.objective} maxLength={300} onChange={(e) => set({ objective: e.target.value })} />
-            </FormField>
-            <FormField label={t('spaces.description')} error={errors.description}>
-              <Textarea rows={3} maxLength={500} value={value.description} onChange={(e) => set({ description: e.target.value })} />
-            </FormField>
-            <FormField label={t('spaces.req.rules')} hint={t('spaces.req.rulesHint')} error={errors.rules}>
-              <Textarea rows={4} maxLength={2000} value={value.rules} onChange={(e) => set({ rules: e.target.value })} />
-            </FormField>
-            <FormField label={t('spaces.visibility')} hint={t(`spaces.visibilityHelp.${value.visibility}`)}>
-              <select className={`${selectClass} w-full`} value={value.visibility} onChange={(e) => set({ visibility: e.target.value as CommunityRequestInput['visibility'] })}>
-                <option value="open">{t('spaces.open')}</option>
-                <option value="closed">{t('spaces.closed')}</option>
-              </select>
-            </FormField>
+            <CommunityFields value={value} errors={errors} onChange={set}
+              afterName={<>
+                <FormField label={t('spaces.req.category')} hint={t('spaces.req.categoryHint')} error={errors.category}>
+                  <Input value={value.category} maxLength={50} onChange={(e) => set({ category: e.target.value })} />
+                </FormField>
+                <FormField label={t('spaces.req.objective')} hint={t('spaces.req.objectiveHint')} error={errors.objective}>
+                  <Input value={value.objective} maxLength={300} onChange={(e) => set({ objective: e.target.value })} />
+                </FormField>
+              </>}
+              afterDescription={
+                <FormField label={t('spaces.req.rules')} hint={t('spaces.req.rulesHint')} error={errors.rules}>
+                  <Textarea rows={4} maxLength={2000} value={value.rules} onChange={(e) => set({ rules: e.target.value })} />
+                </FormField>
+              } />
             <Button type="submit" loading={mutation.isPending}>
               {editing ? t('common.save') : <><Send className="size-4" aria-hidden />{t('spaces.req.submit')}</>}
             </Button>

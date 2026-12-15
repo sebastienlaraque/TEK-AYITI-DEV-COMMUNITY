@@ -1,6 +1,5 @@
 """Vues minces Exercises."""
 
-from typing import Any
 from uuid import UUID
 
 from drf_spectacular.utils import extend_schema
@@ -14,6 +13,7 @@ from shared.interface.audit import audit
 from shared.interface.authentication import current_user_id
 from shared.interface.notify import notify, notify_role
 from shared.interface.throttles import ApiUserThrottle, SubmitThrottle
+from shared.interface.validation import valid
 
 from ..domain.model import Actor
 from ..infrastructure import container
@@ -23,12 +23,6 @@ from . import serializers as s
 
 def actor(request: Request) -> Actor:
     return Actor(id=current_user_id(request), role=str(getattr(request.user, "role", "")))
-
-
-def valid(cls: type[Any], request: Request, *, partial: bool = False) -> dict[str, Any]:
-    ser = cls(data=request.data, partial=partial)
-    ser.is_valid(raise_exception=True)
-    return dict(ser.validated_data)
 
 
 # ------------------------------------------------------------------ gestion

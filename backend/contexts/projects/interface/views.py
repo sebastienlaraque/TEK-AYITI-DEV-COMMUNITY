@@ -13,6 +13,7 @@ from shared.domain.actor import Actor
 from shared.interface.actor import actor_of
 from shared.interface.audit import audit
 from shared.interface.notify import notify
+from shared.interface.validation import valid
 
 from ..application.use_cases import ProjectInput
 from ..domain.model import Feedback, Project
@@ -40,12 +41,6 @@ class HiddenIn(serializers.Serializer):  # type: ignore[type-arg]
 
 class FeedbackIn(serializers.Serializer):  # type: ignore[type-arg]
     body = serializers.CharField(max_length=6000)
-
-
-def valid(cls: type[Any], request: Request) -> dict[str, Any]:
-    ser = cls(data=request.data)
-    ser.is_valid(raise_exception=True)
-    return dict(ser.validated_data)
 
 
 def _owner(o: Owner | None) -> dict[str, Any]:

@@ -1,6 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Camera } from 'lucide-react'
-import { useState, type ChangeEvent } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -8,6 +7,7 @@ import type { z } from 'zod'
 
 import { useUiStore } from '@/shared/stores/ui-store'
 import { errorMessage } from '@/shared/lib/error-message'
+import { IMAGE_ACCEPT, useImageFile } from '@/shared/lib/use-image-file'
 import { LANGUAGES } from '@/shared/i18n'
 import { Alert } from '@/shared/ui/alert'
 import { Avatar } from '@/shared/ui/avatar'
@@ -102,18 +102,7 @@ function PasswordForm() {
 function AvatarForm({ user }: { user: User }) {
   const { t } = useTranslation()
   const { upload, remove } = useAvatar()
-  const [error, setError] = useState<string | null>(null)
-  const onFile = (e: ChangeEvent<HTMLInputElement>) => {
-    setError(null)
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) return setError(t('profile.avatarFormat'))
-    if (file.size > 2 * 1024 * 1024) return setError(t('profile.avatarTooBig'))
-    const reader = new FileReader()
-    reader.onload = () => upload.mutate(String(reader.result))
-    reader.readAsDataURL(file)
-  }
+  const { error, onChange: onFile } = useImageFile((dataUrl) => upload.mutate(dataUrl))
   const failure = error ?? (upload.isError ? errorMessage(upload.error, t) : remove.isError ? errorMessage(remove.error, t) : null)
   return (
     <div className="flex flex-wrap items-center gap-4">
@@ -123,7 +112,7 @@ function AvatarForm({ user }: { user: User }) {
           <Button asChild variant="outline" size="sm">
             <label className="cursor-pointer">
               <Camera className="size-4" aria-hidden />{upload.isPending ? t('common.loading') : t('profile.changeAvatar')}
-              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={onFile} />
+              <input type="file" accept={IMAGE_ACCEPT} className="sr-only" onChange={onFile} />
             </label>
           </Button>
           {user.avatarVersion > 0 && <Button variant="ghost" size="sm" onClick={() => remove.mutate()}>{t('profile.removeAvatar')}</Button>}
