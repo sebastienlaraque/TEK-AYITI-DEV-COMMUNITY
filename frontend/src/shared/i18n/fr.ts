@@ -66,7 +66,7 @@ const fr = {
     noAttempts: 'Vous avez utilisé toutes vos tentatives.', closed: 'Les soumissions sont fermées pour cet exercice.',
     runHelp: '« Exécuter » lance les tests visibles dans votre navigateur (illimité, non noté).',
     submitHelp: '« Soumettre » corrige avec tous les tests, cachés compris, et consomme une tentative.',
-    localResult: 'Résultat de l’exécution (navigateur, indicatif)', gradedResult: 'Résultat de la correction',
+    localScoreHelp: 'Score indicatif, calculé dans votre navigateur avec les tests visibles. La note officielle est calculée par le serveur quand vous soumettez.', localResult: 'Résultat de l’exécution (navigateur, indicatif)', gradedResult: 'Résultat de la correction',
     hiddenTests: 'Tests cachés : {{passed}} / {{total}} réussis', visibleTests: 'Tests visibles',
     passed: 'Réussi', failed: 'Échoué', error: 'Erreur', output: 'Sortie', score: 'Score',
     runStatus: {

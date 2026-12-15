@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '@/shared/lib/cn'
 import { Alert } from '@/shared/ui/alert'
 
-import { scoreTone, type Difficulty, type GradedResult, type LocalRunResult, type PublicFileResult } from '../domain/exercise'
+import { localScore, scoreTone, type Difficulty, type GradedResult, type LocalRunResult, type PublicFileResult } from '../domain/exercise'
 
 export function DifficultyBadge({ value }: { value: Difficulty }) {
   const { t } = useTranslation()
@@ -61,9 +61,14 @@ function FileResults({ files }: { files: PublicFileResult[] }) {
 export function LocalResultPanel({ result }: { result: LocalRunResult }) {
   const { t } = useTranslation()
   const ok = result.status === 'completed'
+  const score = localScore(result)
   return (
     <section aria-live="polite" className="space-y-3">
-      <h3 className="text-sm font-bold">{t('exercises.localResult')}</h3>
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="text-sm font-bold">{t('exercises.localResult')}</h3>
+        {score !== null && <ScoreBadge score={score} />}
+      </div>
+      {score !== null && <p className="text-xs text-muted-foreground">{t('exercises.localScoreHelp')}</p>}
       <Alert tone={ok && result.passed === result.total && result.total > 0 ? 'success' : ok ? 'info' : 'error'}>
         {t(`exercises.runStatus.${result.status}`)}
         {ok && result.total > 0 && <> — {result.passed} / {result.total}</>}
