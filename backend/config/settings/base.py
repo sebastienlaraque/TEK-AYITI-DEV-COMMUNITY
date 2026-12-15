@@ -68,6 +68,9 @@ WHITENOISE_USE_FINDERS = True  # pas besoin de collectstatic en local
 FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
 if (FRONTEND_DIST / "index.html").exists():
     WHITENOISE_ROOT = FRONTEND_DIST
+# Fichiers à nom haché (Vite : /assets/nom-HASH8.ext ; collectstatic : nom.HASH12.ext) : mis en cache un an par le
+# navigateur. index.html garde la durée courte par défaut (60 s) pour que chaque déploiement soit vu tout de suite.
+WHITENOISE_IMMUTABLE_FILE_TEST = r"^/assets/.+-[A-Za-z0-9_-]{8}\.\w+$|\.[0-9a-f]{12}\.\w+$"
 SESSION_COOKIE_NAME = "tek_admin_session"
 SESSION_COOKIE_PATH = "/django-admin/"
 SESSION_COOKIE_AGE = 8 * 3600
