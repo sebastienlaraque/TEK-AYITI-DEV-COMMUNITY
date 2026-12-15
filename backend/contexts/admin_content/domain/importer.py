@@ -19,6 +19,7 @@ import posixpath
 import re
 import unicodedata
 import zipfile
+import zlib
 
 from . import testtools
 
@@ -62,9 +63,13 @@ def collect(files: list[dict] | None = None, zip_base64: str | None = None) -> d
         infos = [i for i in zf.infolist() if not i.is_dir()]
         if sum(i.file_size for i in infos) > MAX_TOTAL * 4:
             raise ImportErrorUser("L'archive est trop volumineuse (32 Mo décompressés maximum).")
-        for i in infos:
-            if i.file_size <= MAX_FILE and posixpath.splitext(i.filename)[1].lower() in TEXT_EXT:
-                raw.append((i.filename, zf.read(i)))
+        try:
+            for i in infos:
+                if i.file_size <= MAX_FILE and posixpath.splitext(i.filename)[1].lower() in TEXT_EXT:
+                    raw.append((i.filename, zf.read(i)))
+        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError, ValueError, zlib.error) as e:
+            # archive chiffrée, abîmée ou compression non gérée : message clair plutôt qu'une erreur serveur
+            raise ImportErrorUser("L'archive .zip est illisible (chiffrée, abîmée ou format non géré).") from e
     for f in files or []:
         raw.append((str(f.get("path", "")), f.get("content", "")))
 

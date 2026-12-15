@@ -92,3 +92,11 @@ def test_skeleton_from_solution_keeps_signatures_only() -> None:
         "    def deposer(self, x):\n        self.solde += x\n")
     assert "class Compte" in code and "def deposer(self, x)" in code and "self.solde += x" not in code
     assert importer.is_skeleton("def f():\n    pass\n") and not importer.is_skeleton("def f():\n    return 1\n")
+
+
+def test_damaged_zip_is_a_clear_error_not_a_server_error() -> None:
+    import base64
+    raw = bytearray(base64.b64decode(_zip({"ex/solution.py": "def f():\n    return 42\n" * 20})))
+    raw[raw.index(b"return 42")] ^= 0xFF  # contenu abîmé : le CRC ne correspond plus
+    with pytest.raises(importer.ImportErrorUser):
+        importer.collect(zip_base64=base64.b64encode(bytes(raw)).decode())
