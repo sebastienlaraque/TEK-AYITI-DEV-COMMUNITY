@@ -61,9 +61,11 @@ def main() -> None:
         raise SystemExit("EXECUTOR_API_KEY manquante : refus de démarrer sans authentification.")
     if config.HOST not in ("127.0.0.1", "localhost", "::1"):
         log.warning("L'exécuteur écoute sur %s : il ne doit être accessible que depuis le backend.", config.HOST)
+    protected = sandbox.protect_own_memory()  # avant l'auto-test : il vérifie que notre environnement est illisible
     state = sandbox.detect_sandbox()
-    log.warning("Bac à sable : niveau %s (bwrap=%s, réseau coupé=%s, job Windows=%s, limites noyau=%s)", state["level"],
-                state["bwrap"], state["bwrap"] or state["netns"], state["winjob"], state["rlimits"] or state["winjob"])
+    log.warning("Bac à sable : niveau %s (bwrap=%s, réseau coupé=%s, seccomp=%s, mémoire protégée=%s, job Windows=%s, "
+                "limites noyau=%s)", state["level"], state["bwrap"], state["bwrap"] or state["netns"] or state["seccomp"],
+                state["seccomp"], protected, state["winjob"], state["rlimits"] or state["winjob"])
     if config.STRICT_SANDBOX and state["level"] == "weak":
         raise SystemExit("STRICT_SANDBOX=1 : isolation insuffisante, démarrage refusé.")
     server = ThreadingHTTPServer((config.HOST, config.PORT), Handler)

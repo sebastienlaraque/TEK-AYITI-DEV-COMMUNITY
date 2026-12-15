@@ -50,6 +50,88 @@ def _set_limits(mem_mb: int, cpu_s: int) -> None:
                 pass  # limite non abaissable dans cet environnement : les autres restent appliquées
 
 
+# Filtre seccomp (noyau Linux, sans privilège) : coupe le réseau même quand bwrap et les espaces de noms sont
+# indisponibles (runtime natif Render). socket() n'accepte plus que AF_UNIX ; io_uring (qui sait ouvrir des
+# sockets), ptrace et process_vm_readv/writev (lecture de la mémoire d'un autre processus) sont refusés.
+# Le filtre est hérité par tout processus enfant et ne peut plus être retiré (PR_SET_NO_NEW_PRIVS).
+_SECCOMP_ARCH = {  # machine : (AUDIT_ARCH, socket, io_uring_setup, ptrace, process_vm_readv, process_vm_writev)
+    "x86_64": (0xC000003E, 41, 425, 101, 310, 311),
+    "aarch64": (0xC00000B7, 198, 425, 117, 270, 271),
+}
+
+
+def _kernel_net_guard() -> bool:
+    """Installe le filtre seccomp. Renvoie False si le noyau ou l'architecture ne le permettent pas."""
+    if sys.platform != "linux":
+        return False
+    arch = _SECCOMP_ARCH.get(os.uname().machine)
+    if arch is None:
+        return False
+    import ctypes
+
+    audit_arch, nr_socket, *denied = arch
+    ld_w, jeq, jge, ret = 0x20, 0x15, 0x35, 0x06
+    allow, kill = 0x7FFF0000, 0x80000000
+    eacces = 0x00050000 | 13
+    # (code, saut si vrai, saut si faux, constante) ; les sauts comptent les instructions à passer.
+    prog = [
+        (ld_w, 0, 0, 4),  # 0 : seccomp_data.arch
+        (jeq, 1, 0, audit_arch),  # 1
+        (ret, 0, 0, kill),  # 2 : autre ABI (int 0x80 en 32 bits…) : processus tué
+        (ld_w, 0, 0, 0),  # 3 : seccomp_data.nr
+        (jge, 0, 1, 0x40000000),  # 4
+        (ret, 0, 0, eacces),  # 5 : ABI x32
+        (jeq, 0, 4, nr_socket),  # 6 : pas socket() -> 11
+        (ld_w, 0, 0, 16),  # 7 : args[0] = famille d'adresses
+        (jeq, 0, 1, 1),  # 8 : AF_UNIX ?
+        (ret, 0, 0, allow),  # 9
+        (ret, 0, 0, eacces),  # 10 : socket() réseau refusé
+    ]
+    for nr in denied:  # 11… : l'accumulateur contient encore le numéro d'appel système
+        prog += [(jeq, 0, 1, nr), (ret, 0, 0, eacces)]
+    prog.append((ret, 0, 0, allow))
+
+    class SockFilter(ctypes.Structure):
+        _fields_ = [("code", ctypes.c_ushort), ("jt", ctypes.c_ubyte), ("jf", ctypes.c_ubyte), ("k", ctypes.c_uint)]
+
+    class SockFprog(ctypes.Structure):
+        _fields_ = [("len", ctypes.c_ushort), ("filter", ctypes.POINTER(SockFilter))]
+
+    arr = (SockFilter * len(prog))(*[SockFilter(*i) for i in prog])
+    fprog = SockFprog(len(prog), arr)
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.prctl.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong]
+    if libc.prctl(38, 1, None, 0, 0) != 0:  # PR_SET_NO_NEW_PRIVS
+        return False
+    return libc.prctl(22, 2, ctypes.cast(ctypes.byref(fprog), ctypes.c_void_p), 0, 0) == 0  # SECCOMP_MODE_FILTER
+
+
+def _kernel_guard_probe() -> None:
+    """Auto-test lancé par sandbox.py : filtre installé, réseau refusé, AF_UNIX permis, environnement du serveur
+    illisible (argv[2] = pid du serveur d'exécution)."""
+    import socket
+
+    out = ["GUARD" if _kernel_net_guard() else "NOGUARD"]
+    for fam in (socket.AF_INET, socket.AF_INET6):
+        try:
+            socket.socket(fam, socket.SOCK_STREAM).close()
+            out.append("NET")
+        except OSError:
+            out.append("NONET")
+    try:
+        socket.socket(socket.AF_UNIX, socket.SOCK_STREAM).close()
+        out.append("UNIX")
+    except OSError:
+        out.append("NOUNIX")
+    try:
+        with open(f"/proc/{sys.argv[2]}/environ", "rb") as f:
+            f.read()
+        out.append("ENV")
+    except OSError:
+        out.append("NOENV")
+    print(" ".join(out))
+
+
 def _block_dangerous() -> None:
     """Défense en profondeur (le vrai cloisonnement est fait par l'OS : uid dédié, rlimits, bwrap)."""
 
@@ -701,7 +783,13 @@ def _tamper_guard():
 
 
 def main() -> None:
+    if sys.argv[1] == "--kernel-guard-probe":
+        _kernel_guard_probe()
+        return
     workdir, modname, tpath, mem_mb, cpu_s, out_limit = sys.argv[1:7]
+    # Filtre noyau exigé par sandbox.py (vérifié au démarrage) : sans lui, aucune exécution du code étudiant.
+    if os.environ.get("TEK_KERNEL_GUARD") == "1" and not _kernel_net_guard():
+        os._exit(70)
     with open(tpath, encoding="utf-8") as f:
         raw = f.read()
     os.remove(tpath)  # BR-040 : effacé AVANT l'exécution du code de l'étudiant

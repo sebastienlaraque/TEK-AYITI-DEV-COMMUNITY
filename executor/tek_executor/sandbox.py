@@ -42,10 +42,11 @@ class SandboxState(TypedDict):
     guards: bool
     rlimits: bool
     netns: bool  # réseau coupé par un espace de noms Linux (unshare), sans bwrap
+    seccomp: bool  # réseau coupé par un filtre seccomp installé par le harnais (sans privilège)
 
 
 _state: SandboxState = {"level": "weak", "bwrap": False, "uid": None, "gid": None, "winjob": False, "guards": False,
-                        "rlimits": False, "netns": False}
+                        "rlimits": False, "netns": False, "seccomp": False}
 # Espaces de noms Linux sans privilège : utilisateur (le code étudiant ne peut plus lire /proc/<pid>/environ des
 # processus du serveur, qui contiennent les secrets), réseau (aucune interface hors loopback), processus (les autres
 # processus sont invisibles) et montages (tout le système de fichiers repasse en lecture seule, sauf le dossier
@@ -107,6 +108,35 @@ def _netns_available() -> bool:
         shutil.rmtree(outside, ignore_errors=True)
 
 
+def protect_own_memory() -> bool:
+    """Rend le processus courant non « dumpable » : un processus du même utilisateur (le code étudiant quand
+    il n'y a ni uid dédié ni espace de noms) ne peut plus lire /proc/<pid>/environ (les secrets) ni sa mémoire."""
+    if sys.platform != "linux":
+        return False
+    try:
+        import ctypes
+
+        libc = ctypes.CDLL(None, use_errno=True)
+        return libc.prctl(4, 0, 0, 0, 0) == 0  # PR_SET_DUMPABLE = 0
+    except (OSError, AttributeError):
+        return False
+
+
+def _kernel_guard_available() -> bool:
+    """Filtre seccomp du harnais vérifié : réseau IPv4/IPv6 refusé, AF_UNIX permis, environnement du serveur
+    d'exécution illisible."""
+    if sys.platform != "linux":
+        return False
+    try:
+        r = subprocess.run([PYTHON, "-I", HARNESS, "--kernel-guard-probe", str(os.getpid())], check=False,
+                           capture_output=True, text=True, timeout=15, env={"PATH": "/usr/local/bin:/usr/bin:/bin"},
+                           user=_state["uid"], group=_state["gid"],
+                           extra_groups=[] if _state["uid"] is not None else None)
+        return r.returncode == 0 and r.stdout.split() == ["GUARD", "NONET", "NONET", "UNIX", "NOENV"]
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 class ExecutorBusy(Exception):
     pass
 
@@ -128,6 +158,7 @@ def purge_stale_runs() -> int:
 
 # ------------------------------------------------------------------ détection
 def detect_sandbox() -> dict:
+    protect_own_memory()  # l'auto-test seccomp vérifie que l'environnement de ce processus est illisible
     uid: int | None = None
     gid: int | None = None
     if sys.platform != "win32" and os.geteuid() == 0:
@@ -154,8 +185,10 @@ def detect_sandbox() -> dict:
         else:
             _state["bwrap"] = False
     _state["level"] = level
-    if not _state["bwrap"] and _netns_available():
-        _state["netns"] = True  # vérifié : aucune connexion réseau possible depuis le code étudiant
+    # vérifié : aucune connexion réseau possible depuis le code étudiant (recalculé à chaque détection)
+    _state["netns"] = not _state["bwrap"] and _netns_available()
+    # Toujours tenté (défense en profondeur) ; seule isolation réseau possible sans espaces de noms (Render natif).
+    _state["seccomp"] = _kernel_guard_available()
     if not _selftest():
         raise RuntimeError("L'auto-test du bac à sable a échoué : l'exécution du code étudiant est impossible.")
     _state["guards"] = _guards_selftest()
@@ -164,8 +197,9 @@ def detect_sandbox() -> dict:
     elif not winjob.AVAILABLE and _state["guards"] and level == "weak" and _rlimit_selftest():
         # Linux sans root (Vercel, conteneur non privilégié) : limites du noyau + garde-fous Python vérifiés
         _state["rlimits"], _state["level"] = True, "medium"
-    if config.STRICT_SANDBOX and not (_state["bwrap"] or _state["netns"]):
-        raise RuntimeError("STRICT_SANDBOX=1 : isolation insuffisante sur cette machine (ni bwrap ni espaces de noms unshare vérifiés).")
+    if config.STRICT_SANDBOX and not (_state["bwrap"] or _state["netns"] or _state["seccomp"]):
+        raise RuntimeError("STRICT_SANDBOX=1 : isolation insuffisante sur cette machine (ni bwrap, ni espaces de "
+                           "noms unshare, ni filtre seccomp vérifiés).")
     return dict(_state)
 
 
@@ -263,7 +297,7 @@ def _selftest() -> bool:
 def sandbox_info() -> dict:
     return {"level": _state["level"], "bwrap": _state["bwrap"], "uid_drop": _state["uid"] is not None,
             "windows_job": _state["winjob"], "python_guards": _state["guards"], "rlimits": _state["rlimits"],
-            "network_isolated": _state["bwrap"] or _state["netns"]}
+            "seccomp": _state["seccomp"], "network_isolated": _state["bwrap"] or _state["netns"] or _state["seccomp"]}
 
 
 # ------------------------------------------------------------------ exécution
@@ -308,6 +342,8 @@ def _run_harness(workdir, modname, tf, time_s, mem, out_limit) -> dict:
     # TMPDIR = dossier de l'exécution : tout fichier temporaire du code étudiant est supprimé avec lui.
     env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "LANG": "C.UTF-8", "HOME": workdir,
            "TMPDIR": workdir, "TEMP": workdir, "TMP": workdir}
+    if _state["seccomp"]:
+        env["TEK_KERNEL_GUARD"] = "1"  # le harnais refuse de lancer le code étudiant sans son filtre
     if os.name == "nt":  # Python a besoin de SYSTEMROOT pour démarrer sous Windows
         env.update(PATH=os.environ.get("PATH", ""), SYSTEMROOT=os.environ.get("SYSTEMROOT", r"C:\Windows"),
                    PYTHONIOENCODING="utf-8")
