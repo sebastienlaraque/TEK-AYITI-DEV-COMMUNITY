@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import UUID
 
+from shared.application.permissions import require_staff
 from shared.application.ports import Clock, UnitOfWork
 from shared.domain.actor import Actor
 from shared.domain.errors import NotFound, PermissionDenied, ValidationError
@@ -24,11 +25,6 @@ from ..domain.ports import ExerciseDirectory, ExerciseRef, FolderRepository, Per
 
 UNSET = object()
 _EMPTY = Stats(best_score=None, attempts=0, started=False, time_spent_seconds=0, last_submission_at=None)
-
-
-def _require_staff(actor: Actor) -> None:
-    if not actor.is_staff:
-        raise PermissionDenied()
 
 
 def _progress(ex: ExerciseRef, s: Stats) -> ExerciseProgress:
@@ -70,7 +66,7 @@ class Learning:
                         counts=folder_counts(tree, items), editable={f.id for f in folders if f.can_be_edited_by(actor)})
 
     def create_folder(self, actor: Actor, name: str, parent_id: UUID | None) -> Folder:
-        _require_staff(actor)
+        require_staff(actor)
         with self.uow():
             FolderTree(self.folders.all()).ensure_valid_parent(parent_id)
             folder = Folder(id=new_id(), name=clean_name(name), parent_id=parent_id, owner_id=actor.id,
@@ -80,7 +76,7 @@ class Learning:
 
     def update_folder(self, actor: Actor, folder_id: UUID, *, name: str | None = None,
                       parent_id: object = UNSET, position: int | None = None) -> Folder:
-        _require_staff(actor)
+        require_staff(actor)
         with self.uow():
             folder = self._folder(folder_id)
             folder.ensure_editable_by(actor)
@@ -97,14 +93,14 @@ class Learning:
         return folder
 
     def delete_folder(self, actor: Actor, folder_id: UUID) -> int:
-        _require_staff(actor)
+        require_staff(actor)
         with self.uow():
             folder = self._folder(folder_id)
             folder.ensure_editable_by(actor)
             return self.folders.delete_and_reparent(folder.id, folder.parent_id)  # rien n'est perdu
 
     def place_exercise(self, actor: Actor, exercise_id: UUID, folder_id: UUID | None) -> None:
-        _require_staff(actor)
+        require_staff(actor)
         with self.uow():
             ex = self.directory.get(exercise_id)
             if ex is None:
@@ -150,7 +146,7 @@ class Learning:
 
     # ------------------------------------------------------------ suivi (professeurs et administrateurs)
     def _scope(self, actor: Actor) -> tuple[list[ExerciseRef], set[UUID] | None]:
-        _require_staff(actor)
+        require_staff(actor)
         if actor.is_admin:
             return self.directory.exercises(for_students=False), None
         return self.directory.exercises(for_students=False, author_id=actor.id), self.progress.students_of_author(actor.id)

@@ -13,6 +13,7 @@ from shared.domain.errors import ValidationError as DomainValidationError
 from shared.interface.actor import actor_of
 from shared.interface.audit import audit
 from shared.interface.permissions import IsAdmin, IsMentorOrAdmin
+from shared.interface.validation import valid
 
 from ..application.use_cases import ImportRequest
 from ..domain import importer
@@ -55,12 +56,6 @@ class GenerateIn(serializers.Serializer):  # type: ignore[type-arg]
     content = serializers.CharField(max_length=400_000, trim_whitespace=False)
     path = serializers.CharField(max_length=300, required=False, default="test_exercice.py")
     hidden = serializers.BooleanField(required=False, default=False)
-
-
-def valid(cls: type[Any], request: Request) -> dict[str, Any]:
-    ser = cls(data=request.data)
-    ser.is_valid(raise_exception=True)
-    return dict(ser.validated_data)
 
 
 def _report(r: Report, preview: dict[str, Any] | None = None) -> dict[str, Any]:

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, fields
 from typing import Any
 from uuid import UUID
 
+from shared.application.permissions import require_staff
 from shared.application.ports import Clock, UnitOfWork
 from shared.domain.errors import NotFound, PermissionDenied, ServiceUnavailable, ValidationError
 from shared.domain.ids import new_id
@@ -50,11 +51,6 @@ class Repos:
     submissions: SubmissionRepository
 
 
-def _require_staff(actor: Actor) -> None:
-    if not actor.is_staff:
-        raise PermissionDenied()
-
-
 def _require_student(actor: Actor) -> None:
     if actor.role != "student":
         raise PermissionDenied("Réservé aux étudiants.")
@@ -75,7 +71,7 @@ def _visible_exercise(repos: Repos, exercise_id: UUID) -> Exercise:
 
 
 def _managed_exercise(repos: Repos, actor: Actor, exercise_id: UUID) -> Exercise:
-    _require_staff(actor)
+    require_staff(actor)
     ex = _exercise(repos, exercise_id)
     ex.ensure_managed_by(actor)
     return ex
@@ -91,7 +87,7 @@ class ManageExercises:
         self.r, self.uow, self.executor = repos, uow, executor
 
     def create(self, actor: Actor, data: dict[str, Any]) -> Exercise:
-        _require_staff(actor)
+        require_staff(actor)
         values = {k: v for k, v in data.items() if k in EDITABLE}
         if "difficulty" in values:
             values["difficulty"] = Difficulty(values["difficulty"])
@@ -102,12 +98,12 @@ class ManageExercises:
 
     def get(self, actor: Actor, exercise_id: UUID) -> tuple[Exercise, list[TestFile], bool]:
         """Vue de gestion : tout mentor peut consulter ; can_edit indique s'il peut modifier."""
-        _require_staff(actor)
+        require_staff(actor)
         ex = _exercise(self.r, exercise_id)
         return ex, self.r.tests.for_exercise(ex.id), ex.can_be_managed_by(actor)
 
     def list(self, actor: Actor, *, mine: bool = False, search: str | None = None) -> list[Exercise]:
-        _require_staff(actor)
+        require_staff(actor)
         return self.r.exercises.list(statuses=None, author_id=actor.id if mine else None, search=search)
 
     def update(self, actor: Actor, exercise_id: UUID, version: int, data: dict[str, Any]) -> Exercise:
@@ -163,7 +159,7 @@ class ManageExercises:
             self.r.exercises.delete(ex.id)
 
     def delete_all(self, actor: Actor) -> None:
-        _require_staff(actor)
+        require_staff(actor)
         with self.uow():
             exercises = self.r.exercises.list(statuses=None, author_id=actor.id, search=None)
             for ex in exercises:

@@ -1,6 +1,5 @@
 """Vues minces Learning."""
 
-from typing import Any
 from uuid import UUID
 
 from drf_spectacular.utils import extend_schema
@@ -11,17 +10,12 @@ from rest_framework.views import APIView
 
 from shared.interface.actor import actor_of
 from shared.interface.audit import audit
+from shared.interface.validation import valid
 
 from ..application.use_cases import UNSET
 from ..domain.model import summarize
 from ..infrastructure.container import learning
 from . import serializers as s
-
-
-def valid(cls: type[Any], request: Request) -> dict[str, Any]:
-    ser = cls(data=request.data)
-    ser.is_valid(raise_exception=True)
-    return dict(ser.validated_data)
 
 
 class TreeView(APIView):

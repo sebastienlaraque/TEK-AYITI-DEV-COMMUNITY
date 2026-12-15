@@ -16,6 +16,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import testtools
+from .text import plain as _plain
 
 GENERATOR_VERSION = "2"  # à incrémenter si les règles changent : invalide le cache des générations
 
@@ -475,11 +476,6 @@ def _split_words(name: str) -> list[str]:
 
 
 # ------------------------------------------------------------------ rédaction
-def _plain(s: str) -> str:
-    import unicodedata
-    return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
-
-
 def _complement(param_types: list[str]) -> str:
     if not param_types:
         return ""
