@@ -263,3 +263,18 @@ def test_admin_resets_a_password(make_client) -> None:  # type: ignore[no-untype
     assert r.status_code == 400  # jamais pour soi-même
     other.refresh_from_db()
     assert login(make_client(), "other@example.com").status_code == 200  # autres comptes intacts
+
+
+def test_last_admin_check_locks_the_admin_rows() -> None:
+    """Deux administrateurs qui se rétrogradent en même temps : le décompte verrouille les lignes (FOR UPDATE),
+    le second attend le premier et voit qu'il ne reste qu'un administrateur."""
+    from django.db import connection, transaction
+    from django.test.utils import CaptureQueriesContext
+
+    from contexts.identity.domain.model import Role
+    from contexts.identity.infrastructure.repositories import DjangoUserRepository
+
+    UserFactory(role="admin")
+    with transaction.atomic(), CaptureQueriesContext(connection) as ctx:
+        assert DjangoUserRepository().count_active_with_role(Role.ADMIN) == 1
+    assert "FOR UPDATE" in ctx.captured_queries[-1]["sql"]
