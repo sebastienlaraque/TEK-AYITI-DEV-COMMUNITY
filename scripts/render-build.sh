@@ -10,6 +10,8 @@ pushd frontend
 npm ci --include=dev          # les outils de build (vite, typescript) sont des devDependencies
 npm run build
 popd
+# Versions compressées (.gz) du frontend, servies automatiquement par WhiteNoise : ~3 fois moins à télécharger.
+python -m whitenoise.compress frontend/dist
 
 cd backend
 python manage.py collectstatic --noinput
