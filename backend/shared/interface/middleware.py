@@ -8,16 +8,16 @@ API_CSP = (
     "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 )
 
-# CSP de l'application React (page HTML) : autorise l'éditeur Monaco et Pyodide (WebAssembly)
-# chargés depuis cdn.jsdelivr.net et leurs workers (blob:), l'API en même origine, et les styles en ligne
-# injectés par Tailwind et Monaco. La feuille de style et la police de Monaco viennent aussi du CDN : sans
-# style-src/font-src jsdelivr, l'éditeur s'affiche cassé et ne peut plus être modifié à la souris.
+# CSP de l'application React (page HTML). Monaco est servi par le site (compilé par Vite) ; seul Pyodide
+# (CPython en WebAssembly, plusieurs dizaines de Mo) vient encore de jsdelivr, et seulement depuis le chemin de
+# SA version figée : le reste de jsdelivr (n'importe quel paquet npm) n'est plus autorisé (audit M3).
+# PYODIDE_CDN doit rester identique à PYODIDE_URL dans frontend/src/features/exercises/infrastructure/pyodide.worker.ts.
+PYODIDE_CDN = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/"
 SPA_CSP = (
     "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; "
-    "img-src 'self' data: blob:; font-src 'self' data: https://cdn.jsdelivr.net; "
-    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
-    "script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; worker-src 'self' blob:; "
-    "connect-src 'self' https://cdn.jsdelivr.net"
+    "img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+    f"script-src 'self' 'wasm-unsafe-eval' blob: {PYODIDE_CDN}; worker-src 'self' blob:; "
+    f"connect-src 'self' {PYODIDE_CDN}"
 )
 
 

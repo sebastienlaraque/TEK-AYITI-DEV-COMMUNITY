@@ -2,7 +2,11 @@ import { lazy, Suspense } from 'react'
 
 import { useUiStore } from '@/shared/stores/ui-store'
 
-const Monaco = lazy(() => import('@monaco-editor/react'))
+// Monaco auto-hébergé : monaco-setup configure le chargeur avant le premier rendu de l'éditeur.
+const Monaco = lazy(async () => {
+  await import('./monaco-setup')
+  return import('@monaco-editor/react')
+})
 
 interface CodeEditorProps {
   value: string

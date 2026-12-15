@@ -11,7 +11,13 @@ const api = { '/api': backend, '/django-admin': backend, '/django-static': backe
 // Le proxy rend l'API disponible sur la même origine que le frontend (cookies HttpOnly + CSRF sans CORS).
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // Sources ESM de Monaco (le champ « exports » du paquet ne laisse pas importer ses fichiers .css).
+      'monaco-esm': fileURLToPath(new URL('./node_modules/monaco-editor/esm/vs', import.meta.url)),
+    },
+  },
   server: { port: 5173, strictPort: true, proxy: api },
   // `vite preview` sert le build ; l'hôte du tunnel Cloudflare doit être autorisé.
   preview: { host: '127.0.0.1', port: 5173, strictPort: true, allowedHosts: ['.trycloudflare.com'], proxy: api },
