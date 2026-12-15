@@ -84,6 +84,28 @@ def test_ensure_superadmin(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     assert User.objects.filter(is_superuser=True).count() == 1
 
 
+def test_ensure_superadmin_can_reset_a_lost_password(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from django.utils import timezone
+    monkeypatch.setenv("SUPERADMIN_EMAIL", "boss@example.com")
+    monkeypatch.setenv("SUPERADMIN_PASSWORD", PASSWORD)
+    call_command("ensure_superadmin")
+    LoginFailure.objects.create(key="email:boss@example.com", count=9, window_start=timezone.now())
+    LoginFailure.objects.create(key="email:autre@example.com", count=1, window_start=timezone.now())
+    new = PASSWORD + "-Nouveau9"
+    monkeypatch.setenv("SUPERADMIN_PASSWORD", new)
+    call_command("ensure_superadmin")  # sans le drapeau : jamais de changement
+    assert User.objects.get(email="boss@example.com").check_password(PASSWORD)
+    monkeypatch.setenv("SUPERADMIN_RESET_PASSWORD", "1")
+    out = io.StringIO()
+    call_command("ensure_superadmin", stdout=out)
+    assert User.objects.get(email="boss@example.com").check_password(new)
+    assert new not in out.getvalue() and "boss@example.com" not in out.getvalue()
+    assert list(LoginFailure.objects.values_list("key", flat=True)) == ["email:autre@example.com"]
+    monkeypatch.setenv("SUPERADMIN_PASSWORD", "court")
+    call_command("ensure_superadmin")  # mot de passe faible : refusé, rien ne change
+    assert User.objects.get(email="boss@example.com").check_password(new)
+
+
 def test_spa_fallback_serves_index(tmp_path, settings) -> None:  # type: ignore[no-untyped-def]
     (tmp_path / "index.html").write_text("<div id=root></div>", encoding="utf-8")
     settings.FRONTEND_DIST = tmp_path
