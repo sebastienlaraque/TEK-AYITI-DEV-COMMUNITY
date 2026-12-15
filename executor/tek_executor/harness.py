@@ -1097,11 +1097,17 @@ def _run_isolated(src: str, modname: str, workdir: str, mem_mb: str, cpu_s: str,
     except SyntaxError as e:
         return {"status": "compile_error", "message": _short(f"SyntaxError: {e.msg} (ligne {e.lineno})"), "tests": []}
     _nondumpable()
-    proc = subprocess.Popen(
-        [sys.executable, "-I", os.path.abspath(__file__), "--runner", workdir, modname, mem_mb, cpu_s, out_limit],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=workdir, close_fds=True,
-        env=dict(os.environ),
-    )
+    # Lancé AVANT les limites du correcteur : RLIMIT_NPROC compte tous les processus de l'utilisateur (sur Render,
+    # ceux du serveur aussi) et empêcherait ce fork. L'exécutant s'applique ensuite ses propres limites.
+    try:
+        proc = subprocess.Popen(
+            [sys.executable, "-I", os.path.abspath(__file__), "--runner", workdir, modname, mem_mb, cpu_s, out_limit],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=workdir, close_fds=True,
+            env=dict(os.environ),
+        )
+    except OSError:
+        return None  # processus séparé impossible : correction dans le même processus, avec la détection
+    _set_limits(int(mem_mb), int(cpu_s))
     assert proc.stdin is not None and proc.stdout is not None
     wfd, rfd = proc.stdin.fileno(), proc.stdout.fileno()
     natives = {n: o for n, o in vars(builtins).items() if isinstance(o, type) and issubclass(o, Exception)}
@@ -1267,7 +1273,6 @@ def main() -> None:
     os.remove(tpath)  # BR-040 : effacé AVANT l'exécution du code de l'étudiant
     nonce, _, src = raw.partition("\n")
     real_out = os.fdopen(os.dup(1), "w", encoding="utf-8")
-    _set_limits(int(mem_mb), int(cpu_s))
     cap = _Capped(int(out_limit))
     sys.stdout = sys.stderr = cap
     sys.stdin = open(os.devnull)
@@ -1297,6 +1302,7 @@ def main() -> None:
             real_out.flush()
         finally:
             os._exit(0)
+    _set_limits(int(mem_mb), int(cpu_s))
     _block_dangerous()
     sys.path.insert(0, workdir)  # jamais avant : le correcteur isolé ne doit importer aucun fichier de l'étudiant
     _LINE.append(_install_audit_hook(workdir))
