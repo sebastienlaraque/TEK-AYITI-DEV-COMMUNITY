@@ -6,13 +6,22 @@ Le fichier de test est lu puis EFFACÉ avant que le code de l'étudiant ne s'ex�
 Sa première ligne est un nonce qui authentifie la ligne de résultat écrite sur la sortie réelle.
 Aucun traceback du fichier de test n'est jamais renvoyé : seulement des messages courts.
 """
+# Tous les modules du harnais sont importés ici, AVANT le hook d'audit : certains (namedtuple dans fractions,
+# decimal…) lisent les cadres d'appel pendant leur import, ce que le hook interdit ensuite.
 import ast
+import collections
+import datetime
+import decimal
+import fractions
+import functools
 import importlib
 import io
 import json
 import os
+import random
 import sys
 import traceback
+import types
 import unittest
 
 if sys.platform != "win32":  # rlimits : POSIX uniquement (sous Windows, les limites viennent du Job Object)
@@ -126,6 +135,8 @@ def _install_audit_hook(workdir: str):
         return p == devnull or any(p == r or p.startswith(r + sep) for r in roots)
 
     def hook(event, args):
+        if event == "sys._getframemodulename":
+            return  # nom de module seulement (namedtuple, Enum, NamedTuple…) : aucun cadre exposé
         if event == "object.__getattr__":
             if len(args) > 1 and args[1] in frame_attrs and not trusted[0]:
                 raise PermissionError("Cette opération est interdite dans l'environnement d'exécution.")
@@ -498,6 +509,135 @@ def _run_tests(src: str, student_path: str) -> dict:
     return {"status": "completed", "tests": rows}
 
 
+class StudentValueError(TypeError):
+    """Valeur renvoyée par le code étudiant que la correction refuse de comparer."""
+
+
+def _harden_student(mod):
+    """Audit R1 : une fonction étudiante ne doit pas pouvoir renvoyer un objet « égal à tout ».
+
+    Chaque fonction, méthode et attribut lu sur un objet de l'étudiant passe par check() :
+    - valeurs simples (nombres, textes, None, listes, tuples, ensembles, dictionnaires…) : contenu vérifié ;
+    - types natifs (écrits en C) : leur comparaison est sûre ;
+    - objets des classes de l'étudiant : comparés à des valeurs témoins tirées au hasard ; un objet qui se dit
+      égal à l'une d'elles est refusé.
+    Renvoie changed() : vrai si le code étudiant a ensuite remplacé une des fonctions enveloppées.
+    """
+    heap_flag = 1 << 9  # Py_TPFLAGS_HEAPTYPE : classe définie en Python (et non type natif)
+    scalars = (type(None), bool, int, float, complex, str, bytes, range)
+    seqs, maps = (list, tuple, set, frozenset), (dict,)
+    trusted_heap = {fractions.Fraction, decimal.Decimal, collections.OrderedDict, collections.Counter,
+                    collections.defaultdict, collections.deque, datetime.date, datetime.datetime,
+                    datetime.time, datetime.timedelta}
+    fn_types = (types.FunctionType, types.MethodType)
+    rng = random.Random()
+    hardened: set = set()
+    wrapped: list = []  # (dictionnaire, clé, enveloppe) : pour changed()
+    is_wrapper = set()
+
+    def refuse(detail):
+        raise StudentValueError("Valeur renvoyée refusée par la correction : " + detail)
+
+    def sentinels():
+        letters = "abcdefghijklmnopqrstuvwxyz"
+        pool = [object(), rng.randint(-10**6, 10**6), rng.random() * 1000 - 500,
+                "".join(rng.choice(letters) for _ in range(rng.randint(3, 8))), [], None, ()]
+        rng.shuffle(pool)
+        return pool[: rng.randint(4, len(pool))]
+
+    def check(v, depth=0):
+        t = type(v)
+        if t in scalars:
+            return v
+        if depth > 40:
+            refuse("structure trop profonde.")
+        if t in seqs:
+            for x in v:
+                check(x, depth + 1)
+            return v
+        if t in maps:
+            for k, x in v.items():
+                check(k, depth + 1)
+                check(x, depth + 1)
+            return v
+        if t in fn_types:
+            return guard(v)
+        if t is types.GeneratorType:
+            return (check(x, depth + 1) for x in v)
+        if not (t.__flags__ & heap_flag):
+            return v  # type natif : comparaison écrite en C, sûre
+        if t not in trusted_heap:
+            harden_class(t)
+        for s in sentinels():
+            try:
+                fake = (v == s) is not False or (v != s) is not True
+            except Exception:  # __eq__ naïf (s.x sur un objet quelconque) : pas une égalité truquée
+                fake = False
+            if fake:
+                refuse(f"un objet {t.__name__} se déclare égal à n'importe quelle valeur.")
+        if isinstance(v, (list, tuple, set, frozenset)):
+            for x in v:
+                check(x, depth + 1)
+        elif isinstance(v, dict):
+            for k, x in v.items():
+                check(k, depth + 1)
+                check(x, depth + 1)
+        return v
+
+    def guard(fn):
+        if fn in is_wrapper:
+            return fn
+
+        @functools.wraps(fn)
+        def w(*args, **kwargs):
+            return check(fn(*args, **kwargs))
+        is_wrapper.add(w)
+        return w
+
+    def put(d_owner, key, value):
+        setattr(d_owner, key, value)
+        wrapped.append((vars(d_owner), key, value))
+
+    def harden_class(c):
+        if c in hardened:
+            return
+        hardened.add(c)
+        for name, val in list(vars(c).items()):
+            if name.startswith("__") and name != "__init__":
+                continue
+            if isinstance(val, types.FunctionType):
+                put(c, name, guard(val))
+            elif isinstance(val, staticmethod):
+                put(c, name, staticmethod(guard(val.__func__)))
+            elif isinstance(val, classmethod):
+                put(c, name, classmethod(guard(val.__func__)))
+            elif isinstance(val, property):
+                put(c, name, property(guard(val.fget) if val.fget else None, val.fset, val.fdel, val.__doc__))
+        original = c.__getattribute__
+
+        def getattribute(self, name):
+            value = original(self, name)
+            if name.startswith("__") and name.endswith("__"):
+                return value
+            return check(value)
+        put(c, "__getattribute__", getattribute)
+
+    for name, val in list(vars(mod).items()):
+        if name.startswith("__"):
+            continue
+        if isinstance(val, types.FunctionType):
+            put(mod, name, guard(val))
+        elif isinstance(val, type) and val.__flags__ & heap_flag and val not in trusted_heap:
+            harden_class(val)
+        elif not isinstance(val, (types.ModuleType, type)):
+            check(val)  # constantes du module (PI = …)
+
+    def changed() -> bool:
+        return any(d.get(k) is not w for d, k, w in wrapped)
+
+    return changed
+
+
 def _run(src: str, modname: str, workdir: str) -> dict:
     student_path = os.path.join(workdir, modname + ".py")
     with open(student_path, encoding="utf-8") as f:
@@ -507,15 +647,18 @@ def _run(src: str, modname: str, workdir: str) -> dict:
     except SyntaxError as e:
         return {"status": "compile_error", "message": _short(f"SyntaxError: {e.msg} (ligne {e.lineno})"), "tests": []}
     try:
-        importlib.import_module(modname)
+        changed = _harden_student(importlib.import_module(modname))
     except MemoryError:
         raise
-    except BaseException as e:  # exit(), exceptions au chargement, etc.
+    except BaseException as e:  # exit(), exceptions au chargement, constante truquée, etc.
         msg, _ = _describe_error(e, student_path)
         return {"status": "runtime_error", "message": msg, "tests": []}
     result = _run_tests(src, student_path)
     if _MEM_HIT["flag"]:
         return {"status": "memory_limit", "message": "Mémoire dépassée.", "tests": []}
+    if changed():
+        return {"status": "runtime_error", "tests": [],
+                "message": "Ton code a remplacé ses propres fonctions pendant la correction : résultat refusé."}
     return result
 
 

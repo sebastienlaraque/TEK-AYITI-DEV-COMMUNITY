@@ -187,3 +187,38 @@ def test_student_code_cannot_fill_the_disk() -> None:
     assert r["results"][0]["passed"] == 2
     written = int(r["results"][0]["stdout"].split()[-1])
     assert written <= config.WORKDIR_LIMIT_MB
+
+
+def _run_with(code: str, tests: str) -> list[dict]:
+    from tek_executor import sandbox as sb
+    sb.detect_sandbox()
+    r = sb.execute_local({"language": "python", "student_filename": "calc.py", "student_code": code,
+                          "test_files": [{"id": "t", "content": tests, "weight": 1, "visibility": "hidden"}],
+                          "limits": {"time_seconds": 3}})
+    return r["results"][0]["tests"]
+
+
+def test_always_equal_objects_are_refused() -> None:
+    """Audit R1 : un objet dont __eq__ répond toujours vrai ne fait plus passer les tests."""
+    evil = "class Tout:\n    def __eq__(self, o):\n        return True\n    __hash__ = object.__hash__\n"
+    rows = _run_with(evil + "def double(x):\n    return Tout()\n",
+                     "from calc import double\ndef test_a():\n    assert double(2) == 4\n")
+    assert rows[0]["outcome"] == "error" and "refusée" in rows[0]["message"]
+    rows = _run_with(evil + "class Compte:\n    def __init__(self, s):\n        self.solde = Tout()\n",
+                     "from calc import Compte\ndef test_a():\n    assert Compte(100).solde == 150\n")
+    assert rows[0]["outcome"] == "error"
+
+
+def test_honest_object_oriented_code_still_passes() -> None:
+    code = ("from collections import namedtuple\nP2 = namedtuple('P2', 'x y')\n"
+            "class Point:\n    def __init__(self, x, y):\n        self.x, self.y = x, y\n"
+            "    def __eq__(self, o):\n        return self.x == o.x and self.y == o.y\n"
+            "    @property\n    def norme(self):\n        return (self.x ** 2 + self.y ** 2) ** 0.5\n"
+            "def carres(n):\n    return (i * i for i in range(n))\n"
+            "def adder(k):\n    return lambda x: x + k\n"
+            "def paire():\n    return P2(1, 2)\n")
+    tests = ("from calc import Point, carres, adder, paire\n"
+             "def test_a():\n    assert Point(1, 2) == Point(1, 2) and Point(3, 4).norme == 5\n"
+             "def test_b():\n    assert list(carres(3)) == [0, 1, 4] and adder(2)(3) == 5\n"
+             "def test_c():\n    assert paire() == (1, 2) and paire().x == 1\n")
+    assert [r["outcome"] for r in _run_with(code, tests)] == ["passed"] * 3
