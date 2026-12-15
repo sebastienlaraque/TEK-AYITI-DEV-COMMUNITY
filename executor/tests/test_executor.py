@@ -69,6 +69,7 @@ def test_network_namespace_wraps_command_when_available(monkeypatch) -> None:  #
     assert cmd[:len(sandbox._UNSHARE)] == sandbox._UNSHARE and "--net" in cmd and "--pid" in cmd
     monkeypatch.setitem(sandbox._state, "netns", False)
     assert sandbox._build_cmd("/tmp/w", "m", "/tmp/w/t", 256, 5, 1000)[0] == sandbox.PYTHON
+    monkeypatch.setitem(sandbox._state, "seccomp", False)
     assert sandbox.sandbox_info()["network_isolated"] is False
 
 
@@ -222,3 +223,40 @@ def test_honest_object_oriented_code_still_passes() -> None:
              "def test_b():\n    assert list(carres(3)) == [0, 1, 4] and adder(2)(3) == 5\n"
              "def test_c():\n    assert paire() == (1, 2) and paire().x == 1\n")
     assert [r["outcome"] for r in _run_with(code, tests)] == ["passed"] * 3
+
+
+# --------------------------------------------------------------------- filtre seccomp (Render natif, sans namespaces)
+def test_kernel_guard_blocks_network_but_keeps_unix_sockets() -> None:
+    import os
+    import platform
+    import subprocess
+    import sys
+
+    import pytest
+
+    from tek_executor import sandbox
+    if sys.platform != "linux" or platform.machine() not in ("x86_64", "aarch64"):
+        pytest.skip("seccomp : Linux x86_64 / aarch64 uniquement")
+    out = subprocess.run([sandbox.PYTHON, "-I", sandbox.HARNESS, "--kernel-guard-probe", str(os.getpid())],
+                         capture_output=True, text=True, timeout=15, check=False).stdout.split()
+    assert out[:4] == ["GUARD", "NONET", "NONET", "UNIX"]
+
+
+def test_strict_mode_accepts_seccomp_without_namespaces(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import platform
+    import sys
+
+    import pytest
+
+    from tek_executor import config, sandbox
+    if sys.platform != "linux" or platform.machine() not in ("x86_64", "aarch64"):
+        pytest.skip("seccomp : Linux x86_64 / aarch64 uniquement")
+    monkeypatch.setattr(sandbox, "_netns_available", lambda: False)
+    monkeypatch.setattr(sandbox.shutil, "which", lambda name: None if name == "bwrap" else "/usr/bin/" + name)
+    monkeypatch.setattr(sandbox, "_kernel_guard_available", lambda: True)
+    monkeypatch.setattr(config, "STRICT_SANDBOX", True)
+    state = sandbox.detect_sandbox()
+    assert state["seccomp"] and not state["netns"] and not state["bwrap"]
+    assert sandbox.sandbox_info()["network_isolated"] is True
+    # le harnais exige alors son filtre : le code étudiant tourne normalement dessous
+    assert run("def double(x):\n    return x * 2\n")["results"][0]["passed"] == 2
