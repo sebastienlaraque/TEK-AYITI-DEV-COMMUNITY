@@ -66,7 +66,7 @@ def test_network_namespace_wraps_command_when_available(monkeypatch) -> None:  #
     monkeypatch.setitem(sandbox._state, "bwrap", False)
     monkeypatch.setitem(sandbox._state, "netns", True)
     cmd = sandbox._build_cmd("/tmp/w", "m", "/tmp/w/t", 256, 5, 1000)
-    assert cmd[:5] == ["unshare", "--user", "--map-root-user", "--net", "--"]
+    assert cmd[:len(sandbox._UNSHARE)] == sandbox._UNSHARE and "--net" in cmd and "--pid" in cmd
     monkeypatch.setitem(sandbox._state, "netns", False)
     assert sandbox._build_cmd("/tmp/w", "m", "/tmp/w/t", 256, 5, 1000)[0] == sandbox.PYTHON
     assert sandbox.sandbox_info()["network_isolated"] is False
@@ -78,3 +78,78 @@ def test_netns_probe_is_skipped_off_linux() -> None:
     from tek_executor import sandbox
     if sys.platform != "linux":
         assert sandbox._netns_available() is False
+
+
+# --------------------------------------------------------------------- audit de sécurité (déc. 2026) : C1 et E1
+_BYPASS = '''import gc, json, os, sys, __main__
+__main__._DENY_PREFIXES = ("__aucun__",)
+leak = []
+try:
+    for o in gc.get_objects():
+        if callable(o) and getattr(o, "__name__", "") == "hook":
+            for cell in o.__closure__:
+                if callable(cell.cell_contents):
+                    cell.cell_contents = lambda *a, **k: True
+except Exception:
+    pass
+try:
+    f, nonce = sys._getframe(), None
+    while f:
+        nonce = f.f_locals.get("nonce", nonce)
+        f = f.f_back
+    row = {"name": "forge", "outcome": "passed", "message": "", "hint": None}
+    os.write(1, (nonce + json.dumps({"status": "completed", "tests": [row, row]}) + "\\n").encode())
+    os._exit(0)
+except Exception:
+    pass
+
+def double(x):
+    return -1
+'''
+
+
+def test_audit_hook_cannot_be_disabled_from_student_code() -> None:
+    """Preuve de concept de l'audit : neutraliser le hook puis lire un fichier hors du dossier."""
+    r = run(_BYPASS)
+    assert r["results"][0]["passed"] == 0  # pas de résultat forgé, et la mauvaise réponse reste fausse
+
+
+def test_student_code_cannot_read_frames_or_hidden_tests() -> None:
+    code = (
+        "import sys\n"
+        "def double(x):\n"
+        "    try:\n"
+        "        f = sys._getframe(1)\n"
+        "        return 'fuite'\n"
+        "    except PermissionError:\n"
+        "        pass\n"
+        "    try:\n"
+        "        raise ValueError\n"
+        "    except ValueError as e:\n"
+        "        try:\n"
+        "            e.__traceback__.tb_frame\n"
+        "            return 'fuite'\n"
+        "        except PermissionError:\n"
+        "            return x * 2\n"
+    )
+    assert run(code)["results"][0]["passed"] == 2
+
+
+def test_assert_raises_and_line_numbers_still_work() -> None:
+    from tek_executor import sandbox as sb
+    sb.detect_sandbox()
+    tests = ("import unittest\nimport pytest\nfrom calc import double\n"
+             "class T(unittest.TestCase):\n"
+             "    def test_raise(self):\n"
+             "        with self.assertRaises(ZeroDivisionError):\n            1 / 0\n"
+             "def test_err():\n    assert double(1) == 2\n"
+             "@pytest.mark.parametrize('a, b', [(1, 2), (2, 4)])\n"
+             "def test_p(a, b):\n    assert double(a) == b\n")
+    r = sb.execute_local({"language": "python", "student_filename": "calc.py",
+                          "student_code": "def double(x):\n    return x / 0\n",
+                          "test_files": [{"id": "t", "content": tests, "weight": 1, "visibility": "public"}],
+                          "limits": {"time_seconds": 3}})
+    rows = {t["name"]: t for t in r["results"][0]["tests"]}
+    assert rows["test_raise"]["outcome"] == "passed"
+    assert rows["test_err"]["outcome"] == "error" and "ligne 2" in rows["test_err"]["message"]
+    assert rows["test_p[0]"]["outcome"] == "error"

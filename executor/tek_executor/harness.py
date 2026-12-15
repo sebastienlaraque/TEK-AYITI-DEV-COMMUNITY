@@ -20,6 +20,7 @@ if sys.platform != "win32":  # rlimits : POSIX uniquement (sous Windows, les lim
 
 MAX_MSG = 300
 _MEM_HIT = {"flag": False}  # un MemoryError dans un test => statut global memory_limit
+_LINE: list = []  # student_line fournie par _install_audit_hook (seule à pouvoir lire les cadres d'une trace)
 
 
 # ------------------------------------------------------------------ limites & isolation applicative
@@ -69,20 +70,47 @@ _DENY_PREFIXES = (
     "os.startfile", "os.kill", "os.killpg", "os.putenv", "os.unsetenv", "pty.", "ctypes.", "_winapi.", "winreg.",
     "msvcrt.", "_posixsubprocess.", "webbrowser.", "urllib.Request", "http.client.", "ftplib.", "smtplib.",
     "imaplib.", "poplib.", "nntplib.", "telnetlib.", "sys.addaudithook", "sys.remote_exec", "mmap.",
+    # Introspection : le code étudiant ne doit atteindre ni les cadres d'appel du harnais (nonce, tests cachés),
+    # ni le hook lui-même (gc), ni lancer de fil d'exécution concurrent, ni tracer l'interpréteur.
+    "sys._getframe", "sys._current_frames", "sys._current_exceptions", "gc.get_objects", "gc.get_referrers",
+    "gc.get_referents", "sys.settrace", "sys.setprofile", "sys.monitoring", "_thread.start",
+    "cpython.PyInterpreterState_", "code.__new__", "function.__new__",
 )
 # Événements portant un chemin : autorisés seulement dans les dossiers permis
-_PATH_READ_EVENTS = {"os.listdir", "os.scandir", "glob.glob", "glob.glob/2", "os.chdir"}
-_PATH_WRITE_EVENTS = {"os.remove", "os.rmdir", "os.rename", "os.replace", "os.mkdir", "os.chmod", "os.chown",
-                      "os.link", "os.symlink", "os.truncate", "os.utime", "shutil.rmtree", "shutil.move",
-                      "shutil.copyfile", "shutil.copytree", "shutil.chown", "shutil.make_archive", "shutil.unpack_archive"}
+_PATH_READ_EVENTS = frozenset({"os.listdir", "os.scandir", "glob.glob", "glob.glob/2", "os.chdir"})
+_PATH_WRITE_EVENTS = frozenset({
+    "os.remove", "os.rmdir", "os.rename", "os.replace", "os.mkdir", "os.chmod", "os.chown", "os.link", "os.symlink",
+    "os.truncate", "os.utime", "shutil.rmtree", "shutil.move", "shutil.copyfile", "shutil.copytree", "shutil.chown",
+    "shutil.make_archive", "shutil.unpack_archive",
+})
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
+# Attributs qui mènent à un cadre d'appel ou à du bytecode (« object.__getattr__ ») : réservés au harnais.
+_FRAME_ATTRS = frozenset({"tb_frame", "gi_frame", "cr_frame", "ag_frame", "f_code", "__code__", "gi_code",
+                          "cr_code", "ag_code"})
 
 
-def _install_audit_hook(workdir: str) -> None:
+def _install_audit_hook(workdir: str):
     """Garde-fou irrévocable : le code de l'étudiant ne lit que son dossier et la bibliothèque Python,
-    n'écrit que dans son dossier, et n'a ni réseau, ni processus, ni ctypes. (Ajouté avant le code étudiant.)"""
+    n'écrit que dans son dossier, et n'a ni réseau, ni processus, ni ctypes, ni accès aux cadres d'appel.
+
+    Toutes les règles sont capturées dans la fermeture du hook (et non dans des variables globales que le code
+    étudiant pourrait modifier via « import __main__ »). Le hook n'est référencé nulle part ailleurs : sans gc ni
+    cadres d'appel, le code étudiant ne peut pas l'atteindre.
+
+    Renvoie student_line(exc, chemin) : seule fonction autorisée à parcourir les cadres d'une trace d'erreur
+    (pour donner le numéro de ligne du fichier de l'étudiant). Elle n'appelle aucun code Python modifiable.
+    Aucun cadre ni objet du harnais ne doit être rendu atteignable par le code étudiant.
+    """
+    import types
+
+    abspath, normcase, fsdecode, sep = os.path.abspath, os.path.normcase, os.fsdecode, os.sep
+    deny_prefixes, read_events, write_events = _DENY_PREFIXES, _PATH_READ_EVENTS, _PATH_WRITE_EVENTS
+    frame_attrs, write_flags = _FRAME_ATTRS, _WRITE_FLAGS
+    tb_type, exc_tb = types.TracebackType, BaseException.__traceback__.__get__
+    trusted = [False]  # vrai uniquement pendant student_line (aucun fil concurrent possible : threads refusés)
+
     def norm(p):  # opérations purement textuelles : aucun événement d'audit déclenché
-        return os.path.normcase(os.path.abspath(p))
+        return normcase(abspath(p))
 
     work = norm(workdir)
     read_roots = tuple({norm(p) for p in (workdir, sys.prefix, sys.base_prefix, sys.exec_prefix) if p})
@@ -92,28 +120,48 @@ def _install_audit_hook(workdir: str) -> None:
         if isinstance(path, int) or path is None:
             return True  # descripteur déjà ouvert
         try:
-            p = norm(os.fsdecode(path))
+            p = norm(fsdecode(path))
         except (TypeError, ValueError):
             return False
-        return p == devnull or any(p == r or p.startswith(r + os.sep) for r in roots)
+        return p == devnull or any(p == r or p.startswith(r + sep) for r in roots)
 
     def hook(event, args):
-        if event.startswith(_DENY_PREFIXES):
+        if event == "object.__getattr__":
+            if len(args) > 1 and args[1] in frame_attrs and not trusted[0]:
+                raise PermissionError("Cette opération est interdite dans l'environnement d'exécution.")
+            return
+        if event.startswith(deny_prefixes):
             raise PermissionError("Cette opération est interdite dans l'environnement d'exécution.")
         if event == "open":
             path, mode, flags = (tuple(args) + (None, None, None))[:3]
             writing = (isinstance(mode, str) and any(c in mode for c in "wax+")) or (
-                isinstance(flags, int) and flags & _WRITE_FLAGS)
+                isinstance(flags, int) and flags & write_flags)
             if not inside(path, (work,) if writing else read_roots):
                 raise PermissionError("Accès refusé : seuls les fichiers de ton dossier d'exercice sont accessibles.")
-        elif event in _PATH_READ_EVENTS:
+        elif event in read_events:
             if args and not inside(args[0], read_roots):
                 raise PermissionError("Accès refusé : seuls les fichiers de ton dossier d'exercice sont accessibles.")
-        elif event in _PATH_WRITE_EVENTS:
+        elif event in write_events:
             if any(isinstance(a, (str, bytes, os.PathLike)) and not inside(a, (work,)) for a in args):
                 raise PermissionError("Accès refusé : seuls les fichiers de ton dossier d'exercice sont modifiables.")
 
+    def student_line(exc, student_path):
+        if type(student_path) is not str or not isinstance(exc, BaseException):
+            return None  # aucun objet étudiant (__eq__ piégé…) ne doit s'exécuter pendant le parcours
+        tb = exc_tb(exc)  # descripteur C : une classe d'exception étudiante ne peut pas le détourner
+        line = None
+        trusted[0] = True
+        try:
+            while type(tb) is tb_type:
+                if tb.tb_frame.f_code.co_filename == student_path:
+                    line = tb.tb_lineno
+                tb = tb.tb_next
+        finally:
+            trusted[0] = False
+        return line if type(line) is int else None
+
     sys.addaudithook(hook)
+    return student_line
 
 
 class _Capped(io.TextIOBase):
@@ -146,14 +194,6 @@ class _Capped(io.TextIOBase):
 
 
 # ------------------------------------------------------------------ description des erreurs
-def _student_line(tb, student_path: str):
-    line = None
-    for fr in traceback.extract_tb(tb):
-        if fr.filename == student_path:
-            line = fr.lineno
-    return line
-
-
 def _short(text: str) -> str:
     lines = [line for line in str(text).strip().splitlines() if line.strip()][:3]
     out = " ".join(lines)
@@ -179,7 +219,7 @@ def _describe_error(exc: BaseException, student_path: str):
         _MEM_HIT["flag"] = True
     etype = type(exc).__name__
     msg = _short(f"{etype}: {exc}")
-    line = _student_line(exc.__traceback__, student_path)
+    line = _LINE[0](exc, student_path) if _LINE else None
     if line:
         msg += f" (ligne {line} de ton fichier)"
     return msg, _hint("error", etype, str(exc))
@@ -198,6 +238,86 @@ def _expected_names(tree: ast.Module) -> list[str]:
         elif isinstance(node, ast.ClassDef):
             names += [f"{node.name}.{n.name}" for n in node.body if isinstance(n, ast.FunctionDef) and n.name.startswith("test")]
     return names
+
+
+# ------------------------------------------------------------------ mini-module « pytest »
+def _install_mini_pytest() -> None:
+    """Même sous-ensemble que le harnais du navigateur (raises, approx, mark.parametrize, param, fail, skip).
+
+    Le vrai pytest n'est pas installé en production et, ici, il ne pourrait pas s'importer : il inspecte les cadres
+    d'appel, interdits au code chargé après le hook d'audit."""
+    import re
+    import types
+
+    class Failed(AssertionError):
+        pass
+
+    class Skipped(Exception):
+        pass
+
+    class _Raises:
+        def __init__(self, exc, match=None):
+            self.exc, self.match, self.value = exc, match, None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, et, ev, tb):
+            if et is None:
+                name = getattr(self.exc, "__name__", str(self.exc))
+                raise Failed(f"{name} attendue mais non levée")
+            if not issubclass(et, self.exc):
+                return False
+            if self.match and not re.search(self.match, str(ev)):
+                raise Failed(f"Message inattendu : {ev}")
+            self.value = ev
+            return True
+
+    class _Approx:
+        def __init__(self, expected, rel=1e-6, abs=1e-12):
+            self.expected, self.rel, self.abs = expected, rel, abs
+
+        def __eq__(self, other):
+            try:
+                return builtins_abs(other - self.expected) <= max(self.rel * builtins_abs(self.expected), self.abs)
+            except TypeError:
+                return False
+
+        def __repr__(self):
+            return f"approx({self.expected!r})"
+
+    builtins_abs = abs
+
+    class _MarkInfo:
+        def __init__(self, name, args, kwargs):
+            self.name, self.args, self.kwargs = name, args, kwargs
+
+    class _Mark:
+        def __getattr__(self, name):
+            def mark(*args, **kwargs):
+                if name != "parametrize" and len(args) == 1 and callable(args[0]) and not kwargs:
+                    return args[0]  # @pytest.mark.slow sans argument
+
+                def deco(fn):
+                    fn.pytestmark = [*getattr(fn, "pytestmark", []), _MarkInfo(name, args, kwargs)]
+                    return fn
+                return deco
+            return mark
+
+    class _Param:
+        def __init__(self, *values, **_kw):
+            self.values = values
+
+    def fail(msg=""):
+        raise Failed(msg)
+
+    def skip(msg=""):
+        raise Skipped(msg)
+
+    mod = types.ModuleType("pytest")
+    mod.raises, mod.approx, mod.mark, mod.param = _Raises, _Approx, _Mark(), _Param
+    mod.fail, mod.skip, mod.Failed, mod.Skipped = fail, skip, Failed, Skipped
+    sys.modules["pytest"] = mod
 
 
 # ------------------------------------------------------------------ exécution des tests
@@ -265,7 +385,27 @@ def _param_sets(fn):
     yield None, ()
 
 
-def _run_functions(ns, rows, student_path):
+def _arities(tree: ast.Module) -> dict[str, int]:
+    """Nombre de paramètres de chaque fonction de test, lu dans l'AST du fichier de test.
+
+    (inspect.signature lirait __code__, interdit par le hook d'audit une fois le code étudiant chargé.)"""
+    def count(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> int:
+        a = fn.args
+        return len(a.posonlyargs) + len(a.args) + len(a.kwonlyargs)
+
+    out: dict[str, int] = {}
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            out[node.name] = count(node)
+        elif isinstance(node, ast.ClassDef):
+            for m in node.body:
+                if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    static = any(isinstance(d, ast.Name) and d.id == "staticmethod" for d in m.decorator_list)
+                    out[f"{node.name}.{m.name}"] = count(m) - (0 if static else 1)
+    return out
+
+
+def _run_functions(ns, rows, student_path, arity):
     import inspect
 
     items = [(n, o) for n, o in ns.items() if n.startswith("test") and inspect.isfunction(o)]
@@ -280,7 +420,7 @@ def _run_functions(ns, rows, student_path):
     for name, fn in items:
         for idx, args in _param_sets(fn):
             label = name if idx is None else f"{name}[{idx}]"
-            needed = len(inspect.signature(fn).parameters) - len(args) if idx is not None else len(inspect.signature(fn).parameters)
+            needed = arity.get(name, 0) - len(args)
             if needed > 0:
                 rows.append(_row(label, "error", "Fixtures pytest non prises en charge par la plateforme."))
                 continue
@@ -354,7 +494,7 @@ def _run_tests(src: str, student_path: str) -> dict:
     for cls in [o for o in ns.values() if isinstance(o, type) and issubclass(o, unittest.TestCase) and o is not unittest.TestCase]:
         unittest.defaultTestLoader.loadTestsFromTestCase(cls).run(rec)
     rows.extend(rec.rows)
-    _run_functions(ns, rows, student_path)
+    _run_functions(ns, rows, student_path, _arities(tree))
     return {"status": "completed", "tests": rows}
 
 
@@ -393,7 +533,11 @@ def main() -> None:
     _block_dangerous()
     os.chdir(workdir)
     sys.path.insert(0, workdir)
-    _install_audit_hook(workdir)
+    # assertRaises nettoie les cadres de la trace (tb_frame) : sans objet ici, le processus meurt à la fin.
+    traceback.clear_frames = lambda tb: None
+    _install_mini_pytest()
+    _LINE.append(_install_audit_hook(workdir))
+    del raw  # le contenu des tests ne reste que dans les cadres d'appel, inaccessibles au code étudiant
     try:
         result = _run(src, modname, workdir)
     except MemoryError:

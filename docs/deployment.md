@@ -41,9 +41,9 @@ le démarrage (mot de passe refusé = avertissement dans les journaux) et n'affi
 | `DJANGO_SECRET_KEY` | générée | signature des sessions et des jetons |
 | `EXECUTOR_API_KEY` | générée | clé partagée Django ↔ service d'exécution |
 | `RENDER_EXTERNAL_HOSTNAME` | fournie par Render | `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` |
-| `SUPERADMIN_EMAIL` / `_NAME` / `_PASSWORD` | `render.yaml` | premier super administrateur |
+| `SUPERADMIN_EMAIL` / `_NAME` / `_PASSWORD` | `render.yaml` (e-mail saisi dans Render) | premier super administrateur |
 | `DJANGO_ALLOWED_HOSTS`, `FRONTEND_ORIGIN` | facultatives | domaine personnalisé (ex. `edulink.ht`) |
-| `MAX_CONCURRENT_RUNS`, `STRICT_SANDBOX` | `render.yaml` | limites du service d'exécution |
+| `MAX_CONCURRENT_RUNS`, `STRICT_SANDBOX` | `render.yaml` | limites du service d'exécution ; `STRICT_SANDBOX=1` : refus de démarrer sans isolation vérifiée (espaces de noms ou bubblewrap) |
 | `ANTHROPIC_API_KEY` | facultative, à ajouter à la main | active la « Fiche IA » (sinon : métadonnées déduites des tests, sans coût) |
 | `AI_METADATA_MODEL` / `_EFFORT` / `_MAX_TOKENS` | facultatives | défaut `claude-opus-5-5` / `low` / `4000` ; `claude-haiku-5-5` pour réduire encore le coût |
 
