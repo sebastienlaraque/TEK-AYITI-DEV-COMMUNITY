@@ -59,6 +59,8 @@ TEMPLATES = [  # admin Django et documentation de l'API (Swagger UI)
 ]
 
 # --- Admin Django (super administrateurs) : /django-admin/, fichiers statiques servis par WhiteNoise
+# Exposé seulement si DJANGO_ADMIN_ENABLED (vrai par défaut en développement, faux sur Render : audit R7).
+DJANGO_ADMIN_ENABLED = env.bool("DJANGO_ADMIN_ENABLED", default=True)
 STATIC_URL = "/django-static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 WHITENOISE_USE_FINDERS = True  # pas besoin de collectstatic en local

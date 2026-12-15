@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import admin
 from django.urls import URLPattern, URLResolver, include, path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
@@ -22,7 +23,8 @@ api_v1: list[URLPattern | URLResolver] = [
 
 urlpatterns = [
     path("api/v1/", include(api_v1)),
-    path("django-admin/", admin.site.urls),
+    # Admin Django : fermé en production (audit R7), ouvert seulement si DJANGO_ADMIN_ENABLED=1.
+    *([path("django-admin/", admin.site.urls)] if settings.DJANGO_ADMIN_ENABLED else []),
     # Toute autre adresse : l'application React (le routeur du navigateur affiche la bonne page)
     re_path(r"^(?!api/|django-admin/|django-static/).*$", spa_index, name="spa"),
 ]

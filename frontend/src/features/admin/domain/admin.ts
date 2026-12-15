@@ -11,6 +11,8 @@ export interface Dashboard {
   projectsPublished: number
   openReports: number
   dailySubmissions: { day: string; count: number }[]
+  /** /django-admin/ exposé par le serveur (fermé en production). */
+  djangoAdmin?: boolean
 }
 
 export interface ReportItem {

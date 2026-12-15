@@ -1,7 +1,8 @@
 from .base import *  # noqa: F403
-from .base import AUTH_COOKIES
+from .base import AUTH_COOKIES, env
 
 DEBUG = False
+DJANGO_ADMIN_ENABLED = env.bool("DJANGO_ADMIN_ENABLED", default=False)  # audit R7
 AUTH_COOKIES["SECURE"] = True
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True

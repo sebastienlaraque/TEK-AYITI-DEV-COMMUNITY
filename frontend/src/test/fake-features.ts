@@ -185,7 +185,7 @@ export function fakeAdmin(over: Partial<AdminRepository> = {}): AdminRepository 
   return {
     dashboard: async () => ({
       usersByRole: { student: 12, mentor: 2, admin: 1 }, usersByStatus: { active: 14, pending: 1 }, exercisesByStatus: { published: 5 },
-      submissionsTotal: 40, submissions7d: 9, averageScore7d: 72.5, activeToday: 6, onlineNow: 2, topics: 3, projectsPublished: 2, openReports: 1,
+      submissionsTotal: 40, submissions7d: 9, averageScore7d: 72.5, activeToday: 6, onlineNow: 2, topics: 3, projectsPublished: 2, openReports: 1, djangoAdmin: true,
       dailySubmissions: [{ day: '2026-01-01', count: 2 }, { day: '2026-01-02', count: 7 }],
     }),
     reports: async () => [{ id: 'r1', targetType: 'topic', targetId: 't1', reason: 'Spam', status: 'open', createdAt: '2026-01-01T00:00:00Z',
