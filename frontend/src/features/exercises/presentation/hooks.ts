@@ -86,14 +86,14 @@ export function useTimeTracking(w: Workspace | undefined, onLocked: () => void) 
 
 export function useRun() {
   const { exercises } = useDependencies()
-  return useMutation({ mutationFn: ({ w, code }: { w: Workspace; code: string }) => exercises.runLocally(w, code) })
+  return useMutation({ meta: { toast: false }, mutationFn: ({ w, code }: { w: Workspace; code: string }) => exercises.runLocally(w, code) })
 }
 
 export function useSubmit(exerciseId: string) {
   const { exercises } = useDependencies()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ code, final }: { code: string; final: boolean }) => exercises.submit(exerciseId, code, final),
+    meta: { toast: false }, mutationFn: ({ code, final }: { code: string; final: boolean }) => exercises.submit(exerciseId, code, final),
     onSuccess: (r) => {
       // mise à jour immédiate depuis la réponse (tentatives, meilleur score, historique, verrou)
       qc.setQueryData<Workspace>(exerciseKeys.workspace(exerciseId), (old) => old && {
@@ -115,7 +115,7 @@ export function useRemoveAllExercises() {
   const { exercises } = useDependencies()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: () => exercises.removeAll(),
+    meta: { toast: 'toast.deleted' }, mutationFn: () => exercises.removeAll(),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['exercises'] })
     },
@@ -136,7 +136,7 @@ export function useSaveExercise() {
   const { exercises } = useDependencies()
   const invalidate = useInvalidateManaged()
   return useMutation({
-    mutationFn: ({ id, version, input }: { id?: string; version?: number; input: ExerciseInput }) =>
+    meta: { toast: 'toast.saved' }, mutationFn: ({ id, version, input }: { id?: string; version?: number; input: ExerciseInput }) =>
       id && version ? exercises.update(id, version, input) : exercises.create(input),
     onSuccess: invalidate,
   })
@@ -153,11 +153,11 @@ export function useExerciseActions(id: string) {
   const invalidate = useInvalidateManaged()
   const opts = { onSuccess: invalidate }
   return {
-    setStatus: useMutation({ mutationFn: (s: ExerciseStatus) => exercises.setStatus(id, s), ...opts }),
-    setActive: useMutation({ mutationFn: (a: boolean) => exercises.setActive(id, a), ...opts }),
-    remove: useMutation({ mutationFn: () => exercises.remove(id), ...opts }),
-    verify: useMutation({ mutationFn: () => exercises.verifySolution(id) }),
-    addTest: useMutation({ mutationFn: (input: TestFileInput) => exercises.addTest(id, input), ...opts }),
+    setStatus: useMutation({ meta: { toast: 'toast.statusChanged' }, mutationFn: (s: ExerciseStatus) => exercises.setStatus(id, s), ...opts }),
+    setActive: useMutation({ meta: { toast: 'toast.statusChanged' }, mutationFn: (a: boolean) => exercises.setActive(id, a), ...opts }),
+    remove: useMutation({ meta: { toast: 'toast.deleted' }, mutationFn: () => exercises.remove(id), ...opts }),
+    verify: useMutation({ meta: { toast: false }, mutationFn: () => exercises.verifySolution(id) }),
+    addTest: useMutation({ meta: { toast: 'toast.saved' }, mutationFn: (input: TestFileInput) => exercises.addTest(id, input), ...opts }),
     updateTest: useMutation({ mutationFn: ({ testId, input }: { testId: string; input: Partial<TestFileInput> }) => exercises.updateTest(testId, input), ...opts }),
     removeTest: useMutation({ mutationFn: (testId: string) => exercises.removeTest(testId), ...opts }),
   }
@@ -177,5 +177,5 @@ export function useLive(id: string) {
 export function useReopen(exerciseId: string) {
   const { exercises } = useDependencies()
   const invalidate = useInvalidateManaged()
-  return useMutation({ mutationFn: (studentId: string) => exercises.reopen(exerciseId, studentId), onSuccess: invalidate })
+  return useMutation({ meta: { toast: 'toast.reopened' }, mutationFn: (studentId: string) => exercises.reopen(exerciseId, studentId), onSuccess: invalidate })
 }

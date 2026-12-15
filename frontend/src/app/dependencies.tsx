@@ -11,6 +11,8 @@ import { makeIdentityUseCases, type IdentityUseCases } from '@/features/identity
 import { httpIdentityRepository } from '@/features/identity/infrastructure/http-identity-repository'
 import { makeLearningUseCases, type LearningUseCases } from '@/features/learning/application/use-cases'
 import { httpLearningRepository } from '@/features/learning/infrastructure/http-learning-repository'
+import { makeNotificationsUseCases, type NotificationsUseCases } from '@/features/notifications/application/use-cases'
+import { httpNotificationsRepository } from '@/features/notifications/infrastructure/http-notifications-repository'
 import { makeProjectsUseCases, type ProjectsUseCases } from '@/features/projects/application/use-cases'
 import { httpProjectsRepository } from '@/features/projects/infrastructure/http-projects-repository'
 
@@ -22,6 +24,7 @@ export interface Dependencies {
   community: CommunityUseCases
   projects: ProjectsUseCases
   admin: AdminUseCases
+  notifications: NotificationsUseCases
 }
 
 export const defaultDependencies: Dependencies = {
@@ -31,6 +34,7 @@ export const defaultDependencies: Dependencies = {
   community: makeCommunityUseCases(httpCommunityRepository),
   projects: makeProjectsUseCases(httpProjectsRepository),
   admin: makeAdminUseCases(httpAdminRepository),
+  notifications: makeNotificationsUseCases(httpNotificationsRepository),
 }
 
 const DependenciesContext = createContext<Dependencies>(defaultDependencies)

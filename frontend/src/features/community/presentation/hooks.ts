@@ -51,7 +51,7 @@ export function useCreationRequestActions() {
   const qc = useQueryClient()
   const onSuccess = () => qc.invalidateQueries({ queryKey: ['community'] })
   return {
-    submit: useMutation({ mutationFn: (input: CommunityRequestInput) => community.submitRequest(input), onSuccess }),
+    submit: useMutation({ meta: { toast: 'toast.requestSent' }, mutationFn: (input: CommunityRequestInput) => community.submitRequest(input), onSuccess }),
     update: useMutation({ mutationFn: (v: { id: string; input: CommunityRequestInput }) => community.updateRequest(v.id, v.input), onSuccess }),
     decide: useMutation({ mutationFn: (v: { id: string; approve: boolean; reason?: string }) => community.decideCreation(v.id, v.approve, v.reason), onSuccess }),
   }
@@ -63,7 +63,7 @@ export function useCommunityActions() {
   const onSuccess = () => qc.invalidateQueries({ queryKey: ['community'] })
   return {
     save: useMutation({ mutationFn: (v: { id?: string; input: CommunityInput }) => community.saveCommunity(v.id, v.input), onSuccess }),
-    remove: useMutation({ mutationFn: (id: string) => community.deleteCommunity(id), onSuccess }),
+    remove: useMutation({ meta: { toast: 'toast.deleted' }, mutationFn: (id: string) => community.deleteCommunity(id), onSuccess }),
     join: useMutation({ mutationFn: (id: string) => community.join(id), onSuccess }),
     decide: useMutation({ mutationFn: (v: { id: string; userId: string; approve: boolean }) => community.decide(v.id, v.userId, v.approve), onSuccess }),
     setImage: useMutation({ mutationFn: (v: { id: string; dataUrl: string }) => community.setImage(v.id, v.dataUrl), onSuccess }),
@@ -92,12 +92,12 @@ export function useTopicActions(id: string) {
   const qc = useQueryClient()
   const onSuccess = () => qc.invalidateQueries({ queryKey: ['community'] })
   return {
-    remove: useMutation({ mutationFn: () => community.deleteTopic(id), onSuccess }),
+    remove: useMutation({ meta: { toast: 'toast.deleted' }, mutationFn: () => community.deleteTopic(id), onSuccess }),
     moderate: useMutation({ mutationFn: (c: { pinned?: boolean; locked?: boolean; hidden?: boolean }) => community.moderate(id, c), onSuccess }),
     solution: useMutation({ mutationFn: (replyId: string | null) => community.markSolution(id, replyId), onSuccess }),
-    reply: useMutation({ mutationFn: (body: string) => community.reply(id, body), onSuccess }),
+    reply: useMutation({ meta: { toast: 'toast.sent' }, mutationFn: (body: string) => community.reply(id, body), onSuccess }),
     editReply: useMutation({ mutationFn: (v: { id: string; body: string }) => community.editReply(v.id, v.body), onSuccess }),
-    deleteReply: useMutation({ mutationFn: (replyId: string) => community.deleteReply(replyId), onSuccess }),
+    deleteReply: useMutation({ meta: { toast: 'toast.deleted' }, mutationFn: (replyId: string) => community.deleteReply(replyId), onSuccess }),
     hideReply: useMutation({ mutationFn: (v: { id: string; hidden: boolean }) => community.hideReply(v.id, v.hidden), onSuccess }),
   }
 }
@@ -120,7 +120,7 @@ export function useSendMessage(exerciseId: string, studentId?: string) {
   const { community } = useDependencies()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (content: string) => community.send(exerciseId, content, studentId),
+    meta: { toast: 'toast.sent' }, mutationFn: (content: string) => community.send(exerciseId, content, studentId),
     onSuccess: () => qc.invalidateQueries({ queryKey: communityKeys.thread(exerciseId, studentId) }),
   })
 }
@@ -139,7 +139,7 @@ export function useUnread(enabled: boolean) {
 export function useReport() {
   const { community } = useDependencies()
   return useMutation({
-    mutationFn: (v: { targetType: 'topic' | 'reply' | 'project' | 'feedback'; targetId: string; reason: string }) =>
+    meta: { toast: 'toast.reported' }, mutationFn: (v: { targetType: 'topic' | 'reply' | 'project' | 'feedback'; targetId: string; reason: string }) =>
       community.report(v.targetType, v.targetId, v.reason),
   })
 }

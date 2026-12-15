@@ -162,5 +162,15 @@ const enExtra: ExtraMessages = {
       createFromGenerated: 'Create the exercise (draft)',
     },
   },
+  common: { close: 'Close' },
+  toast: {
+    done: 'Done.', saved: 'Changes saved.', deleted: 'Deleted.', statusChanged: 'Status updated.',
+    sent: 'Message sent.', reopened: 'New attempt granted to the student.', passwordChanged: 'Password changed.',
+    requestSent: 'Request sent.', reported: 'Report sent. Thank you!',
+  },
+  notifications: {
+    title: 'Notifications', open: 'Notifications', unread: '{{count}} unread', empty: 'No notifications yet.',
+    markAll: 'Mark all as read', error: 'Could not load notifications.',
+  },
 }
 export default enExtra

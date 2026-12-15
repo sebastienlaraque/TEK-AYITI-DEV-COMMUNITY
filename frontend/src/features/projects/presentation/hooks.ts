@@ -22,12 +22,12 @@ export function useProjectActions(id: string) {
   const qc = useQueryClient()
   const onSuccess = () => qc.invalidateQueries({ queryKey: ['projects'] })
   return {
-    remove: useMutation({ mutationFn: () => projects.remove(id), onSuccess }),
+    remove: useMutation({ meta: { toast: 'toast.deleted' }, mutationFn: () => projects.remove(id), onSuccess }),
     publish: useMutation({ mutationFn: (published: boolean) => projects.publish(id, published), onSuccess }),
     hide: useMutation({ mutationFn: (hidden: boolean) => projects.hide(id, hidden), onSuccess }),
     star: useMutation({ mutationFn: () => projects.star(id), onSuccess }),
-    addFeedback: useMutation({ mutationFn: (body: string) => projects.addFeedback(id, body), onSuccess }),
-    deleteFeedback: useMutation({ mutationFn: (feedbackId: string) => projects.deleteFeedback(feedbackId), onSuccess }),
+    addFeedback: useMutation({ meta: { toast: 'toast.sent' }, mutationFn: (body: string) => projects.addFeedback(id, body), onSuccess }),
+    deleteFeedback: useMutation({ meta: { toast: 'toast.deleted' }, mutationFn: (feedbackId: string) => projects.deleteFeedback(feedbackId), onSuccess }),
   }
 }
 
@@ -35,7 +35,7 @@ export function useSaveProject() {
   const { projects } = useDependencies()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, input }: { id?: string; input: ProjectInput }) => projects.save(id, input),
+    meta: { toast: 'toast.saved' }, mutationFn: ({ id, input }: { id?: string; input: ProjectInput }) => projects.save(id, input),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   })
 }

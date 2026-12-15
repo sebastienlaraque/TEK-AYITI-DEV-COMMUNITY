@@ -47,7 +47,7 @@ export function useImport() {
   const { admin } = useDependencies()
   const qc = useQueryClient()
   return {
-    preview: useMutation({ mutationFn: (s: ImportSource) => admin.preview(s) }),
+    preview: useMutation({ meta: { toast: false }, mutationFn: (s: ImportSource) => admin.preview(s) }),
     apply: useMutation({
       mutationFn: (v: { source: ImportSource; choices: Record<string, ImportChoice>; parentFolderId: string | null; publish: boolean }) =>
         admin.apply(v.source, v.choices, v.parentFolderId, v.publish),
@@ -59,11 +59,11 @@ export function useImport() {
 export function useExerciseMetadata() {
   const { admin } = useDependencies()
   return useMutation({
-    mutationFn: (v: { source: ImportSource; exercisePath?: string; force?: boolean }) => admin.metadata(v.source, v.exercisePath, v.force),
+    meta: { toast: false }, mutationFn: (v: { source: ImportSource; exercisePath?: string; force?: boolean }) => admin.metadata(v.source, v.exercisePath, v.force),
   })
 }
 
 export function useGenerate() {
   const { admin } = useDependencies()
-  return useMutation({ mutationFn: (v: { content: string; path: string; hidden: boolean }) => admin.generate(v.content, v.path, v.hidden) })
+  return useMutation({ meta: { toast: false }, mutationFn: (v: { content: string; path: string; hidden: boolean }) => admin.generate(v.content, v.path, v.hidden) })
 }

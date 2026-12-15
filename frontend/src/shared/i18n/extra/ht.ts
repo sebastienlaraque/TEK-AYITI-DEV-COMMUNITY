@@ -162,5 +162,15 @@ const htExtra: ExtraMessages = {
       createFromGenerated: 'Kreye egzèsis la (bouyon)',
     },
   },
+  common: { close: 'Fèmen' },
+  toast: {
+    done: 'Sa fèt.', saved: 'Chanjman yo anrejistre.', deleted: 'Efase.', statusChanged: 'Estati a mete ajou.',
+    sent: 'Mesaj la voye.', reopened: 'Etidyan an jwenn yon nouvo chans.', passwordChanged: 'Modpas la chanje.',
+    requestSent: 'Demann lan voye.', reported: 'Siyalman an voye. Mèsi !',
+  },
+  notifications: {
+    title: 'Notifikasyon', open: 'Notifikasyon', unread: '{{count}} poko li', empty: 'Pa gen notifikasyon pou kounye a.',
+    markAll: 'Make tout kòm li', error: 'Nou pa ka chaje notifikasyon yo.',
+  },
 }
 export default htExtra

@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 from shared.domain.errors import ValidationError
 from shared.interface.audit import audit
 from shared.interface.authentication import current_user_id
+from shared.interface.notify import notify, notify_role
 
 from ..domain.model import Actor
 from ..infrastructure import container
@@ -78,6 +79,9 @@ class ManageStatusView(APIView):
     def post(self, request: Request, exercise_id: UUID) -> Response:
         ex = container.manage().change_status(actor(request), exercise_id, valid(s.StatusIn, request)["status"])
         audit(request, f"exercise.{ex.status.value}", target_type="exercise", target_id=ex.id, detail=ex.title)
+        if ex.status.value == "published":
+            notify_role("student", "exercise.published", f"Nouvel exercice : {ex.title}", body=ex.short_description,
+                        link=f"/exercices/{ex.id}", request=request)
         return Response(s.exercise_manage(ex))
 
 
@@ -147,6 +151,9 @@ class ReopenView(APIView):
     @extend_schema(request=None, responses={200: dict})
     def post(self, request: Request, exercise_id: UUID, student_id: UUID) -> Response:
         ws = container.submissions().reopen(actor(request), exercise_id, student_id)
+        notify(student_id, "exercise.reopened", "Une nouvelle tentative vous a été accordée",
+               body="Votre professeur a rouvert l'exercice : vous pouvez soumettre à nouveau.",
+               link=f"/exercices/{exercise_id}", request=request)
         return Response({**s.workspace_state(ws), "extra_attempts": ws.extra_attempts})
 
 

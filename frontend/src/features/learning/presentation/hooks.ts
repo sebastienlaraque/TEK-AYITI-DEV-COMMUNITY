@@ -24,7 +24,7 @@ export function useFolderActions() {
     create: useMutation({ mutationFn: (v: { name: string; parentId: string | null }) => learning.createFolder(v.name, v.parentId), onSuccess }),
     rename: useMutation({ mutationFn: (v: { id: string; name: string }) => learning.renameFolder(v.id, v.name), onSuccess }),
     move: useMutation({ mutationFn: (v: { id: string; parentId: string | null }) => learning.moveFolder(v.id, v.parentId), onSuccess }),
-    remove: useMutation({ mutationFn: (id: string) => learning.deleteFolder(id), onSuccess }),
+    remove: useMutation({ meta: { toast: 'toast.deleted' }, mutationFn: (id: string) => learning.deleteFolder(id), onSuccess }),
     place: useMutation({ mutationFn: (v: { exerciseId: string; folderId: string | null }) => learning.placeExercise(v.exerciseId, v.folderId), onSuccess }),
   }
 }

@@ -14,13 +14,18 @@ from contexts.identity.infrastructure.avatar import process as process_image
 from shared.domain.actor import Actor
 from shared.interface.actor import actor_of
 from shared.interface.audit import audit
+from shared.interface.notify import notify
 
 from ..application.use_cases import CommunityInput, TopicInput
 from ..domain.model import Community, MembershipStatus, Message, Reply, Topic
 from ..domain.ports import Author
 from ..infrastructure import container
-from ..infrastructure.repositories import load_community_image
+from ..infrastructure.repositories import DjangoCommunityRepository, DjangoTopicRepository, load_community_image
 
+
+def _community_name(community_id: UUID) -> str:
+    c = DjangoCommunityRepository().get(community_id)
+    return c.name if c else "communauté"
 
 class MessageIn(serializers.Serializer):  # type: ignore[type-arg]
     content = serializers.CharField(max_length=4000, trim_whitespace=False)
@@ -126,7 +131,17 @@ class ThreadView(APIView):
         a = actor_of(request)
         data = valid(MessageIn, request)
         msg = container.conversations().send(a, exercise_id, data.get("student_id"), data["content"])
-        return Response(_message(msg, a, container.people.authors({a.id})), status=status.HTTP_201_CREATED)
+        me = container.people.authors({a.id})
+        ex = container.exercises.get(exercise_id)
+        if ex is not None:
+            # L'étudiant écrit → son professeur (auteur de l'exercice) ; un professeur/admin écrit → l'étudiant.
+            to_teacher = a.id == msg.student_id
+            name = me[a.id].full_name if a.id in me else "Quelqu'un"
+            notify(ex.author_id if to_teacher else msg.student_id, "message.new", f"Nouveau message de {name}",
+                   body=f"« {ex.title} » : {msg.content[:120]}",
+                   link=f"/messages/{ex.id}?etudiant={msg.student_id}" if to_teacher else f"/messages/{ex.id}",
+                   request=request)
+        return Response(_message(msg, a, me), status=status.HTTP_201_CREATED)
 
 
 class InboxView(APIView):
@@ -244,6 +259,10 @@ class ReplyListView(APIView):
     def post(self, request: Request, topic_id: UUID) -> Response:
         a = actor_of(request)
         r = container.forum().reply(a, topic_id, valid(ReplyIn, request)["body"])
+        t = DjangoTopicRepository().get(topic_id)
+        if t is not None:
+            notify(t.author_id, "topic.reply", f"Nouvelle réponse à « {t.title} »", body=r.body[:120],
+                   link=f"/communaute/{t.id}", request=request)
         return Response(_reply(r, a, container.people.authors({a.id})), status=status.HTTP_201_CREATED)
 
 
@@ -353,6 +372,8 @@ class CommunityMembersView(APIView):
     def post(self, request: Request, community_id: UUID) -> Response:
         user_id = container.communities().add_member(actor_of(request), community_id, valid(MemberIn, request)["email"])
         audit(request, "community.add_member", target_type="community", target_id=community_id, detail=str(user_id))
+        notify(user_id, "community.member", f"Vous avez été ajouté à la communauté « {_community_name(community_id)} »",
+               link=f"/communautes/{community_id}", request=request)
         return Response(_author(container.people.authors({user_id}).get(user_id)), status=status.HTTP_201_CREATED)
 
 
@@ -381,6 +402,9 @@ class CommunityDecisionView(APIView):
         result = container.communities().decide(actor_of(request), community_id, user_id, approve)
         audit(request, f"community.{'approve' if approve else 'reject'}", target_type="community",
               target_id=community_id, detail=str(user_id))
+        name = _community_name(community_id)
+        notify(user_id, "community.join", f"Demande d'adhésion {'acceptée' if approve else 'refusée'} : « {name} »",
+               link=f"/communautes/{community_id}" if approve else "/communautes", request=request)
         return Response({"membership_status": result.value})
 
 
@@ -427,6 +451,10 @@ class CommunityCreationDecisionView(APIView):
         c = container.communities().decide_creation(a, community_id, d["approve"], d["reason"])
         audit(request, f"community.request.{'approve' if d['approve'] else 'reject'}", target_type="community",
               target_id=c.id, detail=c.rejection_reason or c.name)
+        notify(c.created_by, "community.creation",
+               f"Communauté « {c.name} » {'acceptée' if d['approve'] else 'refusée'}",
+               body="" if d["approve"] else f"Motif : {c.rejection_reason}",
+               link=f"/communautes/{c.id}" if d["approve"] else "/communautes", request=request)
         return Response(_community(c, a, container.communities().get(a, c.id)[1]))
 
 

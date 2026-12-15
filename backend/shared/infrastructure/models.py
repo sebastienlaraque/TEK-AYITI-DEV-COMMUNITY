@@ -51,3 +51,26 @@ class AuditLog(models.Model):
 
     def __str__(self) -> str:
         return f"{self.created_at:%Y-%m-%d %H:%M} {self.actor_email} {self.action}"
+
+
+class Notification(models.Model):
+    """Notification d'un utilisateur (cloche) : ce qui le concerne et qu'il n'a pas fait lui-même.
+    Pas de clé étrangère : les comptes sont supprimés en douceur et les vieilles notifications purgées."""
+
+    id = models.BigAutoField(primary_key=True)
+    user_id = models.UUIDField()
+    kind = models.CharField(max_length=40)
+    title = models.CharField(max_length=200)
+    body = models.CharField(max_length=300, blank=True, default="")
+    link = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "shared_notification"
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["user_id", "-created_at"], name="shared_notif_user_idx"),
+                   models.Index(fields=["user_id", "read_at"], name="shared_notif_unread_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} · {self.kind}"

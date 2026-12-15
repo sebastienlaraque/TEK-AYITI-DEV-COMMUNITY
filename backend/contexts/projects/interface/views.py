@@ -12,11 +12,13 @@ from rest_framework.views import APIView
 from shared.domain.actor import Actor
 from shared.interface.actor import actor_of
 from shared.interface.audit import audit
+from shared.interface.notify import notify
 
 from ..application.use_cases import ProjectInput
 from ..domain.model import Feedback, Project
 from ..domain.ports import Owner
 from ..infrastructure import container
+from ..infrastructure.repositories import DjangoProjectRepository
 
 
 class ProjectIn(serializers.Serializer):  # type: ignore[type-arg]
@@ -141,6 +143,10 @@ class FeedbackListView(APIView):
     def post(self, request: Request, project_id: UUID) -> Response:
         a = actor_of(request)
         fb = container.projects().add_feedback(a, project_id, valid(FeedbackIn, request)["body"])
+        p = DjangoProjectRepository().get(project_id)
+        if p is not None:
+            notify(p.owner_id, "project.feedback", f"Nouveau retour sur votre projet « {p.title} »", body=fb.body[:120],
+                   link=f"/projets/{p.id}", request=request)
         return Response(_feedback(fb, a, container.people.owners({a.id})), status=status.HTTP_201_CREATED)
 
 

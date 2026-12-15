@@ -171,6 +171,16 @@ const frExtra = {
       review: 'À vérifier :', createFromGenerated: 'Créer l’exercice (brouillon)',
     },
   },
+  common: { close: 'Fermer' },
+  toast: {
+    done: 'C’est fait.', saved: 'Modifications enregistrées.', deleted: 'Supprimé.', statusChanged: 'Statut mis à jour.',
+    sent: 'Message envoyé.', reopened: 'Nouvelle tentative accordée à l’étudiant.', passwordChanged: 'Mot de passe modifié.',
+    requestSent: 'Demande envoyée.', reported: 'Signalement envoyé. Merci !',
+  },
+  notifications: {
+    title: 'Notifications', open: 'Notifications', unread: '{{count}} non lue(s)', empty: 'Aucune notification pour le moment.',
+    markAll: 'Tout marquer comme lu', error: 'Impossible de charger les notifications.',
+  },
 }
 export default frExtra
 export type ExtraMessages = typeof frExtra

@@ -17,6 +17,7 @@ from rest_framework.views import APIView
 from shared.interface.audit import audit
 from shared.interface.authentication import current_user_id, enforce_csrf
 from shared.interface.cookies import clear_auth_cookies, read_refresh_cookie, set_auth_cookies
+from shared.interface.notify import notify
 from shared.interface.permissions import IsAdmin
 
 from ..application.use_cases import LoginCommand, RegisterCommand, UpdateProfileCommand
@@ -24,6 +25,8 @@ from ..domain.otp import EmailNotVerified
 from ..infrastructure import avatar, container, tokens
 from ..infrastructure.public_profile import public_profile
 from . import serializers as s
+
+_ROLE_LABELS = {"student": "étudiant", "mentor": "professeur", "admin": "administrateur"}
 
 
 def _client_ip(request: Request) -> str:
@@ -190,6 +193,8 @@ class UserRoleView(APIView):
     def post(self, request: Request, user_id: UUID) -> Response:
         user = container.change_role().execute(current_user_id(request), user_id, _valid(s.RoleIn, request)["role"])
         audit(request, "user.role", target_type="user", target_id=user.id, detail=f"{user.email.value} -> {user.role.value}")
+        notify(user.id, "user.role", f"Votre rôle est maintenant : {_ROLE_LABELS[user.role.value]}",
+               body="Reconnectez-vous si certaines pages n'apparaissent pas encore.", link="/tableau-de-bord", request=request)
         return Response(s.user_to_dict(user))
 
 
@@ -200,6 +205,9 @@ class UserPasswordResetView(APIView):
     def post(self, request: Request, user_id: UUID) -> Response:
         user, password = container.admin_reset_password().execute(current_user_id(request), user_id)
         audit(request, "user.password_reset", target_type="user", target_id=user.id, detail=user.email.value)
+        notify(user.id, "user.password_reset", "Votre mot de passe a été réinitialisé par un administrateur",
+               body="Si vous n'êtes pas à l'origine de la demande, prévenez un administrateur.", link="/profil",
+               request=request)
         return Response({"temporary_password": password})  # affiché une seule fois ; jamais journalisé
 
 
@@ -211,6 +219,9 @@ class UserStatusView(APIView):
         user = container.change_status().execute(current_user_id(request), user_id, _valid(s.StatusIn, request)["status"])
         audit(request, "user.status", target_type="user", target_id=user.id,
               detail=f"{user.email.value} -> {user.status.value}")
+        if user.is_active:
+            notify(user.id, "user.active", "Votre compte est actif", body="Bienvenue sur TEK-AYITI DevCommunity !",
+                   link="/tableau-de-bord", request=request)
         return Response(s.user_to_dict(user))
 
 

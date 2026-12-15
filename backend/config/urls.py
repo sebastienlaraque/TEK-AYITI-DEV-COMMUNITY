@@ -2,11 +2,14 @@ from django.contrib import admin
 from django.urls import URLPattern, URLResolver, include, path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from shared.interface.notify import NotificationsReadView, NotificationsView
 from shared.interface.spa import spa_index
 from shared.interface.views import health
 
 api_v1: list[URLPattern | URLResolver] = [
     path("health/", health, name="health"),
+    path("notifications/", NotificationsView.as_view(), name="notifications"),
+    path("notifications/read/", NotificationsReadView.as_view(), name="notifications-read"),
     path("", include("contexts.identity.interface.urls")),
     path("", include("contexts.exercises.interface.urls")),
     path("", include("contexts.learning.interface.urls")),

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { useUnread } from '@/features/community/presentation/hooks'
+import { NotificationBell } from '@/features/notifications/presentation/notification-bell'
 import { hasRole } from '@/features/identity/domain/user'
 import { useCurrentUser, useLogout } from '@/features/identity/presentation/hooks'
 import { LANGUAGES, type Language } from '@/shared/i18n'
@@ -121,6 +122,7 @@ export function AppLayout() {
             <Controls />
             {user && (
               <>
+                <NotificationBell />
                 <NavLink
                   to="/profil"
                   aria-label={`${t('nav.profile')} (${user.fullName})`}
@@ -138,10 +140,11 @@ export function AppLayout() {
               </>
             )}
           </div>
+          {user && <NotificationBell className="ml-auto lg:hidden" />}
           <Button
             variant="onDark"
             size="sm"
-            className="ml-auto lg:hidden"
+            className={cn('lg:hidden', !user && 'ml-auto')}
             aria-label={t('nav.menu')}
             aria-expanded={mobileNavOpen}
             aria-controls="menu-mobile"
