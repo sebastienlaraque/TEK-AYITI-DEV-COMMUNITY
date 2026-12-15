@@ -153,3 +153,21 @@ def test_assert_raises_and_line_numbers_still_work() -> None:
     assert rows["test_raise"]["outcome"] == "passed"
     assert rows["test_err"]["outcome"] == "error" and "ligne 2" in rows["test_err"]["message"]
     assert rows["test_p[0]"]["outcome"] == "error"
+
+
+def test_patching_the_test_framework_is_detected() -> None:
+    """Audit E1 : remplacer assertEqual (ou une fonction du harnais) pour tout réussir donne un refus, pas 100 %."""
+    from tek_executor import sandbox as sb
+    sb.detect_sandbox()
+    tests = ("import unittest\nfrom calc import double\n"
+             "class T(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(double(2), 4)\n")
+    for code in (
+        "import unittest\nunittest.TestCase.assertEqual = lambda *a, **k: None\ndef double(x):\n    return 0\n",
+        "import unittest\nfor c in unittest.TestResult.__subclasses__():\n"
+        "    if c.__name__ == '_Rec':\n        c.addFailure = c.addSuccess\n"
+        "def double(x):\n    return 0\n",
+    ):
+        r = sb.execute_local({"language": "python", "student_filename": "calc.py", "student_code": code,
+                              "test_files": [{"id": "t", "content": tests, "weight": 1, "visibility": "hidden"}],
+                              "limits": {"time_seconds": 3}})
+        assert r["results"][0]["passed"] == 0 and r["status"] == "runtime_error"

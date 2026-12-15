@@ -519,6 +519,44 @@ def _run(src: str, modname: str, workdir: str) -> dict:
     return result
 
 
+def _tamper_guard():
+    """Photographie l'environnement de correction AVANT le code étudiant ; renvoie une fonction qui dit s'il a
+    été modifié (méthodes de unittest, du harnais ou du mini-pytest, fonctions natives remplacées…).
+
+    Le code étudiant tourne dans le même interpréteur que les tests : il peut remplacer
+    unittest.TestCase.assertEqual ou une fonction du harnais pour que tout « réussisse ». On ne peut pas
+    l'empêcher ici, mais on le détecte : la note est alors refusée (audit E1). La fonction renvoyée et sa
+    photographie restent dans les variables locales de main(), hors de portée du code étudiant."""
+    import builtins
+
+    watched = [vars(builtins), globals(), vars(unittest), vars(unittest.case), vars(unittest.result),
+               vars(unittest.TestCase), vars(unittest.TestResult), vars(_Rec), vars(sys.modules["pytest"]),
+               vars(ast), vars(json), vars(json.encoder), vars(io)]
+    watched += [vars(v) for v in list(vars(sys.modules["pytest"]).values()) if isinstance(v, type)]
+    # Références natives capturées maintenant : le code étudiant ne peut plus les remplacer pour nous tromper.
+    size, missing = len, object()
+    snapshot = [(d, d.get, list(d.items())) for d in watched]  # d.get : méthode native liée à ce dictionnaire
+    mods = sys.modules
+    names = ("unittest", "unittest.case", "unittest.result", "pytest", "json", "json.encoder", "ast", "io",
+             "builtins")
+    mods_get = mods.get
+    before = [(n, mods_get(n)) for n in names]
+
+    def tampered() -> bool:
+        for d, get, items in snapshot:
+            if size(d) != size(items):
+                return True
+            for key, value in items:
+                if get(key, missing) is not value:
+                    return True
+        for n, m in before:
+            if m is not None and mods_get(n, missing) is not m:
+                return True
+        return False
+
+    return tampered
+
+
 def main() -> None:
     workdir, modname, tpath, mem_mb, cpu_s, out_limit = sys.argv[1:7]
     with open(tpath, encoding="utf-8") as f:
@@ -537,6 +575,11 @@ def main() -> None:
     traceback.clear_frames = lambda tb: None
     _install_mini_pytest()
     _LINE.append(_install_audit_hook(workdir))
+    try:
+        tampered = _tamper_guard()  # après le hook : la photographie inclut l'état final du harnais
+    except Exception:
+        def tampered() -> bool:  # photographie impossible : on refuse plutôt que de noter à l'aveugle
+            return True
     del raw  # le contenu des tests ne reste que dans les cadres d'appel, inaccessibles au code étudiant
     try:
         result = _run(src, modname, workdir)
@@ -544,6 +587,10 @@ def main() -> None:
         result = {"status": "memory_limit", "message": "Mémoire dépassée.", "tests": []}
     except BaseException as e:
         result = {"status": "runtime_error", "message": _short(f"{type(e).__name__}: {e}"), "tests": []}
+    if tampered():
+        result = {"status": "runtime_error", "tests": [],
+                  "message": "Ton code a modifié l'environnement de correction (unittest, pytest ou fonctions "
+                             "natives) : résultat refusé."}
     result["stdout"] = cap.getvalue()[:8000]
     result["stdout_truncated"] = cap.truncated or cap.size > 8000
     try:
