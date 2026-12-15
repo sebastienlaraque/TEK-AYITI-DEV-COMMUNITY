@@ -27,7 +27,7 @@ export function LoginPage() {
     // Adresse jamais confirmée : un nouveau code vient d'être envoyé, on passe à sa saisie.
     onError: (e) => {
       if (e instanceof ApiError && e.code === 'email_not_verified') {
-        navigate(`/verifier-email?email=${encodeURIComponent(values.email.trim().toLowerCase())}`)
+        navigate('/verifier-email', { state: { email: values.email.trim().toLowerCase() } })
       }
     },
   }))

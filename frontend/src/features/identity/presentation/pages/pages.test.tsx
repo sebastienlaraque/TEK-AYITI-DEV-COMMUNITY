@@ -82,7 +82,8 @@ describe('identity pages', () => {
     await userEvent.type(screen.getByLabelText(/^mot de passe$/i), PASSWORD)
     await userEvent.click(screen.getByRole('button', { name: /se connecter/i }))
     expect(await screen.findByRole('heading', { name: /vérifiez votre adresse/i })).toBeInTheDocument()
-    expect(router.state.location.search).toBe('?email=ana%40example.com')
+    expect(router.state.location.search).toBe('') // l'adresse ne doit jamais apparaître dans l'URL
+    expect(screen.getByLabelText(/adresse e-mail/i)).toHaveValue('ana@example.com')
   })
 
   it('resets a forgotten password with the emailed code', async () => {
