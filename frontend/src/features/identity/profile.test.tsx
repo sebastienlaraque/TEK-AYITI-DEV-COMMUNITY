@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { featureDeps } from '@/test/fake-features'
-import { FakeIdentityRepository, makeUser, OTP, PASSWORD } from '@/test/fake-identity'
+import { FakeIdentityRepository, makeUser, PASSWORD } from '@/test/fake-identity'
 import { renderApp } from '@/test/render'
 
 describe('profile, avatar, public profile and dashboard', () => {
@@ -43,17 +43,14 @@ describe('profile, avatar, public profile and dashboard', () => {
 
   it('tells a pending registrant to wait for approval', async () => {
     const repo = new FakeIdentityRepository()
-    // Inscriptions soumises à approbation : l'adresse est vérifiée, mais aucune session n'est ouverte.
-    repo.verifyEmail = async (email) => makeUser({ email, fullName: 'Jean Baptiste', status: 'pending' })
+    repo.requiresApproval = true  // inscriptions soumises à approbation : aucune session n'est ouverte
     const { router } = renderApp('/inscription', repo, undefined, featureDeps())
     await userEvent.type(await screen.findByLabelText(/nom complet/i), 'Jean Baptiste')
     await userEvent.type(screen.getByLabelText(/adresse e-mail/i), 'jean@example.com')
     await userEvent.type(screen.getByLabelText(/^mot de passe$/i), PASSWORD)
     await userEvent.click(screen.getByRole('button', { name: /créer mon compte/i }))
-    await userEvent.type(await screen.findByLabelText(/code reçu par e-mail/i), OTP)
-    await userEvent.click(screen.getByRole('button', { name: /vérifier et continuer/i }))
-    expect(await screen.findByText(/doit encore être validée par un administrateur/i)).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/verifier-email')
+    expect(await screen.findByText(/un administrateur doit le valider/i)).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/inscription')
     expect(repo.current).toBeNull()
   })
 })

@@ -1,7 +1,5 @@
-import re
 
 import pytest
-from django.core import mail
 
 from contexts.admin_content.tests.unit.test_generation import demo_files
 from contexts.exercises.infrastructure import container as exercises_container
@@ -54,10 +52,7 @@ def test_dashboard_settings_audit_and_registration_approval(login_as, client) ->
         "require_registration_approval": True}
     r = client.post("/api/v1/auth/register/", {"email": "new@example.com", "full_name": "Nouvel Étudiant",
                                                "password": "Kokoye-Lanmè-2026!"}, format="json")
-    assert r.status_code == 201 and "tek_access" not in r.cookies
-    code = re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)  # type: ignore[union-attr]
-    r = client.post("/api/v1/auth/verify-email/", {"email": "new@example.com", "code": code}, format="json")
-    assert r.status_code == 200 and r.json()["pending"] and "tek_access" not in r.cookies  # adresse OK, en attente
+    assert r.status_code == 201 and r.json()["pending"] and "tek_access" not in r.cookies  # en attente d'approbation
     assert client.get("/api/v1/me/").status_code in (401, 403)
 
     audit = admin.get("/api/v1/admin/audit/?action=settings").json()

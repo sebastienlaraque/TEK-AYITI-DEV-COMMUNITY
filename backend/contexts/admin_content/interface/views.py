@@ -3,6 +3,7 @@
 from typing import Any
 from uuid import UUID
 
+from django.conf import settings
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.request import Request
@@ -96,7 +97,8 @@ class DashboardView(APIView):
     @extend_schema(responses={200: dict})
     def get(self, request: Request) -> Response:
         d = container.platform().dashboard(actor_of(request))
-        return Response({**d.__dict__, "daily_submissions": [{"day": day, "count": n} for day, n in d.daily_submissions]})
+        return Response({**d.__dict__, "daily_submissions": [{"day": day, "count": n} for day, n in d.daily_submissions],
+                         "django_admin": settings.DJANGO_ADMIN_ENABLED})
 
 
 class AuditView(APIView):

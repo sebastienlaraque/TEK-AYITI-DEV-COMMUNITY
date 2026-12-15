@@ -5,7 +5,6 @@ from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models
 from django.db.models.functions import Lower
-from django.utils import timezone
 
 
 class UserManager(BaseUserManager["User"]):
@@ -52,9 +51,6 @@ class User(AbstractBaseUser, PermissionsMixin):
     # portent la version (« sv ») et ceux d'une version antérieure sont refusés tout de suite (audit F3).
     session_version = models.PositiveIntegerField(default=0, editable=False)
     deleted_at = models.DateTimeField(null=True, blank=True, editable=False)  # suppression douce
-    # Adresse confirmée par code OTP. Par défaut « maintenant » : seuls les comptes créés par l'inscription
-    # publique démarrent à NULL (le dépôt l'impose) ; comptes existants, admins et superadmin restent valides.
-    email_verified_at = models.DateTimeField(null=True, blank=True, default=timezone.now)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -99,28 +95,3 @@ class LoginFailure(models.Model):
 
     def __str__(self) -> str:
         return self.key
-
-
-class EmailOtp(models.Model):
-    """Code à usage unique envoyé par e-mail. Seule l'empreinte HMAC est stockée, jamais le code."""
-
-    PURPOSES = (("verify_email", "Vérification de l'adresse"), ("password_reset", "Mot de passe oublié"))
-
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="email_otps")
-    purpose = models.CharField(max_length=20, choices=PURPOSES)
-    code_hash = models.CharField(max_length=128)
-    attempts = models.PositiveSmallIntegerField(default=0)
-    created_at = models.DateTimeField()
-    expires_at = models.DateTimeField()
-
-    class Meta:
-        db_table = "identity_email_otp"
-        constraints = [
-            models.UniqueConstraint(fields=["user", "purpose"], name="identity_email_otp_one_per_purpose"),
-            models.CheckConstraint(condition=models.Q(purpose__in=["verify_email", "password_reset"]),
-                                   name="identity_email_otp_purpose_valid"),
-        ]
-
-    def __str__(self) -> str:
-        return f"{self.user_id} · {self.purpose}"

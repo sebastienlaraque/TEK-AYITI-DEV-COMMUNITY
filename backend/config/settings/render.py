@@ -2,7 +2,6 @@
 
 Variables attendues (render.yaml) : DATABASE_URL, DJANGO_SECRET_KEY, EXECUTOR_API_KEY, RENDER_EXTERNAL_HOSTNAME
 (fournie par Render), et facultativement DJANGO_ALLOWED_HOSTS / FRONTEND_ORIGIN pour un domaine personnalisé.
-Envoi réel des codes OTP : EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, DEFAULT_FROM_EMAIL (voir base.py).
 """
 
 import os
@@ -11,6 +10,8 @@ from .base import *  # noqa: F403
 from .base import AUTH_COOKIES, env
 
 DEBUG = False
+# /django-admin/ fermé sur Internet (audit R7) ; DJANGO_ADMIN_ENABLED=1 le rouvre le temps d'une intervention.
+DJANGO_ADMIN_ENABLED = env.bool("DJANGO_ADMIN_ENABLED", default=False)
 _render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME", "")
 ALLOWED_HOSTS = [h for h in [_render_host, *env.list("DJANGO_ALLOWED_HOSTS", default=[])] if h]
 FRONTEND_ORIGIN = env("FRONTEND_ORIGIN", default=f"https://{_render_host}" if _render_host else "")

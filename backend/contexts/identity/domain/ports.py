@@ -4,7 +4,6 @@ from typing import Protocol
 from uuid import UUID
 
 from .model import Email, Role, User
-from .otp import OtpChallenge, OtpPurpose
 from .throttle import FailureCounter
 
 
@@ -40,29 +39,3 @@ class PasswordHasher(Protocol):
 class SessionRevoker(Protocol):
     def revoke_all(self, user_id: UUID) -> None: ...
 
-
-class OtpRepository(Protocol):
-    def get(self, user_id: UUID, purpose: OtpPurpose) -> OtpChallenge | None: ...
-    def replace(self, challenge: OtpChallenge) -> None:
-        """Remplace le code actif de ce compte pour cet usage (un seul à la fois)."""
-        ...
-    def save_attempts(self, challenge: OtpChallenge) -> None: ...
-    def delete(self, user_id: UUID, purpose: OtpPurpose) -> None: ...
-
-
-class OtpCodes(Protocol):
-    def generate(self) -> str: ...
-    def digest(self, code: str) -> str: ...
-    def matches(self, code: str, code_hash: str) -> bool:
-        """Comparaison en temps constant."""
-        ...
-
-
-class Notifier(Protocol):
-    def send_otp(self, email: Email, full_name: str, purpose: OtpPurpose, code: str) -> bool:
-        """Envoie le code ; renvoie False si l'envoi a échoué (jamais d'exception)."""
-        ...
-
-    def send_account_exists(self, email: Email, full_name: str) -> bool:
-        """Prévient le titulaire qu'une inscription a été tentée avec son adresse (False si l'envoi échoue)."""
-        ...

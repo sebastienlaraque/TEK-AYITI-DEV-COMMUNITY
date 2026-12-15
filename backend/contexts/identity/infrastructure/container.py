@@ -7,18 +7,13 @@ from shared.infrastructure.audit import registration_requires_approval
 
 from ..application import use_cases as uc
 from ..domain.throttle import ThrottlePolicy
-from .adapters import DjangoPasswordHasher, EmailNotifier, HmacOtpCodes, JwtSessionRevoker
-from .repositories import DjangoFailureCounterRepository, DjangoOtpRepository, DjangoUserRepository
+from .adapters import DjangoPasswordHasher, JwtSessionRevoker
+from .repositories import DjangoFailureCounterRepository, DjangoUserRepository
 
 users = DjangoUserRepository()
 hasher = DjangoPasswordHasher()
 revoker = JwtSessionRevoker()
 uow = DjangoUnitOfWork()
-
-
-def _otp() -> uc.OtpService:
-    return uc.OtpService(DjangoOtpRepository(), HmacOtpCodes(), EmailNotifier(), SystemClock(),
-                         DjangoFailureCounterRepository())
 
 
 def _policy() -> ThrottlePolicy:
@@ -30,16 +25,7 @@ def _policy() -> ThrottlePolicy:
 
 
 def register() -> uc.RegisterUser:
-    return uc.RegisterUser(users, hasher, uow, _otp(), registration_requires_approval,
-                           verify_email=settings.EMAIL_VERIFICATION)
-
-
-def request_email_verification() -> uc.RequestEmailVerification:
-    return uc.RequestEmailVerification(users, _otp(), uow)
-
-
-def verify_email() -> uc.VerifyEmail:
-    return uc.VerifyEmail(users, _otp(), uow)
+    return uc.RegisterUser(users, hasher, uow, registration_requires_approval)
 
 
 def authenticate() -> uc.AuthenticateUser:
@@ -56,14 +42,6 @@ def update_profile() -> uc.UpdateProfile:
 
 def change_password() -> uc.ChangePassword:
     return uc.ChangePassword(users, hasher, revoker, uow)
-
-
-def request_password_reset() -> uc.RequestPasswordReset:
-    return uc.RequestPasswordReset(users, _otp(), uow, enabled=settings.PASSWORD_SELF_RESET)
-
-
-def reset_password() -> uc.ResetPassword:
-    return uc.ResetPassword(users, _otp(), hasher, revoker, uow, enabled=settings.PASSWORD_SELF_RESET)
 
 
 def admin_reset_password() -> uc.AdminResetPassword:

@@ -59,6 +59,8 @@ TEMPLATES = [  # admin Django et documentation de l'API (Swagger UI)
 ]
 
 # --- Admin Django (super administrateurs) : /django-admin/, fichiers statiques servis par WhiteNoise
+# Exposé seulement si DJANGO_ADMIN_ENABLED (vrai par défaut en développement, faux sur Render : audit R7).
+DJANGO_ADMIN_ENABLED = env.bool("DJANGO_ADMIN_ENABLED", default=True)
 STATIC_URL = "/django-static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 WHITENOISE_USE_FINDERS = True  # pas besoin de collectstatic en local
@@ -114,11 +116,13 @@ REST_FRAMEWORK = {
     "UNAUTHENTICATED_USER": None,
     "DEFAULT_THROTTLE_CLASSES": ["shared.interface.throttles.ApiUserThrottle"],
 }
+# Cache partagé dans PostgreSQL : les limites de débit (DRF) valent pour tous les processus et toutes les
+# instances, pas seulement pour le processus qui a reçu la requête. Table créée par la migration shared 0004.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "django_cache"}}
 # Limites de débit (audit R3, R5). Une école peut partager une seule IP : rester large par IP.
 THROTTLE_RATES = {
     "api": env("THROTTLE_API", default="3000/hour"),
     "signup": env("THROTTLE_SIGNUP", default="30/hour"),
-    "email_code": env("THROTTLE_EMAIL_CODE", default="30/hour"),
     "submit": env("THROTTLE_SUBMIT", default="60/hour"),
 }
 SPECTACULAR_SETTINGS = {
@@ -176,24 +180,6 @@ LOGIN_THROTTLE = {"email": 5, "account": 50, "ip": 30, "window_minutes": 15, "lo
 # Render : client → Cloudflare → proxy Render → Django, voir config/settings/render.py.
 TRUSTED_PROXY_HOPS = env.int("TRUSTED_PROXY_HOPS", default=0)
 DEMO_PASSWORD = env("DEMO_PASSWORD", default="")
-# E-mails (codes OTP). Sans EMAIL_HOST, ils sont seulement écrits dans les logs (développement).
-# Production : EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD (secret) et DEFAULT_FROM_EMAIL dans l'environnement.
-EMAIL_HOST = env("EMAIL_HOST", default="")
-EMAIL_BACKEND = (
-    "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST else "django.core.mail.backends.console.EmailBackend"
-)
-EMAIL_PORT = env.int("EMAIL_PORT", default=587)
-EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
-EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
-EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=EMAIL_PORT == 465)
-EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=not EMAIL_USE_SSL)
-EMAIL_TIMEOUT = 15
-DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="TEK-AYITI DevCommunity <no-reply@tekayiti.local>")
-# Code OTP à l'inscription : actif dès que l'envoi d'e-mails est configuré (sinon personne ne recevrait son code).
-EMAIL_VERIFICATION = env.bool("EMAIL_VERIFICATION", default=bool(EMAIL_HOST))
-# « Mot de passe oublié » en libre-service (code par e-mail). Désactivé pour l'instant : seul un administrateur
-# réinitialise un mot de passe (Administration > Utilisateurs).
-PASSWORD_SELF_RESET = env.bool("PASSWORD_SELF_RESET", default=False)
 
 LOGGING = {
     "version": 1,

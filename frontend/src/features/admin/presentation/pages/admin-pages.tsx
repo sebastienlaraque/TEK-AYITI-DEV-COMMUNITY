@@ -49,7 +49,7 @@ export function AdminDashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={t('admin.dashboard.title')} intro={t('dashboard.adminIntro')}
-        actions={<Button asChild variant="outline"><a href="/django-admin/"><ExternalLink className="size-4" aria-hidden />{t('admin.djangoAdmin')}</a></Button>} />
+        actions={dash.data?.djangoAdmin && <Button asChild variant="outline"><a href="/django-admin/"><ExternalLink className="size-4" aria-hidden />{t('admin.djangoAdmin')}</a></Button>} />
       {dash.isPending ? <LoadingState /> : dash.isError ? <ErrorState message={errorMessage(dash.error, t)} onRetry={() => void dash.refetch()} /> : (
         <>
           {dash.data.openReports > 0 && (
@@ -173,6 +173,7 @@ export function SettingsPage() {
   const { t } = useTranslation()
   const settings = useSettings()
   const save = useSaveSettings()
+  const dash = useDashboard()
   if (settings.isPending) return <LoadingState />
   if (settings.isError) return <ErrorState message={errorMessage(settings.error, t)} onRetry={() => void settings.refetch()} />
   return (
@@ -191,11 +192,11 @@ export function SettingsPage() {
         {save.isSuccess && <Alert tone="success">{t('common.saved')}</Alert>}
         {save.isError && <Alert tone="error">{errorMessage(save.error, t)}</Alert>}
       </Card>
-      <Card className="space-y-2">
+      {dash.data?.djangoAdmin && <Card className="space-y-2">
         <CardTitle>{t('admin.djangoAdmin')}</CardTitle>
         <p className="text-sm text-muted-foreground">{t('admin.djangoAdminHelp')}</p>
         <Button asChild variant="outline"><a href="/django-admin/"><ExternalLink className="size-4" aria-hidden />/django-admin/</a></Button>
-      </Card>
+      </Card>}
     </div>
   )
 }

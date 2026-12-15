@@ -3,7 +3,6 @@
 from typing import Any
 from uuid import UUID
 
-from django.conf import settings
 from django.http import HttpResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -20,10 +19,9 @@ from shared.interface.authentication import current_user_id, enforce_csrf
 from shared.interface.cookies import clear_auth_cookies, read_refresh_cookie, set_auth_cookies
 from shared.interface.notify import notify
 from shared.interface.permissions import IsAdmin
-from shared.interface.throttles import EmailCodeThrottle, SignupThrottle
+from shared.interface.throttles import SignupThrottle
 
 from ..application.use_cases import LoginCommand, RegisterCommand, UpdateProfileCommand
-from ..domain.otp import EmailNotVerified
 from ..infrastructure import avatar, container, tokens
 from ..infrastructure.public_profile import public_profile
 from . import serializers as s
@@ -63,15 +61,11 @@ class CsrfView(PublicView):
 class RegisterView(PublicView):
     throttle_classes = [SignupThrottle]
 
-    @extend_schema(request=s.RegisterIn, responses={201: s.RegisterOut})
+    @extend_schema(request=s.RegisterIn, responses={201: s.UserOut})
     def post(self, request: Request) -> Response:
-        """Crée le compte et envoie un code à l'adresse saisie ; aucune session avant la saisie du code."""
+        """Crée le compte (sans code par e-mail) et ouvre la session, sauf si l'inscription attend une approbation."""
         result = container.register().execute(RegisterCommand(**_valid(s.RegisterIn, request)))
-        if result.verification_required:
-            return Response({"email": result.user.email.value, "verification_required": True,
-                             "code_sent": result.code_sent}, status=status.HTTP_201_CREATED)
-        # Envoi d'e-mails non configuré : pas de code, comportement d'origine (session immédiate ou attente).
-        body = {**s.user_to_dict(result.user), "verification_required": False}
+        body = s.user_to_dict(result.user)
         if not result.user.is_active:  # inscriptions soumises à approbation : pas de session avant validation
             return Response({**body, "pending": True}, status=status.HTTP_201_CREATED)
         response = Response(body, status=status.HTTP_201_CREATED)
@@ -79,43 +73,11 @@ class RegisterView(PublicView):
         return response
 
 
-class AuthOptionsView(PublicView):
-    @extend_schema(responses={200: None})
-    def get(self, request: Request) -> Response:
-        return Response({"self_password_reset": settings.PASSWORD_SELF_RESET})
-
-
-class VerifyEmailView(PublicView):
-    @extend_schema(request=s.VerifyEmailIn, responses={200: s.UserOut})
-    def post(self, request: Request) -> Response:
-        data = _valid(s.VerifyEmailIn, request)
-        user = container.verify_email().execute(data["email"], data["code"])
-        if not user.is_active:  # inscriptions soumises à approbation : pas de session avant validation
-            return Response({**s.user_to_dict(user), "pending": True})
-        response = Response(s.user_to_dict(user))
-        set_auth_cookies(response, *tokens.issue_tokens(user.id))
-        return response
-
-
-class ResendVerificationView(PublicView):
-    throttle_classes = [EmailCodeThrottle]
-
-    @extend_schema(request=s.ResetRequestIn, responses={202: None})
-    def post(self, request: Request) -> Response:
-        container.request_email_verification().execute(_valid(s.ResetRequestIn, request)["email"])
-        return Response(status=status.HTTP_202_ACCEPTED)  # identique que le compte existe ou non
-
-
 class LoginView(PublicView):
     @extend_schema(request=s.LoginIn, responses={200: s.UserOut})
     def post(self, request: Request) -> Response:
         data = _valid(s.LoginIn, request)
-        try:
-            user = container.authenticate().execute(LoginCommand(ip=_client_ip(request), **data))
-        except EmailNotVerified:
-            # Bon mot de passe mais adresse non confirmée : un nouveau code part (au plus un par minute).
-            container.request_email_verification().execute(data["email"])
-            raise
+        user = container.authenticate().execute(LoginCommand(ip=_client_ip(request), **data))
         response = Response(s.user_to_dict(user))
         set_auth_cookies(response, *tokens.issue_tokens(user.id))
         return response
@@ -137,23 +99,6 @@ class LogoutView(PublicView):
         response = Response(status=status.HTTP_204_NO_CONTENT)
         clear_auth_cookies(response)
         return response
-
-
-class PasswordResetRequestView(PublicView):
-    throttle_classes = [EmailCodeThrottle]
-
-    @extend_schema(request=s.ResetRequestIn, responses={202: None})
-    def post(self, request: Request) -> Response:
-        container.request_password_reset().execute(_valid(s.ResetRequestIn, request)["email"])
-        return Response(status=status.HTTP_202_ACCEPTED)  # identique que le compte existe ou non
-
-
-class PasswordResetConfirmView(PublicView):
-    @extend_schema(request=s.ResetConfirmIn, responses={204: None})
-    def post(self, request: Request) -> Response:
-        data = _valid(s.ResetConfirmIn, request)
-        container.reset_password().execute(data["email"], data["code"], data["new_password"])
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class MeView(APIView):

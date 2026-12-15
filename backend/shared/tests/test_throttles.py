@@ -6,7 +6,7 @@ from django.test import override_settings
 
 pytestmark = [pytest.mark.django_db]
 
-RATES = {"api": "100000/hour", "signup": "3/hour", "email_code": "2/hour", "submit": "100000/hour"}
+RATES = {"api": "100000/hour", "signup": "3/hour", "submit": "100000/hour"}
 
 
 @override_settings(THROTTLE_RATES=RATES)
@@ -35,11 +35,8 @@ def test_signup_limit_follows_the_real_client_ip(make_client) -> None:  # type: 
     cache.clear()
 
 
-@override_settings(THROTTLE_RATES=RATES)
-def test_code_emails_are_limited_per_ip(make_client) -> None:  # type: ignore[no-untyped-def]
-    cache.clear()
-    client = make_client()
-    codes = [client.post("/api/v1/auth/password-reset/", {"email": f"x{i}@example.com"}, format="json").status_code
-             for i in range(3)]
-    assert codes == [202, 202, 429]
-    cache.clear()
+def test_throttle_counters_are_shared_between_processes() -> None:
+    """Hors tests, le cache des limites de débit est en base : commun à tous les processus et instances."""
+    from config.settings import base
+
+    assert base.CACHES["default"]["BACKEND"] == "django.core.cache.backends.db.DatabaseCache"

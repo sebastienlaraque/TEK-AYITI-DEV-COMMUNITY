@@ -3,7 +3,6 @@
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import timedelta
 from uuid import UUID
 
 from shared.application.ports import Clock, UnitOfWork
@@ -16,18 +15,13 @@ from ..domain.model import (
     InvalidCredentials,
     LastAdminRequired,
     Role,
-    SelfResetDisabled,
     User,
     UserStatus,
     WeakPassword,
 )
-from ..domain.otp import InvalidOtp, OtpChallenge, OtpPurpose, normalize_code
 from ..domain.password_policy import password_problems
 from ..domain.ports import (
     FailureCounterRepository,
-    Notifier,
-    OtpCodes,
-    OtpRepository,
     PasswordHasher,
     SessionRevoker,
     UserRepository,
@@ -48,61 +42,6 @@ def _get_user(users: UserRepository, user_id: UUID) -> User:
     return user
 
 
-# --------------------------------------------------------------------------- codes OTP par e-mail
-class OtpService:
-    """Émet, envoie et vérifie les codes à usage unique. Seule l'empreinte du code est stockée."""
-
-    # Au plus 10 codes faux par heure et par compte, tous codes confondus (5 essais par code ne suffisent pas :
-    # on peut redemander un code chaque minute).
-    GUESS_POLICY = ThrottlePolicy(email_limit=10, window=timedelta(hours=1), lock=timedelta(hours=1))
-
-    def __init__(self, otps: OtpRepository, codes: OtpCodes, notifier: Notifier, clock: Clock,
-                 counters: FailureCounterRepository) -> None:
-        self.otps, self.codes, self.notifier, self.clock, self.counters = otps, codes, notifier, clock, counters
-
-    def issue(self, user: User, purpose: OtpPurpose, *, force: bool = False) -> str | None:
-        """À appeler dans une transaction. None si un code vient d'être envoyé (anti-spam)."""
-        now = self.clock.now()
-        current = self.otps.get(user.id, purpose)
-        if current and current.in_cooldown(now) and not force:
-            return None
-        code = self.codes.generate()
-        self.otps.replace(OtpChallenge.issue(user.id, purpose, self.codes.digest(code), now))
-        return code
-
-    def send(self, user: User, purpose: OtpPurpose, code: str | None) -> bool:
-        """À appeler APRÈS la transaction : un e-mail ne s'annule pas."""
-        return code is not None and self.notifier.send_otp(user.email, user.full_name, purpose, code)
-
-    def consume(self, user: User | None, purpose: OtpPurpose, code: str) -> bool:
-        """À appeler dans une transaction. True si le code est bon (il est alors supprimé) ; sinon compte l'essai."""
-        challenge = self.otps.get(user.id, purpose) if user else None
-        if challenge is None:
-            return False
-        now = self.clock.now()
-        key = f"otp:{challenge.user_id}"
-        counter = self.counters.get(key)
-        if counter and (locked := counter.seconds_locked(now)):
-            raise RateLimited(details={"retry_after": locked})
-        if challenge.is_usable(now) and self.codes.matches(code, challenge.code_hash):
-            self.otps.delete(challenge.user_id, purpose)
-            self.counters.delete([key])
-            return True
-        challenge.attempts += 1
-        self.otps.save_attempts(challenge)
-        counter = counter or FailureCounter(key=key, count=0, window_start=now)
-        counter.register_failure(now, self.GUESS_POLICY)
-        self.counters.save(counter)
-        return False
-
-
-def _parse_email(raw: str) -> Email | None:
-    try:
-        return Email(raw)
-    except ValidationError:
-        return None
-
-
 # --------------------------------------------------------------------------- inscription / connexion
 @dataclass(frozen=True)
 class RegisterCommand:
@@ -114,93 +53,26 @@ class RegisterCommand:
 @dataclass(frozen=True)
 class Registration:
     user: User
-    code_sent: bool
-    verification_required: bool = True
 
 
 class RegisterUser:
-    def __init__(self, users: UserRepository, hasher: PasswordHasher, uow: UnitOfWork, otp: OtpService,
-                 requires_approval: Callable[[], bool] = lambda: False, verify_email: bool = True) -> None:
-        self.users, self.hasher, self.uow, self.otp = users, hasher, uow, otp
-        self.requires_approval, self.verify_email = requires_approval, verify_email
+    def __init__(self, users: UserRepository, hasher: PasswordHasher, uow: UnitOfWork,
+                 requires_approval: Callable[[], bool] = lambda: False) -> None:
+        self.users, self.hasher, self.uow, self.requires_approval = users, hasher, uow, requires_approval
 
     def execute(self, cmd: RegisterCommand) -> Registration:
-        """Inscription d'un étudiant : l'adresse doit être confirmée par le code envoyé par e-mail.
-        Le compte est en plus « en attente » si les inscriptions doivent être approuvées."""
+        """Inscription d'un étudiant, sans code par e-mail : le compte est actif tout de suite, ou « en attente »
+        si les inscriptions doivent être approuvées par un administrateur."""
         email = Email(cmd.email)
         status = UserStatus.PENDING if self.requires_approval() else UserStatus.ACTIVE
-        # Sans envoi d'e-mails configuré, pas de code : l'adresse est acceptée telle quelle.
-        user = User(id=new_id(), email=email, full_name=cmd.full_name, role=Role.STUDENT, status=status,
-                    email_verified=not self.verify_email)
+        user = User(id=new_id(), email=email, full_name=cmd.full_name, role=Role.STUDENT, status=status)
         _check_password(cmd.password, full_name=user.full_name, email=email)
-        password_hash = self.hasher.hash(cmd.password)  # toujours calculé : même durée quel que soit le cas
-        if not self.verify_email:
-            # Session immédiate : impossible de masquer qu'une adresse est prise.
-            with self.uow():
-                if self.users.email_exists(email):
-                    raise EmailAlreadyUsed()
-                self.users.add(user, password_hash)
-            return Registration(user, code_sent=False, verification_required=False)
-        # Avec vérification par e-mail, la réponse est la même que l'adresse soit libre ou non (audit R4) :
-        # - compte existant NON vérifié : on le reprend (nom, mot de passe, nouveau code). Seul le détenteur
-        #   de la boîte peut le confirmer, donc personne ne peut « réserver » l'adresse d'un autre ;
-        # - compte vérifié (ou désactivé) : rien n'est créé, le titulaire reçoit un e-mail d'information.
+        password_hash = self.hasher.hash(cmd.password)
         with self.uow():
-            existing = self.users.get_by_email(email)
-            if existing is None:
-                self.users.add(user, password_hash)
-                target = user
-            elif not existing.email_verified and existing.status is not UserStatus.DISABLED:
-                existing.full_name = cmd.full_name
-                self.users.save(existing)
-                self.users.set_password_hash(existing.id, password_hash)
-                target = existing
-            else:
-                target = None
-            code = self.otp.issue(target, OtpPurpose.VERIFY_EMAIL, force=True) if target else None
-        if target is None:
-            assert existing is not None
-            sent = existing.status is not UserStatus.DISABLED and self.otp.notifier.send_account_exists(
-                existing.email, existing.full_name)
-            return Registration(user, sent)
-        return Registration(target, self.otp.send(target, OtpPurpose.VERIFY_EMAIL, code))
-
-
-class RequestEmailVerification:
-    """Renvoie le code d'inscription. Silencieux si l'adresse est inconnue ou déjà vérifiée."""
-
-    def __init__(self, users: UserRepository, otp: OtpService, uow: UnitOfWork) -> None:
-        self.users, self.otp, self.uow = users, otp, uow
-
-    def execute(self, email: str) -> None:
-        address = _parse_email(email)
-        with self.uow():
-            user = self.users.get_by_email(address) if address else None
-            if user is None or user.email_verified or user.status is UserStatus.DISABLED:
-                return
-            code = self.otp.issue(user, OtpPurpose.VERIFY_EMAIL)
-        self.otp.send(user, OtpPurpose.VERIFY_EMAIL, code)
-
-
-class VerifyEmail:
-    def __init__(self, users: UserRepository, otp: OtpService, uow: UnitOfWork) -> None:
-        self.users, self.otp, self.uow = users, otp, uow
-
-    def execute(self, email: str, code: str) -> User:
-        """Confirme l'adresse ; l'appelant ouvre une session si le compte est actif."""
-        clean = normalize_code(code)
-        address = _parse_email(email)
-        with self.uow():
-            user = self.users.get_by_email(address) if address else None
-            # Un compte déjà vérifié n'a plus de code : jamais de session sans code valide.
-            ok = user is not None and not user.email_verified and self.otp.consume(user, OtpPurpose.VERIFY_EMAIL, clean)
-            if ok and user is not None:
-                user.email_verified = True
-                self.users.save(user)
-        # L'essai raté est enregistré AVANT de lever : une exception dans la transaction l'annulerait.
-        if not ok or user is None:
-            raise InvalidOtp()
-        return user
+            if self.users.email_exists(email):
+                raise EmailAlreadyUsed()
+            self.users.add(user, password_hash)
+        return Registration(user)
 
 
 @dataclass(frozen=True)
@@ -289,52 +161,6 @@ class ChangePassword:
             self.revoker.revoke_all(user_id)
 
 
-class RequestPasswordReset:
-    """Envoie un code de réinitialisation. Ne révèle jamais si l'adresse existe."""
-
-    def __init__(self, users: UserRepository, otp: OtpService, uow: UnitOfWork, enabled: bool = True) -> None:
-        self.users, self.otp, self.uow, self.enabled = users, otp, uow, enabled
-
-    def execute(self, email: str) -> None:
-        if not self.enabled:
-            raise SelfResetDisabled()
-        address = _parse_email(email)
-        with self.uow():
-            user = self.users.get_by_email(address) if address else None
-            if user is None or not user.is_active:
-                return
-            code = self.otp.issue(user, OtpPurpose.PASSWORD_RESET)
-        self.otp.send(user, OtpPurpose.PASSWORD_RESET, code)
-
-
-class ResetPassword:
-    def __init__(self, users: UserRepository, otp: OtpService, hasher: PasswordHasher,
-                 revoker: SessionRevoker, uow: UnitOfWork, enabled: bool = True) -> None:
-        self.users, self.otp, self.hasher, self.revoker, self.uow = users, otp, hasher, revoker, uow
-        self.enabled = enabled
-
-    def execute(self, email: str, code: str, new_password: str) -> None:
-        if not self.enabled:
-            raise SelfResetDisabled()
-        clean = normalize_code(code)
-        address = _parse_email(email)
-        user = self.users.get_by_email(address) if address else None
-        if user is None or not user.is_active:
-            raise InvalidOtp()
-        # Mot de passe vérifié AVANT le code : un mot de passe refusé ne consomme pas d'essai.
-        _check_password(new_password, full_name=user.full_name, email=user.email)
-        with self.uow():
-            ok = self.otp.consume(user, OtpPurpose.PASSWORD_RESET, clean)
-            if ok:
-                self.users.set_password_hash(user.id, self.hasher.hash(new_password))
-                self.revoker.revoke_all(user.id)
-                if not user.email_verified:  # le code reçu prouve aussi la possession de l'adresse
-                    user.email_verified = True
-                    self.users.save(user)
-        if not ok:
-            raise InvalidOtp()
-
-
 # --------------------------------------------------------------------------- administration
 def _require_admin(users: UserRepository, actor_id: UUID) -> User:
     actor = _get_user(users, actor_id)
@@ -399,9 +225,6 @@ class AdminResetPassword:
                                       details={"status": ["disabled"]})
             self.users.set_password_hash(target.id, self.hasher.hash(password))
             self.revoker.revoke_all(target.id)
-            if not target.email_verified:  # l'administrateur transmet lui-même le mot de passe à la personne
-                target.email_verified = True
-                self.users.save(target)
         return target, password
 
 

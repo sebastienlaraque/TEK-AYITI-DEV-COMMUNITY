@@ -46,3 +46,23 @@ def test_django_admin_keeps_no_imposed_csp() -> None:
     response = _apply("/django-admin/login/")
     assert "Content-Security-Policy" not in response.headers
     assert response.headers["Permissions-Policy"]
+
+
+def test_django_admin_is_closed_unless_enabled(client, settings) -> None:  # type: ignore[no-untyped-def]
+    """Audit R7 : /django-admin/ n'existe pas en production (DJANGO_ADMIN_ENABLED faux)."""
+    import importlib
+
+    from django.urls import clear_url_caches
+
+    import config.urls
+
+    try:
+        for enabled, expected in ((False, 404), (True, 302)):
+            settings.DJANGO_ADMIN_ENABLED = enabled
+            importlib.reload(config.urls)
+            clear_url_caches()
+            assert client.get("/django-admin/").status_code == expected
+    finally:
+        settings.DJANGO_ADMIN_ENABLED = True
+        importlib.reload(config.urls)
+        clear_url_caches()
