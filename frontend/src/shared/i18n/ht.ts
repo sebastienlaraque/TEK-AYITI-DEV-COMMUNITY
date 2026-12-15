@@ -64,7 +64,7 @@ const ht: Messages = {
     noAttempts: 'Ou itilize tout tantativ ou yo.', closed: 'Soumisyon yo fèmen pou egzèsis sa a.',
     runHelp: '« Egzekite » lanse tès vizib yo nan navigatè w (san limit, pa gen nòt).',
     submitHelp: '« Soumèt » korije ak tout tès yo, menm sa ki kache, epi li pran yon tantativ.',
-    localResult: 'Rezilta egzekisyon (navigatè, endikatif)', gradedResult: 'Rezilta koreksyon',
+    localScoreHelp: 'Nòt endikatif, kalkile nan navigatè w ak tès vizib yo. Se sèvè a ki kalkile nòt ofisyèl la lè w soumèt.', localResult: 'Rezilta egzekisyon (navigatè, endikatif)', gradedResult: 'Rezilta koreksyon',
     hiddenTests: 'Tès kache : {{passed}} / {{total}} reyisi', visibleTests: 'Tès vizib',
     passed: 'Reyisi', failed: 'Echwe', error: 'Erè', output: 'Sòti', score: 'Nòt',
     runStatus: {

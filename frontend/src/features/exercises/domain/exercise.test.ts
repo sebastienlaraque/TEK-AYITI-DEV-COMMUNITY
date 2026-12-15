@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { makeWorkspace } from '@/test/fake-exercises'
 
-import { attemptsLeft, canSubmit, formatDuration, remainingSeconds, scoreTone } from './exercise'
+import { attemptsLeft, canSubmit, formatDuration, localScore, remainingSeconds, scoreTone } from './exercise'
 
 describe('exercise domain', () => {
   it('counts remaining attempts and submission rights', () => {
@@ -26,5 +26,10 @@ describe('exercise domain', () => {
   })
   it('picks a score tone', () => {
     expect([scoreTone(null), scoreTone(100), scoreTone(70), scoreTone(10)]).toEqual(['none', 'success', 'warning', 'danger'])
+  })
+  it('computes an indicative local score from visible tests only', () => {
+    expect(localScore({ status: 'completed', passed: 2, total: 3 })).toBe(67)
+    expect(localScore({ status: 'completed', passed: 0, total: 0 })).toBeNull()
+    expect(localScore({ status: 'timeout', passed: 0, total: 2 })).toBeNull()
   })
 })

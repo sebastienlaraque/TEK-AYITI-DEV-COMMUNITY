@@ -130,6 +130,13 @@ export function remainingSeconds(w: Pick<Workspace, 'exercise' | 'timeSpentSecon
   return w.exercise.timeLimitMinutes ? Math.max(0, w.exercise.timeLimitMinutes * 60 - w.timeSpentSeconds) : null
 }
 
+/** Score indicatif d'une exécution dans le navigateur (tests visibles seulement). La note officielle est toujours
+ * recalculée par le serveur à la soumission, avec les tests cachés : ce score n'est jamais enregistré. */
+export function localScore(r: Pick<LocalRunResult, 'status' | 'passed' | 'total'>): number | null {
+  if (r.status !== 'completed' || r.total <= 0) return null
+  return Math.round((100 * r.passed) / r.total)
+}
+
 export function scoreTone(score: number | null): 'success' | 'warning' | 'danger' | 'none' {
   if (score === null) return 'none'
   if (score >= 100) return 'success'

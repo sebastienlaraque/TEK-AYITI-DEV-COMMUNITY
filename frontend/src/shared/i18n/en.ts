@@ -64,7 +64,7 @@ const en: Messages = {
     noAttempts: 'You have used all your attempts.', closed: 'Submissions are closed for this exercise.',
     runHelp: '“Run” executes the visible tests in your browser (unlimited, not graded).',
     submitHelp: '“Submit” grades with all tests, hidden ones included, and uses one attempt.',
-    localResult: 'Run result (browser, indicative)', gradedResult: 'Grading result',
+    localScoreHelp: 'Indicative score, computed in your browser with the visible tests. The official grade is computed by the server when you submit.', localResult: 'Run result (browser, indicative)', gradedResult: 'Grading result',
     hiddenTests: 'Hidden tests: {{passed}} / {{total}} passed', visibleTests: 'Visible tests',
     passed: 'Passed', failed: 'Failed', error: 'Error', output: 'Output', score: 'Score',
     runStatus: {
