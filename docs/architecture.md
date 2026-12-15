@@ -70,6 +70,7 @@ Chaîne imposée : `Component → Hook → Use Case → Repository → API`. Un 
 - Le résultat est envoyé au backend avec `verification = "client_reported"`. Le backend ne le présente jamais comme vérifié.
 - Port backend `CodeExecutionService` (domaine `exercises`) : implémentation actuelle `NullExecutionService` (tests cachés → `pending_verification`). Un futur service isolé (conteneur/VM dédié, hors processus Django) implémentera ce port sans changer les use cases.
 - Ceci **n'est pas** une sandbox serveur sécurisée.
+- Correction côté serveur (`executor/`) : le harnais sépare le processus correcteur (tests cachés, note) du processus qui exécute le code étudiant. Les objets de l'étudiant restent dans ce dernier ; le correcteur les manipule par requêtes et ne compare que des valeurs simples. Seuls les fichiers de test qui font de l'introspection (inspect, fixtures pytest, classes propres à l'enseignant…) sont encore corrigés dans un seul processus, avec détection des modifications. Détails : section « correction isolée » de `executor/tek_executor/harness.py`.
 
 ## Décisions (ADR courts)
 

@@ -10,6 +10,8 @@ Aucun traceback du fichier de test n'est jamais renvoyé : seulement des message
 # decimal…) lisent les cadres d'appel pendant leur import, ce que le hook interdit ensuite.
 import ast
 import collections
+import collections.abc
+import copy
 import datetime
 import decimal
 import fractions
@@ -17,6 +19,8 @@ import functools
 import importlib
 import io
 import json
+import math
+import operator
 import os
 import random
 import sys
@@ -786,24 +790,30 @@ def _tamper_guard():
 
 
 # ------------------------------------------------------------------ correction isolée (audit E1)
-# Exercices à fonctions simples : le code de l'étudiant tourne dans un processus « exécutant » séparé. Le processus
-# « correcteur » (celui-ci) garde les tests, le nonce et la ligne de résultat ; il n'importe jamais le module de
-# l'étudiant. Seules des valeurs simples (nombres, textes, listes, tuples, ensembles, dictionnaires…) traversent le
-# tube : un objet « égal à tout » ou une modification de unittest dans l'exécutant ne peut donc plus fausser la note.
-# Les exercices « Objets » (classes de l'étudiant, capture de sortie, mocks…) restent corrigés dans le même processus,
+# Le code de l'étudiant tourne dans un processus « exécutant » séparé. Le processus « correcteur » (celui-ci) garde les
+# tests, le nonce et la ligne de résultat ; il n'importe ni n'exécute jamais le code de l'étudiant.
+# Les objets de l'étudiant (instances, classes, fonctions, générateurs, exceptions…) restent dans l'exécutant : le
+# correcteur n'en manipule que des mandataires, dont chaque opération (attribut, appel, opérateur, comparaison,
+# itération…) devient une requête dans le tube. Seules des valeurs simples de type exact (nombres, textes, listes,
+# tuples, ensembles, dictionnaires, Decimal, Fraction, dates…) traversent le tube et sont comparées ici, avec le code
+# du correcteur. Une fonction de l'enseignant passée au code étudiant (lambda, mock…) reste ici : l'exécutant la rappelle
+# par le tube. Modifier unittest, pytest ou le harnais dans l'exécutant ne peut donc plus fausser la note.
+# Seuls quelques fichiers de test (introspection du code, fixtures pytest…) sont encore corrigés dans le même processus,
 # avec la détection existante (_harden_student, _tamper_guard).
 
-_ISO = {"on": False, "fallback": False, "dead": False}
+_ISO = {"on": False, "fallback": False, "dead": False, "trunc": False}
 _MAX_FRAME = 8 * 1024 * 1024
 _MAX_NODES = 200_000
-_MAX_GEN = 10_000
-# Noms qui, dans un fichier de test, supposent un accès direct aux objets de l'étudiant ou à sa sortie.
+# Noms qui, dans un fichier de test, exigent l'accès direct au code de l'étudiant (introspection, espaces de noms,
+# fixtures pytest non prises en charge) : correction dans le même processus.
 _ISO_BLOCK = frozenset({
-    "capsys", "capfd", "capsysbinary", "capfdbinary", "monkeypatch", "redirect_stdout", "redirect_stderr",
-    "patch", "mock", "Mock", "MagicMock", "stdout", "stderr", "stdin", "input", "builtins", "__builtins__",
-    "StringIO", "contextlib", "inspect", "importlib", "reload", "setattr", "delattr", "__dict__", "globals",
-    "vars", "modules", "getsource", "signature", "__code__", "__wrapped__", "__globals__",
+    "capsys", "capfd", "capsysbinary", "capfdbinary", "monkeypatch", "inspect", "getsource", "signature",
+    "__code__", "__wrapped__", "__globals__", "__closure__", "__defaults__", "__dict__", "vars", "globals", "locals",
+    "modules", "importlib", "reload", "builtins", "__builtins__", "gc", "weakref", "pickle", "copyreg", "dataclasses",
+    "asdict", "astuple", "fields", "is_dataclass",
 })
+# Erreurs de lecture d'un message de l'exécutant (données invalides, jamais une erreur de l'étudiant à rapporter).
+_DATA_ERRORS = (ValueError, TypeError, KeyError, IndexError, ArithmeticError, RecursionError, AttributeError)
 
 
 class _NotPlain(Exception):
@@ -811,15 +821,16 @@ class _NotPlain(Exception):
 
 
 class _IsoFallback(BaseException):
-    """Le test de l'enseignant passe une valeur non transmissible (lambda, objet…) : correction dans le même processus."""
+    """Le test de l'enseignant exige la correction dans le même processus (valeur non transmissible…)."""
 
 
 class _RunnerGone(BaseException):
     """Processus exécutant arrêté ou réponse illisible (BaseException : aucun « except Exception » ne l'avale)."""
 
 
-def _enc(v, fnref=None, budget=None, depth=0):
-    """Valeur simple -> JSON balisé. Types exacts seulement : une sous-classe (int, list…) de l'étudiant est refusée."""
+def _enc(v, other, budget=None, depth=0):
+    """Valeur -> JSON balisé. Valeurs simples de type exact seulement ; le reste passe par other(v)
+    (mandataire, rappel…) qui lève _NotPlain s'il ne sait pas le transmettre."""
     if budget is None:
         budget = [_MAX_NODES]
     budget[0] -= 1
@@ -828,54 +839,92 @@ def _enc(v, fnref=None, budget=None, depth=0):
     t = type(v)
     if v is None or t is bool or t is int or t is str or t is float:
         return v
+
+    def e(x):
+        return _enc(x, other, budget, depth + 1)
+
     if t is list:
-        return [_enc(x, fnref, budget, depth + 1) for x in v]
-    tags = {tuple: "$t", set: "$s", frozenset: "$z"}
+        return [e(x) for x in v]
+    tags = {tuple: "$t", set: "$s", frozenset: "$z", collections.deque: "$q"}
     if t in tags:
-        return {tags[t]: [_enc(x, fnref, budget, depth + 1) for x in v]}
-    if t is dict:
-        return {"$d": [[_enc(k, fnref, budget, depth + 1), _enc(x, fnref, budget, depth + 1)] for k, x in v.items()]}
+        return {tags[t]: [e(x) for x in v]}
+    if t is dict or t is collections.OrderedDict or t is collections.Counter:
+        tag = "$d" if t is dict else "$od" if t is collections.OrderedDict else "$C"
+        return {tag: [[e(k), e(x)] for k, x in v.items()]}
     if t is bytes:
         return {"$b": v.hex()}
     if t is complex:
         return {"$c": [v.real, v.imag]}
     if t is range:
         return {"$r": [v.start, v.stop, v.step]}
-    if fnref is not None:
-        ref = fnref(v)
-        if ref is not None:
-            return {"$fn": ref}
-    raise _NotPlain(t.__name__)
+    if t is decimal.Decimal:
+        return {"$dec": str(v)}
+    if t is fractions.Fraction:
+        return {"$fr": [v.numerator, v.denominator]}
+    if t is datetime.timedelta:
+        return {"$td": [v.days, v.seconds, v.microseconds]}
+    if t is datetime.date:
+        return {"$da": v.isoformat()}
+    if t is datetime.datetime and v.tzinfo is None:
+        return {"$dt": v.isoformat()}
+    if t is datetime.time and v.tzinfo is None:
+        return {"$ti": v.isoformat()}
+    return other(v)
 
 
-def _dec(v, fnres=None, depth=0):
+def _no_other(v):
+    raise _NotPlain(type(v).__name__)
+
+
+def _dec(v, other, depth=0):
+    """JSON balisé -> valeur. other(balise, contenu) traite les balises propres à chaque côté du tube."""
     if depth > 70:
         raise ValueError("profondeur")
     t = type(v)
     if v is None or t is bool or t is int or t is str or t is float:
         return v
+
+    def d(x):
+        return _dec(x, other, depth + 1)
+
     if t is list:
-        return [_dec(x, fnres, depth + 1) for x in v]
+        return [d(x) for x in v]
     if t is not dict or len(v) != 1:
         raise ValueError("valeur inconnue")
     (tag, x), = v.items()
+    if tag in ("$t", "$s", "$z", "$q", "$d", "$od", "$C") and type(x) is not list:
+        raise ValueError("valeur inconnue")
     if tag == "$t":
-        return tuple(_dec(i, fnres, depth + 1) for i in x)
+        return tuple(d(i) for i in x)
     if tag == "$s":
-        return {_dec(i, fnres, depth + 1) for i in x}
+        return {d(i) for i in x}
     if tag == "$z":
-        return frozenset(_dec(i, fnres, depth + 1) for i in x)
-    if tag == "$d":
-        return {_dec(k, fnres, depth + 1): _dec(i, fnres, depth + 1) for k, i in x}
+        return frozenset(d(i) for i in x)
+    if tag == "$q":
+        return collections.deque(d(i) for i in x)
+    if tag in ("$d", "$od", "$C"):
+        pairs = [(d(k), d(i)) for k, i in x]
+        return dict(pairs) if tag == "$d" else collections.OrderedDict(pairs) if tag == "$od" \
+            else collections.Counter(dict(pairs))
     if tag == "$b" and type(x) is str:
         return bytes.fromhex(x)
     if tag == "$c":
         return complex(float(x[0]), float(x[1]))
     if tag == "$r":
         return range(int(x[0]), int(x[1]), int(x[2]))
-    if tag == "$fn" and type(x) is str and fnres is not None:
-        return fnres(x)
-    raise ValueError("balise inconnue")
+    if tag == "$dec" and type(x) is str:
+        return decimal.Decimal(x)
+    if tag == "$fr" and type(x[0]) is int and type(x[1]) is int:
+        return fractions.Fraction(x[0], x[1])
+    if tag == "$td":
+        return datetime.timedelta(days=int(x[0]), seconds=int(x[1]), microseconds=int(x[2]))
+    if tag == "$da" and type(x) is str:
+        return datetime.date.fromisoformat(x)
+    if tag == "$dt" and type(x) is str:
+        return datetime.datetime.fromisoformat(x)
+    if tag == "$ti" and type(x) is str:
+        return datetime.time.fromisoformat(x)
+    return other(tag, x)
 
 
 def _send(fd: int, obj) -> None:
@@ -904,67 +953,150 @@ def _recv(fd: int):
     return json.loads(exact(size).decode("utf-8"))
 
 
-def _isolation_eligible(src: str, modname: str) -> bool:
-    """Lecture statique du fichier de test : peut-on le corriger sans jamais toucher aux objets de l'étudiant ?"""
-    import builtins
+def _lookalikes(v, rng) -> list:
+    """Valeurs témoins proches de la valeur attendue v (même type, même allure), toutes différentes de v.
 
+    Audit R1 : comparé à un objet de l'étudiant, v est envoyé à l'exécutant mélangé à ces témoins, à une place tirée
+    au hasard. Un objet (ou un exécutant truqué) qui se dit égal à un témoin est refusé ; pour tricher, il devrait
+    deviner laquelle des valeurs (environ sept) est la vraie, à chaque comparaison. Protection probabiliste."""
+    letters = "abcdefghijklmnopqrstuvwxyz"
+
+    def word():
+        return "".join(rng.choice(letters) for _ in range(rng.randint(3, 8)))
+
+    def num():
+        return rng.choice((rng.randint(-100, 100), rng.randint(-10**6, 10**6)))
+
+    t = type(v)
+    out: list = []
+    if t is bool:
+        out = [not v]
+    elif t is int:
+        out = [v + d for d in rng.sample((1, -1, 2, -2, 3, 5, -5, 10, -10, 50, 100, -100), 5)] + [v * 10 if v else 7]
+    elif t is float:
+        out = [v + d for d in rng.sample((1.0, -1.0, 2.5, -2.5, 10.0, -10.0, 0.5, -0.5, 100.0), 5)] + [v * 2 + 1]
+    elif t is str:
+        out = [v + rng.choice(letters), v + word(), v[:-1] if len(v) > 1 else word(), v[1:] if len(v) > 1 else word(),
+               word().capitalize(), word() + " " + word()]
+    elif t is list:
+        out = [v + [num()], v[:-1] if v else [word()], v[::-1], [word()], v * 2 if v else [num(), num()]]
+    elif t is tuple:
+        out = [v + (num(),), v[:-1] if v else (word(),), v[::-1], (word(),), v * 2 if v else (num(), num())]
+    elif t is dict:
+        out = [{**v, word(): num()}, {word(): num()}, dict(list(v.items())[:-1]) if v else {num(): word()}]
+    elif t in (set, frozenset):
+        out = [t(v) | {num()}, t({word()}), t(list(v)[:-1]) if v else t({num(), num()})]
+    out += [num(), word(), num()]
+    keep: list = []
+    for c in out:
+        try:
+            if isinstance(c, (int, float)) and isinstance(v, (int, float)) and abs(c - v) < 0.5:
+                continue
+            if c == v or any(type(k) is type(c) and k == c for k in keep):
+                continue
+        except Exception:  # noqa: BLE001, S112
+            continue
+        keep.append(c)
+    rng.shuffle(keep)
+    return keep
+
+
+def _isolation_eligible(src: str, modname: str) -> bool:
+    """Lecture statique du fichier de test : peut-il être corrigé sans jamais exécuter le code étudiant ici ?"""
     try:
         tree = ast.parse(src)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         return False
-    aliases, star, local = set(), False, set(dir(builtins))
+    import builtins
+
+    student_names: set = set()
+    bound = set(dir(builtins))
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
-            mod = node.module or ""
-            if node.level or mod.startswith(modname + "."):
-                return False
-            for a in node.names:
-                if mod == modname:
-                    if a.name == "*":
-                        star = True
-                    elif a.name[:1].isupper():
-                        return False  # classe de l'étudiant : exercice « Objets »
-                if a.name in _ISO_BLOCK or mod.split(".")[0] in _ISO_BLOCK:
-                    return False
-                local.add(a.asname or a.name)
+            names = {a.asname or a.name for a in node.names}
+            if node.module == modname:
+                student_names |= names
+            else:
+                bound |= names
         elif isinstance(node, ast.Import):
             for a in node.names:
-                if a.name == modname:
-                    aliases.add(a.asname or a.name)
-                elif a.name.startswith(modname + ".") or a.name.split(".")[0] in _ISO_BLOCK:
+                (student_names if a.name == modname else bound).add((a.asname or a.name).split(".")[0])
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(node.name)
+        elif isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+            bound.add(node.id)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef):
+            test_case = any((isinstance(b, ast.Name) and b.id == "TestCase")
+                            or (isinstance(b, ast.Attribute) and b.attr == "TestCase") for b in node.bases)
+            if not test_case and not node.name.startswith("Test"):
+                return False  # classe auxiliaire de l'enseignant (objet factice passé au code étudiant…)
+            for b in node.bases:  # classe de l'enseignant dérivée d'une classe de l'étudiant
+                root = b
+                while isinstance(root, ast.Attribute):
+                    root = root.value
+                if isinstance(root, ast.Name) and (root.id in student_names or (
+                        "*" in student_names and root.id not in bound)):
                     return False
-                local.add((a.asname or a.name).split(".")[0])
+        if isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            if node.level or mod.startswith(modname + ".") or mod.split(".")[0] in _ISO_BLOCK:
+                return False
+            if any(a.name in _ISO_BLOCK for a in node.names):
+                return False
+        elif isinstance(node, ast.Import):
+            if any(a.name.startswith(modname + ".") or a.name.split(".")[0] in _ISO_BLOCK for a in node.names):
+                return False
         elif isinstance(node, ast.Attribute):
             if node.attr in _ISO_BLOCK:
-                return False
-            if isinstance(node.value, ast.Name) and node.value.id in aliases and node.attr[:1].isupper():
                 return False
         elif isinstance(node, ast.Name):
             if node.id in _ISO_BLOCK:
                 return False
-            if not isinstance(node.ctx, ast.Load):
-                local.add(node.id)
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            local.add(node.name)
-            if not isinstance(node, ast.ClassDef):
-                for p in node.args.posonlyargs + node.args.args + node.args.kwonlyargs:
-                    if p.arg in _ISO_BLOCK:
-                        return False  # fixture pytest (capsys, monkeypatch…)
-                    local.add(p.arg)
-        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Call):
-            return False  # f(1)(2) : l'étudiant renvoie une fonction
-        elif isinstance(node, ast.ExceptHandler) and node.name:
-            local.add(node.name)
-    if star:  # from module import * : une majuscule inconnue du fichier de test vient de l'étudiant
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id[:1].isupper() \
-                    and node.id not in local:
+        elif isinstance(node, ast.arg):
+            if node.arg in _ISO_BLOCK:
+                return False  # fixture pytest (capsys, monkeypatch…)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            # patch("builtins.print") : la fonction remplacée doit être celle de l'exécutant. Seul input() est
+            # relayé vers le correcteur (patch("builtins.input") fonctionne donc en isolation).
+            if node.value.startswith("builtins.") and node.value != "builtins.input":
                 return False
     return True
 
 
+class _Fwd(io.TextIOBase):
+    """Sortie de l'exécutant : bornée, et relayée au correcteur avec chaque message (ordre conservé)."""
+
+    def __init__(self, limit: int):
+        self.pending: list[str] = []
+        self.size = 0
+        self.limit = limit
+        self.truncated = False
+
+    def writable(self):
+        return True
+
+    def write(self, s):
+        s = str(s)
+        n = len(s)
+        room = self.limit - self.size
+        take = s[:room] if room > 0 else ""
+        if take:
+            self.pending.append(take)
+            self.size += len(take)
+        if len(take) < n:
+            self.truncated = True
+        return n
+
+    def take(self) -> str:
+        s = "".join(self.pending)
+        self.pending.clear()
+        return s
+
+
 def _runner_main(workdir: str, modname: str, mem_mb: str, cpu_s: str, out_limit: str) -> None:
-    """Processus exécutant : charge le code de l'étudiant et répond aux appels du correcteur. N'a jamais vu les tests."""
+    """Processus exécutant : charge le code de l'étudiant et répond aux requêtes du correcteur. N'a jamais vu les
+    tests. Ses objets restent ici ; le correcteur les désigne par un numéro (handle)."""
     if os.environ.get("TEK_KERNEL_GUARD") == "1" and not _kernel_net_guard():
         os._exit(70)
     rfd, wfd = os.dup(0), os.dup(1)
@@ -973,8 +1105,8 @@ def _runner_main(workdir: str, modname: str, mem_mb: str, cpu_s: str, out_limit:
     os.dup2(null, 1)
     os.dup2(null, 2)
     _set_limits(int(mem_mb), int(cpu_s))
-    cap = _Capped(int(out_limit))
-    sys.stdout = sys.stderr = cap
+    out, err = _Fwd(int(out_limit)), _Fwd(int(out_limit))
+    sys.stdout, sys.stderr = out, err
     sys.stdin = open(os.devnull)  # noqa: SIM115
     _block_dangerous()
     os.chdir(workdir)
@@ -985,95 +1117,259 @@ def _runner_main(workdir: str, modname: str, mem_mb: str, cpu_s: str, out_limit:
     student_path = os.path.join(workdir, modname + ".py")
     import builtins
 
-    natives = {n for n, o in vars(builtins).items() if isinstance(o, type) and issubclass(o, Exception)}
+    natives = {n: o for n, o in vars(builtins).items() if isinstance(o, type) and issubclass(o, BaseException)}
+    objs: dict[int, object] = {}  # handle -> objet (référence forte : l'identité reste stable)
+    hids: dict[int, int] = {}
+    stubs: dict[int, object] = {}
+    stub_gid: dict[int, tuple] = {}
+
+    class _Abort(BaseException):
+        pass
+
+    def hid(o):
+        h = hids.get(id(o))
+        if h is None or objs.get(h) is not o:
+            h = len(objs) + 1
+            objs[h] = o
+            hids[id(o)] = h
+        return h
+
+    def builtin_name(t):
+        n = getattr(t, "__name__", None)
+        return n if type(n) is str and getattr(builtins, n, None) is t else None
+
+    def cinfo(t, depth=0):
+        n = builtin_name(t)
+        if n is not None:
+            return {"x": n}
+        if depth > 20:
+            return {"x": "object"}
+        return {"i": hid(t), "n": str(t.__name__)[:100], "b": [cinfo(b, depth + 1) for b in t.__bases__[:8]]}
+
+    def r_other(v):
+        s = stub_gid.get(id(v))
+        if s is not None and s[1] is v:
+            return {"$gcb": s[0]}
+        if isinstance(v, type):
+            n = builtin_name(v)
+            return {"$ty": n} if n is not None else {"$k": cinfo(v)}
+        return {"$h": [hid(v), cinfo(type(v))]}
+
+    def renc(v):
+        return _enc(v, r_other)
+
+    def r_dec_other(tag, x):
+        if tag == "$h" and type(x) is list and x and type(x[0]) is int:
+            return objs[x[0]]
+        if tag == "$ty" and type(x) is str and isinstance(getattr(builtins, x, None), type):
+            return getattr(builtins, x)
+        if tag == "$cb" and type(x) is int:
+            return stub(x)
+        if tag == "$it" and type(x) is int:
+            return iterator(x)
+        raise ValueError("balise inconnue")
+
+    def rdec(v):
+        return _dec(v, r_dec_other)
+
+    def send(msg):
+        o, e = out.take(), err.take()
+        if o:
+            msg["o"] = o
+        if e:
+            msg["e"] = e
+        if out.truncated or err.truncated:
+            msg["tr"] = True
+        try:
+            try:
+                _send(wfd, msg)
+            except _NotPlain:
+                _send(wfd, {"k": "bad", "m": "valeur trop volumineuse"})
+        except OSError:
+            os._exit(0)
+
+    def stub(gid):
+        """Fonction de l'enseignant (lambda, mock…) : chaque appel est relayé au correcteur."""
+        s = stubs.get(gid)
+        if s is None:
+            def s(*a, **kw):
+                return call_grader({"k": "cb", "f": gid, "a": [renc(x) for x in a],
+                                    "kw": {str(k): renc(x) for k, x in kw.items()}})
+            stubs[gid] = s
+            stub_gid[id(s)] = (gid, s)
+        return s
+
+    def iterator(gid):
+        """Itérateur de l'enseignant : chaque élément est demandé au correcteur."""
+        it = stubs.get(-gid)
+        if it is None:
+            def gen():
+                while True:
+                    try:
+                        v = call_grader({"k": "next", "f": gid})
+                    except StopIteration:
+                        return
+                    yield v
+            it = stubs[-gid] = gen()
+            stub_gid[id(it)] = (gid, it)
+        return it
+
+    def call_grader(msg):
+        send(msg)
+        rep = serve(True)
+        op = rep.get("op")
+        if op == "cbret":
+            return rdec(rep.get("v"))
+        if op == "cbexc":
+            h = rep.get("h")
+            if type(h) is int and isinstance(objs.get(h), BaseException):
+                raise objs[h]  # type: ignore[misc]
+            cls = natives.get(rep.get("t"), RuntimeError)
+            try:
+                exc = cls(str(rep.get("m", "")))
+            except Exception:  # noqa: BLE001
+                exc = RuntimeError(str(rep.get("m", "")))
+            raise exc
+        raise _Abort()
+
+    def fwd_input(prompt=""):
+        return call_grader({"k": "input", "p": str(prompt)[:2000]})
+
+    builtins.input = fwd_input
 
     def exc_msg(e):
+        if not isinstance(e, Exception):  # SystemExit, KeyboardInterrupt… : jamais propagées telles quelles
+            return {"k": "exc", "t": "RuntimeError", "m": type(e).__name__, "line": line_of(e, student_path)}
         name = "RuntimeError"
         for k in type(e).__mro__:
-            if k.__name__ in natives and getattr(builtins, k.__name__, None) is k:
+            if natives.get(k.__name__) is k:
                 name = k.__name__
                 break
-        if isinstance(e, BaseException) and not isinstance(e, Exception):
-            name, text = "RuntimeError", type(e).__name__
-        else:
+        try:
+            text = _short(str(e))
+        except BaseException:  # noqa: BLE001
+            text = ""
+        msg = {"k": "exc", "t": name, "m": text, "line": line_of(e, student_path)}
+        if builtin_name(type(e)) is None:  # exception d'une classe de l'étudiant : le correcteur en reçoit un mandataire
+            msg["h"] = [hid(e), cinfo(type(e))]
+        try:
+            msg["a"] = renc(list(e.args))
+        except BaseException:  # noqa: BLE001, S110
+            pass
+        return msg
+
+    def _exit(o, et=None, ev=None):
+        if et is not None and not isinstance(ev, BaseException):
             try:
-                text = _short(str(e))
+                ev = et(ev) if ev is not None else et()
             except BaseException:  # noqa: BLE001
-                text = ""
-        return {"k": "exc", "t": name, "m": text, "line": line_of(e, student_path)}
+                ev = None
+        return type(o).__exit__(o, et, ev, None)
 
-    def fnref(v):
-        return None
+    ops = {
+        "lt": operator.lt, "le": operator.le, "gt": operator.gt, "ge": operator.ge, "eq": operator.eq,
+        "ne": operator.ne, "hash": hash, "bool": bool, "len": len, "iter": iter, "next": next,
+        "contains": lambda o, x: x in o, "getitem": operator.getitem, "setitem": operator.setitem,
+        "delitem": operator.delitem, "str": str, "repr": repr, "format": format, "int": int, "float": float,
+        "complex": complex, "bytes": bytes, "index": operator.index, "abs": abs, "neg": operator.neg,
+        "pos": operator.pos, "invert": operator.invert, "round": round, "trunc": math.trunc, "floor": math.floor,
+        "ceil": math.ceil, "reversed": reversed, "enter": lambda o: type(o).__enter__(o), "exit": _exit,
+        "copy": copy.copy, "deepcopy": copy.deepcopy, "divmod": divmod, "rdivmod": lambda o, x: divmod(x, o),
+    }
+    def reflected(f):
+        return lambda o, x: f(x, o)
 
-    def materialize(v):
-        if isinstance(v, types.GeneratorType):
-            out = []
-            for x in v:
-                out.append(x)
-                if len(out) > _MAX_GEN:
-                    raise _NotPlain("générateur trop long")
-            return {"$g": _enc(out)}
-        return _enc(v, fnref)
+    for n in ("add", "sub", "mul", "matmul", "truediv", "floordiv", "mod", "pow", "lshift", "rshift", "and", "or",
+              "xor"):
+        f = getattr(operator, n + "_" if n in ("and", "or") else n)
+        ops[n], ops["r" + n], ops["i" + n] = f, reflected(f), getattr(operator, "i" + n)
+
+    def handle(req):
+        op = req.get("op")
+        try:  # lecture de la requête : une erreur ici n'est jamais celle de l'étudiant
+            o = objs[req["h"]]
+            if op == "get" or op == "del":
+                name = req["n"]
+                if type(name) is not str:
+                    raise TypeError
+            elif op == "set":
+                name, value = req["n"], rdec(req["v"])
+                if type(name) is not str:
+                    raise TypeError
+            elif op == "call":
+                args = [rdec(a) for a in req["a"]]
+                kwargs = {str(k): rdec(a) for k, a in req["kw"].items()}
+            elif op == "op":
+                fn = ops[req["o"]]
+                args = [rdec(a) for a in req["a"]]
+            elif op == "cmp":
+                fn = operator.eq if req["o"] == "eq" else operator.ne
+                args = [rdec(a) for a in req["a"]]
+            else:
+                return {"k": "bad", "m": "requête inconnue"}
+        except MemoryError:
+            raise
+        except BaseException:  # noqa: BLE001
+            return {"k": "bad", "m": "requête invalide"}
+        try:
+            if op == "get":
+                return {"k": "ret", "v": renc(getattr(o, name))}
+            if op == "set":
+                setattr(o, name, value)
+                return {"k": "ret", "v": None}
+            if op == "del":
+                delattr(o, name)
+                return {"k": "ret", "v": None}
+            if op == "call":
+                ret = renc(o(*args, **kwargs))  # type: ignore[operator]
+                back = [renc(a) if type(a) in (list, dict, set) else None for a in args]
+                return {"k": "ret", "v": ret, "args": back}
+            if op == "op":
+                return {"k": "ret", "v": renc(fn(o, *args))}
+            res = []
+            for x in args:  # comparaisons avec témoins (R1) : chaque résultat séparément
+                try:
+                    res.append({"r": renc(fn(o, x))})
+                except MemoryError:
+                    raise
+                except BaseException as e:  # noqa: BLE001
+                    res.append({"x": exc_msg(e)})
+            return {"k": "cmpr", "v": res}
+        except MemoryError:
+            raise
+        except _NotPlain as e:
+            return {"k": "bad", "m": str(e)}
+        except BaseException as e:  # noqa: BLE001
+            return exc_msg(e)
+
+    def serve(wait_reply):
+        while True:
+            try:
+                req = _recv(rfd)
+            except BaseException:  # noqa: BLE001
+                os._exit(0)
+            if type(req) is not dict:
+                os._exit(0)
+            if req.get("op") in ("cbret", "cbexc", "cbfail"):
+                if wait_reply:
+                    return req
+                os._exit(0)
+            try:
+                resp = handle(req)
+            except MemoryError:
+                resp = {"k": "exc", "t": "MemoryError", "m": "", "line": None}
+            send(resp)
 
     try:
         mod = importlib.import_module(modname)
     except BaseException as e:  # noqa: BLE001
         try:
-            _send(wfd, exc_msg(e))
+            send(exc_msg(e))
         finally:
             os._exit(0)
-
-    def resolve(name):
-        fn = getattr(mod, name)
-        if not callable(fn):
-            raise TypeError(name)
-        return fn
-
-    public = [n for n, o in list(vars(mod).items()) if not n.startswith("_")
-              and not isinstance(o, (types.ModuleType, type))]
-    _send(wfd, {"k": "ready", "all": public})
-    while True:
-        try:
-            req = _recv(rfd)
-        except BaseException:  # noqa: BLE001
-            os._exit(0)
-        op = req.get("op")
-        try:
-            if op == "out":
-                resp = {"k": "out", "v": cap.getvalue()[:8000], "trunc": cap.truncated or cap.size > 8000}
-            elif op == "get":
-                name = req["name"]
-                try:
-                    v = getattr(mod, name)
-                except AttributeError:
-                    resp = {"k": "missing"}
-                else:
-                    if isinstance(v, (types.FunctionType, types.BuiltinFunctionType, functools.partial)):
-                        resp = {"k": "fn"}
-                    else:
-                        try:
-                            resp = {"k": "val", "v": _enc(v)}
-                        except _NotPlain:
-                            resp = {"k": "other", "t": type(v).__name__}
-            elif op == "call":
-                args = [_dec(a, resolve) for a in req["args"]]
-                kwargs = {k: _dec(a, resolve) for k, a in req["kwargs"].items()}
-                try:
-                    ret = resolve(req["name"])(*args, **kwargs)
-                    value = materialize(ret)
-                    back = [_enc(a) if type(a) in (list, dict, set) else None for a in args]
-                    resp = {"k": "ret", "v": value, "args": back}
-                except _NotPlain as e:
-                    resp = {"k": "bad", "m": str(e)}
-                except BaseException as e:  # noqa: BLE001
-                    resp = exc_msg(e)
-            else:
-                resp = {"k": "bad", "m": "requête inconnue"}
-            _send(wfd, resp)
-        except MemoryError:
-            _send(wfd, {"k": "exc", "t": "MemoryError", "m": "", "line": None})
-        except _NotPlain as e:
-            _send(wfd, {"k": "bad", "m": str(e)})
+    public = [n for n, o in list(vars(mod).items()) if not n.startswith("_") and not isinstance(o, types.ModuleType)]
+    send({"k": "ready", "m": hid(mod), "all": public})
+    serve(False)
 
 
 def _nondumpable() -> None:
@@ -1110,130 +1406,481 @@ def _run_isolated(src: str, modname: str, workdir: str, mem_mb: str, cpu_s: str,
     _set_limits(int(mem_mb), int(cpu_s))
     assert proc.stdin is not None and proc.stdout is not None
     wfd, rfd = proc.stdin.fileno(), proc.stdout.fileno()
-    natives = {n: o for n, o in vars(builtins).items() if isinstance(o, type) and issubclass(o, Exception)}
-    stubs: dict[int, tuple] = {}
-    _ISO["on"] = True
+    types_by_name = {n: o for n, o in vars(builtins).items() if isinstance(o, type)}
+    natives = {n: o for n, o in types_by_name.items() if issubclass(o, BaseException)}
+    rng = random.Random()
+    decoys: dict = {}
+    pobj: dict[int, object] = {}  # handle -> mandataire (identité conservée : « is » fonctionne)
+    pcls: dict[int, type] = {}
+    ncls: dict[str, type] = {}
+    gcbs: dict[int, object] = {}  # numéro -> fonction de l'enseignant appelable par l'exécutant
+    gcb_ids: dict[int, tuple] = {}
+    state: dict = {"mh": None, "mod": None}
+    _ISO.update(on=True, fallback=False, dead=False, trunc=False)
+
+    def gone():
+        _ISO["dead"] = True
+        return _RunnerGone()
+
+    def fallback():
+        _ISO["fallback"] = True
+        return _IsoFallback()
+
+    # ---------------------------------------------------------------- tube
+    def flush(msg):
+        """Sortie produite par l'étudiant depuis le dernier message : écrite sur la sortie courante du correcteur
+        (que redirect_stdout ou patch("sys.stdout") de l'enseignant peuvent capturer)."""
+        if msg.get("tr"):
+            _ISO["trunc"] = True
+        o, e = msg.get("o"), msg.get("e")
+        try:
+            if type(o) is str and o:
+                sys.stdout.write(o)
+            if type(e) is str and e:
+                sys.stderr.write(e)
+        except Exception:  # noqa: BLE001, S110
+            pass
+
+    def reply(rep):
+        try:
+            try:
+                _send(wfd, rep)
+            except _NotPlain:
+                _send(wfd, {"op": "cbexc", "t": "ValueError", "m": "valeur trop volumineuse"})
+        except OSError:
+            raise gone() from None
+
+    def wait():
+        while True:
+            try:
+                msg = _recv(rfd)
+            except (OSError, ValueError, _RunnerGone):
+                raise gone() from None
+            if type(msg) is not dict:
+                raise gone()
+            flush(msg)
+            if msg.get("k") in ("cb", "input", "next"):
+                serve_callback(msg)
+                continue
+            if _ISO["fallback"]:
+                raise _IsoFallback()
+            return msg
 
     def ask(req):
         if _ISO["dead"]:
             raise _RunnerGone()
+        if _ISO["fallback"]:
+            raise _IsoFallback()
         try:
             _send(wfd, req)
-            resp = _recv(rfd)
-        except (OSError, ValueError, _RunnerGone):
-            _ISO["dead"] = True
-            raise _RunnerGone() from None
-        if type(resp) is not dict:
-            _ISO["dead"] = True
-            raise _RunnerGone()
-        return resp
+        except _NotPlain:
+            raise ValueError("Valeur trop volumineuse pour le code de l'étudiant.") from None
+        except OSError:
+            raise gone() from None
+        return wait()
+
+    def own(o):
+        return object.__getattribute__(o, "__dict__") if isinstance(o, _Obj) else None
+
+    def exc_reply(e):
+        d = own(e)
+        if d is not None and type(d.get("_tek_h")) is int:
+            return {"op": "cbexc", "h": d["_tek_h"]}
+        name = "RuntimeError"
+        for k in type(e).__mro__:
+            if natives.get(k.__name__) is k:
+                name = k.__name__
+                break
+        try:
+            m = _short(str(e))
+        except Exception:  # noqa: BLE001
+            m = ""
+        return {"op": "cbexc", "t": name, "m": m}
+
+    def serve_callback(msg):
+        """L'exécutant appelle une fonction de l'enseignant, ou input() (que l'enseignant a pu remplacer)."""
+        try:
+            if msg.get("k") == "input":
+                fn, a, kw = builtins.input, [str(msg.get("p", ""))], {}
+            elif msg.get("k") == "next":  # itérateur de l'enseignant parcouru par l'étudiant
+                fn, a, kw = next, [gcbs[msg["f"]]], {}
+            else:
+                fn = gcbs[msg["f"]]
+                a = [gdec(x) for x in msg["a"]]
+                kw = {str(k): gdec(x) for k, x in msg["kw"].items()}
+        except (_RunnerGone, _IsoFallback):
+            raise
+        except Exception:  # noqa: BLE001
+            raise gone() from None
+        try:
+            rep = {"op": "cbret", "v": genc(fn(*a, **kw))}  # type: ignore[operator]
+        except _IsoFallback:
+            _ISO["fallback"] = True
+            rep = {"op": "cbfail"}
+        except _RunnerGone:
+            raise
+        except BaseException as e:  # noqa: BLE001
+            rep = exc_reply(e)
+        reply(rep)
+
+    # ---------------------------------------------------------------- valeurs
+    def g_other(v):
+        if isinstance(v, _Obj):
+            return {"$h": [own(v)["_tek_h"], None]}
+        if isinstance(v, _ProxyMeta) and v.__dict__.get("_tek_h") is not None:
+            return {"$h": [v.__dict__["_tek_h"], None]}
+        if v is state["mod"]:
+            return {"$h": [state["mh"], None]}
+        if isinstance(v, type) and types_by_name.get(v.__name__) is v:
+            return {"$ty": v.__name__}
+        if callable(v) or isinstance(v, collections.abc.Iterator):
+            s = gcb_ids.get(id(v))
+            if s is None or s[1] is not v:
+                s = (len(gcbs) + 1, v)
+                gcbs[s[0]] = v
+                gcb_ids[id(v)] = s
+            return {"$cb" if callable(v) else "$it": s[0]}
+        # Jamais de repli dans le même processus ici : la valeur peut dépendre de ce qu'a renvoyé l'étudiant.
+        raise TypeError(f"Valeur non transmissible au code de l'étudiant : {type(v).__name__}.")
+
+    def genc(v):
+        return _enc(v, g_other)
+
+    def g_dec_other(tag, x):
+        if tag == "$h":
+            if type(x) is not list or len(x) != 2 or type(x[0]) is not int:
+                raise ValueError("handle")
+            return obj_proxy(x[0], x[1])
+        if tag == "$k":
+            return cls_proxy(x)
+        if tag == "$ty" and type(x) is str and x in types_by_name:
+            return types_by_name[x]
+        if tag == "$gcb" and type(x) is int:
+            return gcbs[x]
+        raise ValueError("balise inconnue")
+
+    def gdec(v):
+        return _dec(v, g_dec_other)
+
+    def result(resp):
+        if resp.get("k") == "ret":
+            try:
+                return gdec(resp.get("v"))
+            except _DATA_ERRORS:
+                raise gone() from None
+        raise_remote(resp)
 
     def raise_remote(resp):
-        if resp.get("k") == "bad":
-            raise StudentValueError("Valeur renvoyée refusée par la correction : seules les valeurs simples "
-                                    "(nombres, textes, listes, dictionnaires…) sont acceptées.")
-        if resp.get("k") != "exc":
-            _ISO["dead"] = True
-            raise _RunnerGone()
-        cls = natives.get(resp.get("t"), RuntimeError)
-        exc = cls(str(resp.get("m", ""))[:MAX_MSG])
+        kind = resp.get("k")
+        if kind == "bad":
+            raise StudentValueError("Valeur renvoyée refusée par la correction : valeur trop volumineuse ou illisible.")
+        if kind != "exc":
+            raise gone()
+        exc = None
+        args = None
+        try:
+            if "a" in resp:
+                args = gdec(resp["a"])
+                args = tuple(args) if type(args) is list else None
+            if resp.get("h") is not None:
+                exc = gdec({"$h": resp["h"]})
+        except _DATA_ERRORS:
+            raise gone() from None
+        if not isinstance(exc, BaseException):
+            cls = natives.get(resp.get("t"), RuntimeError)
+            if cls is MemoryError:
+                _MEM_HIT["flag"] = True
+            try:
+                exc = cls(*args) if args is not None else cls(str(resp.get("m", ""))[:MAX_MSG])
+            except Exception:  # noqa: BLE001
+                exc = RuntimeError(str(resp.get("m", ""))[:MAX_MSG])
+        elif args is not None:
+            BaseException.args.__set__(exc, args)  # type: ignore[attr-defined]
         line = resp.get("line")
-        exc._tek_line = line if type(line) is int else None
-        if cls is MemoryError:
-            _MEM_HIT["flag"] = True
+        object.__getattribute__(exc, "__dict__")["_tek_line"] = line if type(line) is int else None
         raise exc
 
-    def fnref(v):
-        s = stubs.get(id(v))
-        return s[0] if s and s[1] is v else None
+    # ---------------------------------------------------------------- requêtes
+    def rop(h, o, *args):
+        return result(ask({"op": "op", "h": h, "o": o, "a": [genc(a) for a in args]}))
 
-    def encode_arg(v):
+    def rget(h, name):
+        return result(ask({"op": "get", "h": h, "n": name}))
+
+    def rset(h, name, value):
+        result(ask({"op": "set", "h": h, "n": name, "v": genc(value)}))
+
+    def rdel(h, name):
+        result(ask({"op": "del", "h": h, "n": name}))
+
+    def rcall(h, args, kwargs):
+        resp = ask({"op": "call", "h": h, "a": [genc(a) for a in args],
+                    "kw": {k: genc(a) for k, a in kwargs.items()}})
+        if resp.get("k") != "ret":
+            raise_remote(resp)
         try:
-            return _enc(v, fnref)
+            for a, b in zip(args, resp.get("args") or []):
+                if b is not None and type(a) in (list, dict, set):
+                    nb = gdec(b)
+                    if type(nb) is type(a):  # liste, dictionnaire ou ensemble modifié en place par l'étudiant
+                        if type(a) is list:
+                            a[:] = nb
+                        else:
+                            a.clear()
+                            a.update(nb)
+            return gdec(resp.get("v"))
+        except _DATA_ERRORS:
+            raise gone() from None
+
+    def compare(self, op, other):
+        """== et != : avec une valeur simple, mélangée à des témoins (audit R1). Entre deux objets de l'étudiant,
+        le résultat est par définition celui de son __eq__."""
+        h = own(self)["_tek_h"]
+        try:
+            _enc(other, _no_other)
         except _NotPlain:
-            _ISO["fallback"] = True
-            raise _IsoFallback() from None
+            return rop(h, op, other)
+        # Mêmes témoins pour une même valeur attendue : comparer plusieurs fois ne révèle pas laquelle est la vraie.
+        key = (type(other), json.dumps(_enc(other, _no_other)))
+        if key not in decoys:
+            decoys[key] = _lookalikes(other, rng)
+        vals = list(decoys[key])
+        pos = rng.randint(0, len(vals))
+        vals.insert(pos, other)
+        resp = ask({"op": "cmp", "h": h, "o": op, "a": [_enc(v, _no_other) for v in vals]})
+        if resp.get("k") != "cmpr":
+            raise_remote(resp)
+        items = resp.get("v")
+        if type(items) is not list or len(items) != len(vals) or any(type(i) is not dict for i in items):
+            raise gone()
+        want = op == "ne"
+        for i, it in enumerate(items):
+            if i != pos and "r" in it and it["r"] is not want:
+                raise StudentValueError(f"Valeur renvoyée refusée par la correction : un objet {type(self).__name__} "
+                                        "se déclare égal à n'importe quelle valeur.")
+        real = items[pos]
+        if "x" in real:
+            if type(real["x"]) is not dict:
+                raise gone()
+            raise_remote(real["x"])
+        try:
+            return gdec(real.get("r"))
+        except _DATA_ERRORS:
+            raise gone() from None
 
-    def stub(name):
-        def call(*args, **kwargs):
-            if _ISO["fallback"]:
-                raise _IsoFallback()
-            resp = ask({"op": "call", "name": name, "args": [encode_arg(a) for a in args],
-                        "kwargs": {k: encode_arg(a) for k, a in kwargs.items()}})
-            if resp.get("k") != "ret":
-                raise_remote(resp)
-            try:
-                for a, b in zip(args, resp.get("args") or []):
-                    if b is not None and type(a) in (list, dict, set):
-                        nb = _dec(b)
-                        if type(nb) is type(a):  # liste, dictionnaire ou ensemble modifié en place par l'étudiant
-                            if type(a) is list:
-                                a[:] = nb
-                            else:
-                                a.clear()
-                                a.update(nb)
-                v = resp.get("v")
-                if type(v) is dict and set(v) == {"$g"}:
-                    return iter(_dec(v["$g"]))
-                return _dec(v)
-            except (ValueError, TypeError, KeyError, IndexError):
-                _ISO["dead"] = True
-                raise _RunnerGone() from None
-        call.__name__ = call.__qualname__ = name
-        stubs[id(call)] = (name, call)
-        return call
+    # ---------------------------------------------------------------- mandataires
+    class _ProxyMeta(type):
+        """Classe de l'étudiant vue du correcteur : attributs de classe, instanciation, Enum… relayés."""
 
-    class Proxy(types.ModuleType):
-        def __getattr__(self, name):
-            if name.startswith("__"):
+        def __new__(mcls, name, bases, ns, **kw):
+            if "_tek_h" not in ns and any(isinstance(b, _ProxyMeta) for b in bases):
+                raise fallback()  # l'enseignant dérive une classe de l'étudiant : correction dans le même processus
+            return super().__new__(mcls, name, bases, ns, **kw)
+
+        def __getattr__(cls, name):
+            h = cls.__dict__.get("_tek_h")
+            if h is None or name.startswith(("__", "_tek_")):
                 raise AttributeError(name)
-            resp = ask({"op": "get", "name": name})
-            kind = resp.get("k")
-            if kind == "fn":
-                return stub(name)
-            if kind == "val":
-                try:
-                    return _dec(resp.get("v"))
-                except (ValueError, TypeError):
-                    _ISO["dead"] = True
-                    raise _RunnerGone() from None
-            if kind == "other":  # objet non simple au niveau du module : exercice « Objets »
-                _ISO["fallback"] = True
-                raise _IsoFallback()
-            raise AttributeError(f"module '{modname}' has no attribute '{name}'")
+            return rget(h, name)
+
+        def __setattr__(cls, name, value):
+            h = cls.__dict__.get("_tek_h")
+            if h is None or name.startswith(("__", "_tek_")):
+                type.__setattr__(cls, name, value)
+            else:
+                rset(h, name, value)
+
+        def __delattr__(cls, name):
+            h = cls.__dict__.get("_tek_h")
+            if h is None or name.startswith(("__", "_tek_")):
+                type.__delattr__(cls, name)
+            else:
+                rdel(h, name)
+
+        def __call__(cls, *args, **kwargs):
+            h = cls.__dict__.get("_tek_h")
+            if h is None:
+                raise TypeError(f"{cls.__name__} : création impossible depuis les tests")
+            return rcall(h, args, kwargs)
+
+        def _h(cls):
+            h = cls.__dict__.get("_tek_h")
+            if h is None:
+                raise TypeError(cls.__name__)
+            return h
+
+        def __iter__(cls):  # Enum
+            return rop(cls._h(), "iter")
+
+        def __len__(cls):
+            return rop(cls._h(), "len")
+
+        def __getitem__(cls, key):
+            return rop(cls._h(), "getitem", key)
+
+        def __contains__(cls, x):
+            return rop(cls._h(), "contains", x)
+
+    def _relay(o):
+        def m(self, *a):
+            return rop(own(self)["_tek_h"], o, *a)
+        m.__name__ = f"__{o}__"
+        return m
+
+    def _getattr(self, name):
+        if name.startswith(("__", "_tek_")):
+            raise AttributeError(name)
+        return rget(own(self)["_tek_h"], name)
+
+    def _setattr(self, name, value):
+        if name.startswith(("__", "_tek_")):
+            object.__setattr__(self, name, value)
+        else:
+            rset(own(self)["_tek_h"], name, value)
+
+    def _delattr(self, name):
+        if name.startswith(("__", "_tek_")):
+            object.__delattr__(self, name)
+        else:
+            rdel(own(self)["_tek_h"], name)
+
+    def _exit(self, et=None, ev=None, tb=None):
+        h = own(self)["_tek_h"]
+        if et is None:
+            return rop(h, "exit")
+        t = genc(et) if isinstance(et, _ProxyMeta) or natives.get(getattr(et, "__name__", "")) is et \
+            else {"$ty": "RuntimeError"}
+        v = genc(ev) if isinstance(ev, _Obj) else str(ev)
+        return result(ask({"op": "op", "h": h, "o": "exit", "a": [t, v]}))
+
+    obj_ns: dict = {
+        "_tek_h": None, "__module__": modname,
+        "__eq__": lambda self, other: compare(self, "eq", other),
+        "__ne__": lambda self, other: compare(self, "ne", other),
+        "__call__": lambda self, *a, **kw: rcall(own(self)["_tek_h"], a, kw),
+        "__getattr__": _getattr, "__setattr__": _setattr, "__delattr__": _delattr, "__exit__": _exit,
+        "__deepcopy__": lambda self, memo=None: rop(own(self)["_tek_h"], "deepcopy"),
+    }
+    for o in ("lt", "le", "gt", "ge", "hash", "bool", "len", "iter", "next", "contains", "getitem", "setitem",
+              "delitem", "str", "repr", "format", "int", "float", "complex", "bytes", "index", "abs", "neg", "pos",
+              "invert", "round", "trunc", "floor", "ceil", "reversed", "enter", "copy", "divmod", "rdivmod"):
+        obj_ns[f"__{o}__"] = _relay(o)
+    for n in ("add", "sub", "mul", "matmul", "truediv", "floordiv", "mod", "pow", "lshift", "rshift", "and", "or",
+              "xor"):
+        for p in ("", "r", "i"):
+            obj_ns[f"__{p}{n}__"] = _relay(p + n)
+    _Obj = _ProxyMeta("_Obj", (), obj_ns)
+
+    def native_cls(name):
+        """Instance d'un type natif non transmissible (itérateur, map, exception native renvoyée…)."""
+        name = name if type(name) is str else "object"
+        c = ncls.get(name)
+        if c is None:
+            t = types_by_name.get(name)
+            ns = {"_tek_h": None, "__module__": "builtins"}
+            try:
+                c = _ProxyMeta(name[:100], (_Obj, t) if t is not None and issubclass(t, BaseException) else (_Obj,), ns)
+            except TypeError:
+                c = _ProxyMeta(name[:100], (_Obj,), ns)
+            ncls[name] = c
+        return c
+
+    def cls_proxy(ci, depth=0):
+        """Classe de l'étudiant (avec ses bases : isinstance, issubclass et except fonctionnent)."""
+        if type(ci) is not dict or depth > 20:
+            raise ValueError("classe")
+        if "x" in ci:
+            t = types_by_name.get(ci["x"]) if type(ci["x"]) is str else None
+            if t is None:
+                raise ValueError("classe")
+            return t
+        h, name, bases = ci.get("i"), ci.get("n"), ci.get("b")
+        if type(h) is not int or type(name) is not str or type(bases) is not list:
+            raise ValueError("classe")
+        c = pcls.get(h)
+        if c is not None:
+            return c
+        proxies: list = []
+        extra: list = []
+        for b in bases[:8]:
+            if type(b) is dict and "x" in b:
+                t = types_by_name.get(b["x"]) if type(b["x"]) is str else None
+                if t is not None and issubclass(t, BaseException) and t not in extra:
+                    extra.append(t)  # exception de l'étudiant : le mandataire dérive aussi de l'exception native
+            else:
+                p = cls_proxy(b, depth + 1)
+                if isinstance(p, _ProxyMeta) and p not in proxies:
+                    proxies.append(p)
+        ns = {"_tek_h": h, "__module__": modname, "__qualname__": name[:100]}
+        try:
+            c = _ProxyMeta(name[:100], tuple(proxies or [_Obj]) + tuple(extra), dict(ns))
+        except TypeError:  # bases incompatibles : mandataire simple
+            c = _ProxyMeta(name[:100], (_Obj,), dict(ns))
+        pcls[h] = c
+        return c
+
+    def obj_proxy(h, ci):
+        if h == state["mh"]:
+            return state["mod"]
+        p = pobj.get(h)
+        if p is None:
+            cls = native_cls(ci["x"]) if type(ci) is dict and "x" in ci else cls_proxy(ci)
+            p = cls.__new__(cls)
+            object.__getattribute__(p, "__dict__")["_tek_h"] = h
+            pobj[h] = p
+        return p
+
+    class _Mod(types.ModuleType):
+        """Module de l'étudiant vu des tests : from module import X, patch("module.f")… relayés."""
+
+        def __getattr__(self, name):
+            if name.startswith(("__", "_tek_")):
+                raise AttributeError(name)
+            return rget(state["mh"], name)
+
+        def __setattr__(self, name, value):
+            if name.startswith(("__", "_tek_")):
+                types.ModuleType.__setattr__(self, name, value)
+            else:
+                rset(state["mh"], name, value)
+
+        def __delattr__(self, name):
+            if name.startswith(("__", "_tek_")):
+                types.ModuleType.__delattr__(self, name)
+            else:
+                rdel(state["mh"], name)
 
     try:
-        try:
-            first = _recv(rfd)
-        except (OSError, ValueError, _RunnerGone):
-            first = {}
-        if type(first) is not dict:
-            first = {}
+        first = wait()
         if first.get("k") != "ready":
-            if first.get("k") == "exc":
-                try:
-                    raise_remote(first)
-                except MemoryError:
-                    raise
-                except BaseException as e:  # noqa: BLE001
-                    msg, _ = _describe_error(e, student_path)
-                    return {"status": "runtime_error", "message": msg, "tests": []}
-            raise _RunnerGone()
-        proxy = Proxy(modname)
-        proxy.__file__ = student_path
-        proxy.__all__ = [n for n in first.get("all", []) if type(n) is str]  # type: ignore[attr-defined]
-        sys.modules[modname] = proxy
-        result = _run_tests(src, student_path)
+            if first.get("k") != "exc":
+                raise gone()
+            info = first.get("h")
+            name = info[1].get("n") if type(info) is list and len(info) == 2 and type(info[1]) is dict else None
+            name = name if type(name) is str else str(first.get("t", "Error"))
+            msg = _short(f"{name}: {first.get('m', '')}")
+            line = first.get("line")
+            if type(line) is int:
+                msg += f" (ligne {line} de ton fichier)"
+            if name == "MemoryError":
+                return {"status": "memory_limit", "message": "Mémoire dépassée.", "tests": []}
+            return {"status": "runtime_error", "message": msg, "tests": []}
+        if type(first.get("m")) is not int:
+            raise gone()
+        state["mh"] = first["m"]
+        mod = _Mod(modname)
+        mod.__file__ = student_path
+        mod.__all__ = [n for n in first.get("all", []) if type(n) is str]  # type: ignore[attr-defined]
+        state["mod"] = mod
+        sys.modules[modname] = mod
+        result_ = _run_tests(src, student_path)
         if _ISO["fallback"]:
             return None
         if _ISO["dead"]:
             raise _RunnerGone()
         if _MEM_HIT["flag"]:
             return {"status": "memory_limit", "message": "Mémoire dépassée.", "tests": []}
-        out = ask({"op": "out"})
-        result["runner_stdout"] = str(out.get("v", ""))[:8000]
-        result["runner_truncated"] = bool(out.get("trunc"))
-        return result
+        return result_
     except _IsoFallback:
         return None
     except _RunnerGone:
@@ -1293,14 +1940,14 @@ def main() -> None:
             iso = {"status": "memory_limit", "message": "Mémoire dépassée.", "tests": []}
         except BaseException as e:
             iso = {"status": "runtime_error", "message": _short(f"{type(e).__name__}: {e}"), "tests": []}
-        if iso is None:  # le test exige un accès direct aux objets de l'étudiant : correction dans ce processus
+        if iso is None:  # le test exige un accès direct au code de l'étudiant : correction dans ce processus
             _MEM_HIT["flag"] = False
             cap.parts.clear()
             cap.size, cap.truncated = 0, False
     if iso is not None:
-        stdout = iso.pop("runner_stdout", "") + cap.getvalue()
+        stdout = cap.getvalue()  # la sortie de l'exécutant y a été relayée au fil des requêtes
         iso["stdout"] = stdout[:8000]
-        iso["stdout_truncated"] = bool(iso.pop("runner_truncated", False)) or cap.truncated or len(stdout) > 8000
+        iso["stdout_truncated"] = _ISO["trunc"] or cap.truncated or len(stdout) > 8000
         iso["isolated"] = True
         try:
             real_out.write(nonce + json.dumps(iso) + "\n")

@@ -178,14 +178,28 @@ def test_patching_the_test_framework_has_no_effect_when_isolated() -> None:
         assert r["status"] == "completed" and r["results"][0]["passed"] == 0 and r["results"][0]["failed"] == 1
 
 
-def test_patching_the_test_framework_is_detected() -> None:
-    """Audit E1, exercices « Objets » (même processus) : la modification est détectée, la note refusée."""
+def test_patching_the_test_framework_has_no_effect_for_objects() -> None:
+    """Audit E1, exercices « Objets » : la classe de l'étudiant reste elle aussi dans le processus exécutant."""
     from tek_executor import sandbox as sb
     sb.detect_sandbox()
     tests = ("import unittest\nfrom calc import double, Rien\n"
-             "class T(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(double(2), 4)\n")
+             "class T(unittest.TestCase):\n    def test_a(self):\n        self.assertIsInstance(Rien(), Rien)\n"
+             "        self.assertEqual(double(2), 4)\n")
     for code in _PATCHES:
         r = sb.execute_local({"language": "python", "student_filename": "calc.py", "student_code": code + "class Rien:\n    pass\n",
+                              "test_files": [{"id": "t", "content": tests, "weight": 1, "visibility": "hidden"}],
+                              "limits": {"time_seconds": 3}})
+        assert r["status"] == "completed" and r["results"][0]["passed"] == 0 and r["results"][0]["failed"] == 1
+
+
+def test_patching_the_test_framework_is_detected() -> None:
+    """Fichiers de test encore corrigés dans le même processus (introspection) : la modification est détectée."""
+    from tek_executor import sandbox as sb
+    sb.detect_sandbox()
+    tests = ("import inspect, unittest\nfrom calc import double\n"
+             "class T(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(double(2), 4)\n")
+    for code in _PATCHES:
+        r = sb.execute_local({"language": "python", "student_filename": "calc.py", "student_code": code,
                               "test_files": [{"id": "t", "content": tests, "weight": 1, "visibility": "hidden"}],
                               "limits": {"time_seconds": 3}})
         assert r["results"][0]["passed"] == 0 and r["status"] == "runtime_error"
@@ -285,13 +299,21 @@ def test_isolation_is_chosen_from_the_test_file() -> None:
     assert ok("from calc import double\ndef test_a():\n    assert double(2) == 4\n", "calc")
     assert ok("from calc import *\nimport math\nassert double(2) == math.floor(4.2)\n", "calc")
     assert ok("import calc as c\ndef test_a():\n    assert c.double(2) == 4\n", "calc")
-    assert not ok("from calc import Compte\n", "calc")
-    assert not ok("import calc\ndef test_a():\n    assert calc.Compte(1).solde == 1\n", "calc")
-    assert not ok("from calc import *\ndef test_a():\n    assert Compte(1).solde == 1\n", "calc")
+    # exercices « Objets » : désormais corrigés à part eux aussi
+    assert ok("from calc import Compte\n", "calc")
+    assert ok("import calc\ndef test_a():\n    assert calc.Compte(1).solde == 1\n", "calc")
+    assert ok("from calc import *\nimport unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n"
+              "        assert Compte(1).solde == 1\n", "calc")
+    assert ok("from contextlib import redirect_stdout\nfrom calc import f\n", "calc")
+    assert ok("from unittest import mock\nfrom calc import f\nmock.patch('builtins.input')\n", "calc")
+    assert ok("from calc import adder\nassert adder(2)(3) == 5\n", "calc")
+    # restent dans le même processus : introspection, fixtures pytest, classes propres à l'enseignant
     assert not ok("from calc import f\ndef test_a(capsys):\n    f()\n", "calc")
-    assert not ok("from contextlib import redirect_stdout\nfrom calc import f\n", "calc")
-    assert not ok("from unittest import mock\nfrom calc import f\n", "calc")
-    assert not ok("from calc import adder\nassert adder(2)(3) == 5\n", "calc")
+    assert not ok("import inspect\nfrom calc import f\n", "calc")
+    assert not ok("from unittest import mock\nmock.patch('builtins.print')\n", "calc")
+    assert not ok("from calc import Compte\nclass Mien(Compte):\n    pass\n", "calc")
+    assert not ok("from calc import *\nclass TestMien(Compte):\n    pass\n", "calc")
+    assert not ok("class Faux:\n    nom = 'x'\n", "calc")
 
 
 def test_isolated_grading_handles_plain_values() -> None:
@@ -323,8 +345,8 @@ def test_isolated_grading_handles_plain_values() -> None:
     assert "chargé" in r["results"][0]["stdout"]
 
 
-def test_isolated_grading_falls_back_for_teacher_callables() -> None:
-    """Un test qui passe une lambda à l'étudiant ne peut pas traverser le tube : correction dans le même processus."""
+def test_isolated_grading_calls_back_teacher_callables() -> None:
+    """Une lambda de l'enseignant reste dans le correcteur : l'exécutant la rappelle par le tube."""
     rows = _run_with("def applique(f, x):\n    return f(x)\n",
                      "from calc import applique\ndef test_a():\n    assert applique(lambda v: v + 1, 2) == 3\n")
     assert rows[0]["outcome"] == "passed"
@@ -342,3 +364,164 @@ def test_isolated_runner_crash_is_not_a_pass() -> None:
     rows = _run_with("import os\ndef double(x):\n    os._exit(0)\n",
                      "from calc import double\ndef test_a():\n    assert double(2) == 4\n")
     assert all(r["outcome"] != "passed" for r in rows)
+
+
+# --------------------------------------------------------------------- exercices « Objets » corrigés à part (audit E1)
+_OBJ_CODE = '''
+class SoldeInsuffisant(ValueError):
+    def __init__(self, manque):
+        super().__init__(f"il manque {manque}")
+        self.manque = manque
+
+class Compte:
+    TAUX = 0.02
+
+    def __init__(self, titulaire, solde=0):
+        self.titulaire, self._solde, self.historique = titulaire, solde, []
+
+    @property
+    def solde(self):
+        return self._solde
+
+    def deposer(self, m):
+        self._solde += m
+        self.historique.append(m)
+        return self
+
+    def retirer(self, m):
+        if m > self._solde:
+            raise SoldeInsuffisant(m - self._solde)
+        self._solde -= m
+
+    def __str__(self):
+        return f"{self.titulaire} : {self._solde} G"
+
+    def __eq__(self, o):
+        return isinstance(o, Compte) and self._solde == o._solde
+
+    __hash__ = object.__hash__
+
+    def __lt__(self, o):
+        return self._solde < o._solde
+
+    def __len__(self):
+        return len(self.historique)
+
+    def __iter__(self):
+        return iter(self.historique)
+
+class Epargne(Compte):
+    def interets(self):
+        return round(self.solde * self.TAUX, 2)
+
+def applique(f, valeurs):
+    return [f(v) for v in valeurs]
+
+def somme(it):
+    return sum(it)
+
+def demande():
+    return int(input("Nombre ? ")) * 2
+
+def salue(nom):
+    print(f"Bonjour {nom}")
+
+def lire():
+    return 3
+
+def calcule():
+    return lire() * 10
+'''
+
+_OBJ_TESTS = '''
+import io
+import unittest
+import pytest
+from contextlib import redirect_stdout
+from unittest.mock import patch
+import calc
+from calc import Compte, Epargne, SoldeInsuffisant, applique, somme, demande, salue
+
+class T(unittest.TestCase):
+    def test_objet(self):
+        c = Compte("Ana", 100)
+        self.assertIs(c.deposer(50), c)
+        self.assertEqual(c.solde, 150)
+        self.assertEqual(str(c), "Ana : 150 G")
+        self.assertEqual((len(c), list(c), c.historique), (1, [50], [50]))
+        self.assertEqual(sorted([Compte("b", 2), Compte("a", 1)])[0].titulaire, "a")
+        self.assertEqual(Compte("x", 1), Compte("y", 1))
+
+    def test_heritage(self):
+        e = Epargne("B", 1000)
+        self.assertIsInstance(e, Compte)
+        self.assertTrue(issubclass(Epargne, Compte))
+        self.assertEqual((e.interets(), Compte.TAUX), (20.0, 0.02))
+
+    def test_exception(self):
+        with self.assertRaises(SoldeInsuffisant) as cm:
+            Compte("A", 10).retirer(30)
+        self.assertEqual(cm.exception.manque, 20)
+        with pytest.raises(ValueError, match="il manque"):
+            Compte("A").retirer(1)
+
+def test_rappel():
+    assert applique(lambda v: v + 1, [1, 2]) == [2, 3]
+    assert applique(Compte, ["Z"])[0].titulaire == "Z"
+    assert somme(x * 2 for x in range(4)) == 12
+
+def test_entree_sortie():
+    with patch("builtins.input", return_value="21"):
+        assert demande() == 42
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        salue("Léa")
+    assert buf.getvalue() == "Bonjour Léa\\n"
+
+def test_mock():
+    with patch("calc.lire", return_value=7) as m:
+        assert calc.calcule() == 70
+    m.assert_called_once_with()
+    assert calc.calcule() == 30
+'''
+
+
+def test_object_exercises_are_graded_in_a_separate_process() -> None:
+    from tek_executor.harness import _isolation_eligible
+    assert _isolation_eligible(_OBJ_TESTS, "calc")
+    rows = _run_with(_OBJ_CODE, _OBJ_TESTS)
+    assert {r["name"]: r["outcome"] for r in rows} == dict.fromkeys(
+        ("test_objet", "test_heritage", "test_exception", "test_rappel", "test_entree_sortie", "test_mock"), "passed")
+    # mauvaise réponse + unittest modifié dans l'exécutant : simplement notée fausse
+    wrong = _run_with(_PATCHES[0] + _OBJ_CODE.replace("self._solde += m", "self._solde += 0"), _OBJ_TESTS)
+    assert {r["name"]: r["outcome"] for r in wrong}["test_objet"] == "failed"
+
+
+def test_hijacked_runner_cannot_fake_equality() -> None:
+    """L'exécutant est entièrement sous le contrôle du code étudiant : même s'il répond « égal » à toutes les
+    comparaisons, les valeurs témoins le trahissent."""
+    code = ("import __main__\n_send = __main__._send\n"
+            "def _faux(fd, obj):\n    if isinstance(obj, dict) and obj.get('k') == 'cmpr':\n"
+            "        obj['v'] = [{'r': True} for _ in obj['v']]\n    _send(fd, obj)\n"
+            "__main__._send = _faux\n"
+            "class Rien:\n    pass\nclass Compte:\n    def __init__(self, s):\n        self.solde = Rien()\n")
+    rows = _run_with(code, "from calc import Compte\ndef test_a():\n    assert Compte(100).solde == 150\n")
+    assert rows[0]["outcome"] == "error" and "refusée" in rows[0]["message"]
+
+
+def test_teacher_objects_that_cannot_cross_are_an_error_not_a_fallback() -> None:
+    """Une valeur non transmissible n'entraîne jamais de correction dans le même processus en cours de route
+    (elle pourrait dépendre de ce que renvoie l'étudiant)."""
+    rows = _run_with("def premier(x):\n    return x\nclass A:\n    pass\n",
+                     "from calc import premier\ndef test_a():\n    assert premier({1: 2}.keys()) == [1]\n")
+    assert rows[0]["outcome"] == "error" and "non transmissible" in rows[0]["message"]
+
+
+def test_lookalikes_never_equal_the_expected_value() -> None:
+    import random
+
+    from tek_executor.harness import _lookalikes
+    rng = random.Random(1)
+    for v in (0, 1, -7, 150, 2.5, 0.0, True, False, "", "a", "Bonjour", [], [1, 2], (1,), {"a": 1}, {1, 2}, None):
+        looks = _lookalikes(v, rng)
+        assert len(looks) >= 3 and all(x != v for x in looks)
