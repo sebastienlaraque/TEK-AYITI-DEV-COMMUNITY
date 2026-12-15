@@ -117,6 +117,8 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "TEK-AYITI DevCommunity API",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # Schéma et Swagger UI réservés aux administrateurs connectés (audit F2) : pas de carte publique de l'API.
+    "SERVE_PERMISSIONS": ["shared.interface.permissions.IsAdmin"],
 }
 
 SIMPLE_JWT = {
