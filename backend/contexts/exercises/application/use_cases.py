@@ -283,8 +283,13 @@ class StudentExercises:
         return ws
 
     def track_time(self, actor: Actor, exercise_id: UUID, seconds: int) -> Workspace:
-        """Chronomètre ; à la limite de temps, soumission automatique du code enregistré puis verrouillage."""
+        """Chronomètre ; à la limite de temps, soumission automatique du code enregistré puis verrouillage.
+
+        Le code est exécuté HORS transaction : aucune connexion ni verrou PostgreSQL n'est gardé pendant
+        l'exécution (audit M2). Le travail est verrouillé avant l'exécution, la soumission enregistrée après.
+        """
         _require_student(actor)
+        auto: tuple[Exercise, str, list[TestFile]] | None = None
         with self.uow():
             ex = _visible_exercise(self.r, exercise_id)
             ws = self.r.workspaces.get_for_update(actor.id, ex.id, ex.starter_code)
@@ -293,10 +298,17 @@ class StudentExercises:
                         and self.r.submissions.count(actor.id, ex.id) < ws.attempts_allowed(ex):
                     tests = self.r.tests.for_exercise(ex.id)
                     if tests:
-                        with contextlib.suppress(ExecutionUnavailable):  # verrouillé quand même : le mentor pourra rouvrir
-                            self._record_submission(actor, ex, ws.code, _execute(self.executor, ex, ws.code, tests))
+                        auto = (ex, ws.code, tests)
                 ws.lock(self.clock.now())
             self.r.workspaces.save(ws)
+        if auto is not None:
+            ex, code, tests = auto
+            with contextlib.suppress(ExecutionUnavailable):  # verrouillé quand même : le mentor pourra rouvrir
+                result = _execute(self.executor, ex, code, tests)
+                with self.uow():
+                    ws = self.r.workspaces.get_for_update(actor.id, ex.id, ex.starter_code)
+                    if self.r.submissions.count(actor.id, ex.id) < ws.attempts_allowed(ex):
+                        self._record_submission(actor, ex, code, result)
         return ws
 
     def record_run(self, actor: Actor, exercise_id: UUID, passed: int, total: int, status: str) -> Workspace:
@@ -314,10 +326,15 @@ class StudentExercises:
     def submit(self, actor: Actor, exercise_id: UUID, code: str, final: bool) -> tuple[Submission, dict[str, Any], int, int]:
         """Tous les tests (cachés compris) dans le service d'exécution ; une tentative consommée.
 
+        Trois temps (audit M2) : contrôles dans une transaction courte, exécution SANS transaction ni verrou
+        (plusieurs secondes), puis enregistrement dans une seconde transaction qui revérifie le quota et le
+        verrouillage : deux soumissions simultanées ne dépassent jamais le nombre de tentatives.
+
         Renvoie (soumission, vue étudiante, tentatives utilisées, tentatives autorisées).
         """
         _require_student(actor)
-        with self.uow():
+
+        def check() -> tuple[Exercise, Workspace, int]:
             ex = _visible_exercise(self.r, exercise_id)
             ex.ensure_accepts_submissions()
             ws = self.r.workspaces.get_for_update(actor.id, ex.id, ex.starter_code)  # verrou : pas de dépassement de quota
@@ -325,10 +342,16 @@ class StudentExercises:
             used = self.r.submissions.count(actor.id, ex.id)
             if used >= ws.attempts_allowed(ex):
                 raise AttemptsExhausted()
+            return ex, ws, used
+
+        with self.uow():
+            ex, _, _ = check()
             tests = self.r.tests.for_exercise(ex.id)
             if not tests:
                 raise NoTests()
-            result = _execute(self.executor, ex, code, tests)  # lève avant toute écriture si panne
+        result = _execute(self.executor, ex, code, tests)  # lève avant toute écriture si panne
+        with self.uow():
+            ex, ws, used = check()  # l'état a pu changer pendant l'exécution
             sub = self._record_submission(actor, ex, code, result)
             ws.save_code(code, self.clock.now())
             passed, total = result.counts()

@@ -35,4 +35,12 @@ class Command(BaseCommand):
         else:  # le compte existe déjà : on le promeut, sans toucher à son mot de passe
             user.role, user.status, user.is_superuser = "admin", "active", True
             user.save(update_fields=["role", "status", "is_superuser", "updated_at"])
-        self.stdout.write(self.style.SUCCESS(f"Super administrateur prêt : {email}"))
+        # Les journaux de déploiement sont lus par d'autres : l'adresse y est masquée.
+        self.stdout.write(self.style.SUCCESS(f"Super administrateur prêt : {mask_email(email)}"))
+
+
+def mask_email(email: str) -> str:
+    """« admin@exemple.org » → « a***@e***.org »."""
+    local, _, domain = email.partition("@")
+    host, dot, tld = domain.rpartition(".")
+    return f"{local[:1]}***@{host[:1]}***{dot}{tld}" if host else f"{local[:1]}***@***"

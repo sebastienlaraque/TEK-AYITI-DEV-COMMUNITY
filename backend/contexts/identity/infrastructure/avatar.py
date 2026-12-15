@@ -15,6 +15,9 @@ from .models import User
 MAX_BYTES = 2 * 1024 * 1024
 SIZE = 256
 ALLOWED = {"PNG", "JPEG", "WEBP", "GIF"}
+# 16 Mpx (4000 × 4000) : ≈ 48 Mo une fois décodée en RVB, sur une instance de 512 Mo partagée (audit F4).
+MAX_PIXELS = 16_000_000
+Image.MAX_IMAGE_PIXELS = MAX_PIXELS  # au-delà du double, Pillow refuse même d'ouvrir l'image (bombe)
 
 
 def process(data_url: str) -> bytes:
@@ -26,19 +29,19 @@ def process(data_url: str) -> bytes:
     if len(raw) > MAX_BYTES:
         raise ValidationError("Image trop lourde (2 Mo maximum).", details={"image": ["too_large"]})
     try:
-        with Image.open(io.BytesIO(raw)) as img:
-            if img.format not in ALLOWED:
+        with Image.open(io.BytesIO(raw)) as src:
+            if src.format not in ALLOWED:
                 raise ValidationError("Format non pris en charge (PNG, JPEG, WebP ou GIF).", details={"image": ["format"]})
-            if img.width * img.height > 40_000_000:
+            if src.width * src.height > MAX_PIXELS:
                 raise ValidationError("Image trop grande.", details={"image": ["too_large"]})
-            img = img.convert("RGB")
+            img = src.convert("RGB")
             side = min(img.size)
             left, top = (img.width - side) // 2, (img.height - side) // 2
             img = img.crop((left, top, left + side, top + side)).resize((SIZE, SIZE), Image.Resampling.LANCZOS)
             out = io.BytesIO()
             img.save(out, format="WEBP", quality=85)
             return out.getvalue()
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as e:
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning) as e:
         raise ValidationError("Image illisible.", details={"image": ["invalid"]}) from e
 
 

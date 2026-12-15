@@ -62,3 +62,7 @@ class Notifier(Protocol):
     def send_otp(self, email: Email, full_name: str, purpose: OtpPurpose, code: str) -> bool:
         """Envoie le code ; renvoie False si l'envoi a échoué (jamais d'exception)."""
         ...
+
+    def send_account_exists(self, email: Email, full_name: str) -> bool:
+        """Prévient le titulaire qu'une inscription a été tentée avec son adresse (False si l'envoi échoue)."""
+        ...

@@ -25,7 +25,7 @@ export function RegisterPage() {
     signup.mutate(values, {
       onSuccess: (r) => {
         // Avec envoi d'e-mails : le compte n'est utilisable qu'une fois l'adresse confirmée par le code reçu.
-        if (r.verificationRequired) navigate(`/verifier-email?email=${encodeURIComponent(r.email)}`, { state: { codeSent: r.codeSent } })
+        if (r.verificationRequired) navigate('/verifier-email', { state: { email: r.email, codeSent: r.codeSent } })
         else if (r.user.status === 'active') navigate('/tableau-de-bord', { replace: true })
       },
       onError: (e) => applyServerErrors(e, setError, { email: 'email', full_name: 'fullName', password: 'password' }),

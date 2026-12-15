@@ -1,3 +1,5 @@
+import io
+
 import pytest
 from django.contrib.auth import authenticate
 from django.core.management import call_command
@@ -72,7 +74,9 @@ def test_ensure_superadmin(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     call_command("ensure_superadmin")
     assert not User.objects.filter(is_superuser=True).exists()  # mot de passe refusé : rien de créé, pas d'erreur
     monkeypatch.setenv("SUPERADMIN_PASSWORD", PASSWORD)
-    call_command("ensure_superadmin")
+    out = io.StringIO()
+    call_command("ensure_superadmin", stdout=out)
+    assert "boss@example.com" not in out.getvalue() and "b***@e***.com" in out.getvalue()  # adresse masquée
     u = User.objects.get(email="boss@example.com")
     assert u.is_superuser and u.role == "admin"
     monkeypatch.setenv("SUPERADMIN_EMAIL", "other@example.com")

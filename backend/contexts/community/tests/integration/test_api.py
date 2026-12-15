@@ -12,6 +12,7 @@ def test_exercise_conversation_and_unread(login_as, published_exercise) -> None:
     inbox = mentor.get("/api/v1/conversations/").json()
     assert inbox[0]["student"]["full_name"] == "Dana Student" and inbox[0]["unread"] == 1
     assert mentor.get(f"/api/v1/exercises/{ex_id}/messages/").status_code == 400  # étudiant non précisé
+    assert mentor.get(f"/api/v1/exercises/{ex_id}/messages/?student_id=pas-un-uuid").status_code == 400
     thread = mentor.get(f"/api/v1/exercises/{ex_id}/messages/?student_id={student_user.id}").json()
     assert len(thread["messages"]) == 1
     assert mentor.get("/api/v1/conversations/unread/").json() == {"unread": 0}
@@ -107,6 +108,8 @@ def test_admin_creates_communities_and_members_post(login_as) -> None:  # type: 
     admin.post(f"/api/v1/community/communities/{open_c['id']}/requests/{other_user.id}/", {"approve": False}, format="json")
     assert other.post(join).status_code == 403
     assert other.get(f"/api/v1/community/communities/{open_c['id']}/").json()["membership_status"] == "rejected"
+    # une demande refusée (ou en attente) ne donne pas accès à la liste des membres
+    assert other.get(f"/api/v1/community/communities/{open_c['id']}/members/").status_code == 403
     listing = student.get(f"/api/v1/community/topics/?community={open_c['id']}").json()
     assert listing["count"] == 1
 
@@ -209,3 +212,19 @@ def test_teacher_community_creation_request_workflow(login_as) -> None:  # type:
     # une fois validée, le professeur peut y publier un sujet
     assert mentor.post("/api/v1/community/topics/", {"title": "Premier sujet", "body": "Bienvenue à tous",
                                                     "community_id": req2["id"]}, format="json").status_code == 201
+
+
+def test_editing_a_topic_never_resets_its_reply_count(login_as) -> None:  # type: ignore[no-untyped-def]
+    from uuid import UUID
+
+    from contexts.community.infrastructure.repositories import DjangoTopicRepository
+
+    student, _ = login_as("student")
+    topic = student.post("/api/v1/community/topics/", {"title": "Une question ?", "body": "Corps"}, format="json").json()
+    repo = DjangoTopicRepository()
+    stale = repo.get(UUID(topic["id"]))  # lu avant l'arrivée de la réponse (modification concurrente)
+    student.post(f"/api/v1/community/topics/{topic['id']}/replies/", {"body": "réponse"}, format="json")
+    assert stale is not None
+    stale.pinned = True
+    repo.save(stale)
+    assert student.get(f"/api/v1/community/topics/{topic['id']}/").json()["reply_count"] == 1

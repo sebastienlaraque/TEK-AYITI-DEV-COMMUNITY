@@ -15,3 +15,4 @@ TIME_LIMIT_SECONDS = 5
 MEMORY_LIMIT_MB = 256
 MAX_OUTPUT_BYTES = 65536
 MAX_REQUEST_BYTES = 1_000_000
+WORKDIR_LIMIT_MB = int(os.getenv("WORKDIR_LIMIT_MB", "20"))  # disque d'une exécution (tmpfs, compté en mémoire)

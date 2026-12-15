@@ -10,9 +10,9 @@ class SettingAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
 @admin.register(AuditLog)
 class AuditLogAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
-    list_display = ("created_at", "actor_email", "action", "target_type", "target_id", "detail")
+    list_display = ("created_at", "actor_id", "action", "target_type", "target_id", "detail")
     list_filter = ("action",)
-    search_fields = ("actor_email", "action", "detail")
+    search_fields = ("action", "detail")
     readonly_fields = [f.name for f in AuditLog._meta.fields]
 
     def has_add_permission(self, request: object) -> bool:

@@ -1,34 +1,10 @@
 import { CheckCircle2, X, XCircle } from 'lucide-react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { create } from 'zustand'
 
 import { cn } from '@/shared/lib/cn'
 
-type Tone = 'success' | 'error'
-interface ToastItem {
-  id: number
-  tone: Tone
-  text: string
-}
-
-const MAX_VISIBLE = 3
-const DURATION_MS = 4000
-let nextId = 1
-
-/** État d'interface uniquement : la file des bulles affichées. */
-const useToasts = create<{ items: ToastItem[]; push: (tone: Tone, text: string) => void; dismiss: (id: number) => void }>((set) => ({
-  items: [],
-  push: (tone, text) =>
-    set((s) => ({ items: [...s.items.filter((t) => t.text !== text), { id: nextId++, tone, text }].slice(-MAX_VISIBLE) })),
-  dismiss: (id) => set((s) => ({ items: s.items.filter((t) => t.id !== id) })),
-}))
-
-/** Bulle de confirmation (ou d'erreur) affichée quelques secondes en bas de l'écran. */
-export const toast = {
-  success: (text: string) => useToasts.getState().push('success', text),
-  error: (text: string) => useToasts.getState().push('error', text),
-}
+import { DURATION_MS, useToasts, type ToastItem } from './toast-store'
 
 function Toast({ item }: { item: ToastItem }) {
   const { t } = useTranslation()

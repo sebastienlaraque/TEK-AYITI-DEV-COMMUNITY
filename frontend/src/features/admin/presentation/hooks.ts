@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { useDependencies } from '@/app/dependencies'
+import { useDependencies } from '@/app/dependencies-context'
 
 import type { ImportChoice } from '../domain/admin'
 import type { ImportSource } from '../application/ports'

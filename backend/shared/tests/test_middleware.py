@@ -1,9 +1,11 @@
 """En-têtes de sécurité par type de réponse (sans base de données)."""
 
+from pathlib import Path
+
 from django.http import HttpResponse
 from django.test import RequestFactory
 
-from shared.interface.middleware import API_CSP, SPA_CSP, SecurityHeadersMiddleware
+from shared.interface.middleware import API_CSP, PYODIDE_CDN, SPA_CSP, SecurityHeadersMiddleware
 
 rf = RequestFactory()
 
@@ -13,16 +15,21 @@ def _apply(path: str) -> HttpResponse:
     return middleware(rf.get(path))
 
 
-def test_spa_page_gets_csp_allowing_monaco_and_pyodide() -> None:
+def test_spa_page_gets_csp_allowing_pyodide_only() -> None:
     response = _apply("/connexion")
     csp = response.headers["Content-Security-Policy"]
     assert csp == SPA_CSP
-    assert "https://cdn.jsdelivr.net" in csp
     assert "wasm-unsafe-eval" in csp
-    # Feuille de style et police de Monaco : sans elles, l'éditeur s'affiche cassé.
-    assert "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net" in csp
-    assert "font-src 'self' data: https://cdn.jsdelivr.net" in csp
+    # Audit M3 : plus aucune autorisation sur tout jsdelivr, seulement le chemin de la version de Pyodide.
+    assert "https://cdn.jsdelivr.net " not in csp + " " and "https://cdn.jsdelivr.net;" not in csp
+    assert f"script-src 'self' 'wasm-unsafe-eval' blob: {PYODIDE_CDN};" in csp
     assert response.headers["Permissions-Policy"]
+
+
+def test_csp_pyodide_path_matches_the_worker() -> None:
+    worker = Path(__file__).resolve().parents[3] / "frontend/src/features/exercises/infrastructure/pyodide.worker.ts"
+    if worker.exists():  # dépôt complet : la CSP doit suivre la version chargée par le worker
+        assert f"'{PYODIDE_CDN}'" in worker.read_text(encoding="utf-8")
 
 
 def test_api_response_gets_strict_csp_and_no_store() -> None:

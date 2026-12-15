@@ -7,10 +7,12 @@ from uuid import UUID
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.mail import send_mail
+from django.db.models import F
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
 from ..domain.model import Email
 from ..domain.otp import CODE_LENGTH, CODE_TTL, OtpPurpose
+from .models import User
 
 logger = logging.getLogger(__name__)
 
@@ -28,9 +30,11 @@ class DjangoPasswordHasher:
 
 
 class JwtSessionRevoker:
-    """Met en liste noire tous les refresh tokens du compte ; les access tokens expirent en 15 min max."""
+    """Met en liste noire tous les refresh tokens du compte et invalide aussitôt ses access tokens
+    (nouvelle version de session, vérifiée par CookieJWTAuthentication)."""
 
     def revoke_all(self, user_id: UUID) -> None:
+        User.objects.filter(pk=user_id).update(session_version=F("session_version") + 1)
         for token in OutstandingToken.objects.filter(user_id=user_id).exclude(blacklistedtoken__isnull=False):
             BlacklistedToken.objects.get_or_create(token=token)
 
@@ -72,5 +76,20 @@ class EmailNotifier:
             )
         except Exception:  # SMTP injoignable, identifiants refusés… : l'utilisateur pourra redemander un code
             logger.exception("Envoi du code OTP impossible (%s)", purpose.value)
+            return False
+        return True
+
+    def send_account_exists(self, email: Email, full_name: str) -> bool:
+        try:
+            send_mail(
+                subject="TEK-AYITI DevCommunity — Votre adresse a servi à une nouvelle inscription",
+                message=(f"Bonjour {full_name},\n\nQuelqu'un vient d'essayer de créer un compte avec votre adresse "
+                         "e-mail. Votre compte existe déjà : aucun nouveau compte n'a été créé.\n\n"
+                         "Si c'était vous, connectez-vous, ou utilisez « Mot de passe oublié » si vous ne vous "
+                         "en souvenez plus.\n\nSinon, ignorez ce message : votre compte n'a pas été modifié."),
+                from_email=None, recipient_list=[email.value],
+            )
+        except Exception:
+            logger.exception("Envoi de l'avis d'inscription en double impossible")
             return False
         return True

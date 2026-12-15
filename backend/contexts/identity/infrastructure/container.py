@@ -25,7 +25,7 @@ def _policy() -> ThrottlePolicy:
     from datetime import timedelta
 
     cfg = settings.LOGIN_THROTTLE
-    return ThrottlePolicy(email_limit=cfg["email"], ip_limit=cfg["ip"],
+    return ThrottlePolicy(email_limit=cfg["email"], ip_limit=cfg["ip"], account_limit=cfg.get("account", 50),
                           window=timedelta(minutes=cfg["window_minutes"]), lock=timedelta(minutes=cfg["lock_minutes"]))
 
 

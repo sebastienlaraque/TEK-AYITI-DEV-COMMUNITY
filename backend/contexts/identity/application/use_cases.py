@@ -133,14 +133,37 @@ class RegisterUser:
         user = User(id=new_id(), email=email, full_name=cmd.full_name, role=Role.STUDENT, status=status,
                     email_verified=not self.verify_email)
         _check_password(cmd.password, full_name=user.full_name, email=email)
-        with self.uow():
-            if self.users.email_exists(email):
-                raise EmailAlreadyUsed()
-            self.users.add(user, self.hasher.hash(cmd.password))
-            code = self.otp.issue(user, OtpPurpose.VERIFY_EMAIL, force=True) if self.verify_email else None
+        password_hash = self.hasher.hash(cmd.password)  # toujours calculé : même durée quel que soit le cas
         if not self.verify_email:
+            # Session immédiate : impossible de masquer qu'une adresse est prise.
+            with self.uow():
+                if self.users.email_exists(email):
+                    raise EmailAlreadyUsed()
+                self.users.add(user, password_hash)
             return Registration(user, code_sent=False, verification_required=False)
-        return Registration(user, self.otp.send(user, OtpPurpose.VERIFY_EMAIL, code))
+        # Avec vérification par e-mail, la réponse est la même que l'adresse soit libre ou non (audit R4) :
+        # - compte existant NON vérifié : on le reprend (nom, mot de passe, nouveau code). Seul le détenteur
+        #   de la boîte peut le confirmer, donc personne ne peut « réserver » l'adresse d'un autre ;
+        # - compte vérifié (ou désactivé) : rien n'est créé, le titulaire reçoit un e-mail d'information.
+        with self.uow():
+            existing = self.users.get_by_email(email)
+            if existing is None:
+                self.users.add(user, password_hash)
+                target = user
+            elif not existing.email_verified and existing.status is not UserStatus.DISABLED:
+                existing.full_name = cmd.full_name
+                self.users.save(existing)
+                self.users.set_password_hash(existing.id, password_hash)
+                target = existing
+            else:
+                target = None
+            code = self.otp.issue(target, OtpPurpose.VERIFY_EMAIL, force=True) if target else None
+        if target is None:
+            assert existing is not None
+            sent = existing.status is not UserStatus.DISABLED and self.otp.notifier.send_account_exists(
+                existing.email, existing.full_name)
+            return Registration(user, sent)
+        return Registration(target, self.otp.send(target, OtpPurpose.VERIFY_EMAIL, code))
 
 
 class RequestEmailVerification:
@@ -198,7 +221,7 @@ class AuthenticateUser:
             email: Email | None = Email(cmd.email)
         except ValidationError:
             email = None
-        keys = [f"ip:{cmd.ip}"] + ([f"email:{email.value}"] if email else [])
+        keys = [f"ip:{cmd.ip}"] + ([f"emailip:{email.value}|{cmd.ip}", f"email:{email.value}"] if email else [])
         now = self.clock.now()
         with self.uow():
             locked = max((c.seconds_locked(now) for k in keys if (c := self.counters.get(k))), default=0)

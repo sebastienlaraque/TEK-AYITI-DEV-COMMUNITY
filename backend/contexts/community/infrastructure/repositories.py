@@ -4,6 +4,7 @@ from uuid import UUID
 
 from django.contrib.auth import get_user_model
 from django.db.models import Count, F, Q, QuerySet
+from django.db.models.functions import Greatest
 from django.utils import timezone
 
 from contexts.exercises.infrastructure import models as ex
@@ -86,7 +87,12 @@ class DjangoTopicRepository:
         m.Topic.objects.create(id=t.id, author_id=t.author_id, **{f: getattr(t, f) for f in _TOPIC})
 
     def save(self, t: Topic) -> None:
-        m.Topic.objects.filter(pk=t.id).update(**{f: getattr(t, f) for f in _TOPIC})
+        # reply_count n'est jamais réécrit ici : une modification du sujet faite pendant qu'une réponse arrive
+        # écraserait le compteur avec une valeur périmée. Il ne change que par add_to_reply_count.
+        m.Topic.objects.filter(pk=t.id).update(**{f: getattr(t, f) for f in _TOPIC if f != "reply_count"})
+
+    def add_to_reply_count(self, topic_id: UUID, delta: int) -> None:
+        m.Topic.objects.filter(pk=topic_id).update(reply_count=Greatest(F("reply_count") + delta, 0))
 
     def delete(self, topic_id: UUID) -> None:
         m.Topic.objects.filter(pk=topic_id).update(solution=None)

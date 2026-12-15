@@ -112,11 +112,21 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.LimitOffsetPagination",
     "PAGE_SIZE": 20,
     "UNAUTHENTICATED_USER": None,
+    "DEFAULT_THROTTLE_CLASSES": ["shared.interface.throttles.ApiUserThrottle"],
+}
+# Limites de débit (audit R3, R5). Une école peut partager une seule IP : rester large par IP.
+THROTTLE_RATES = {
+    "api": env("THROTTLE_API", default="3000/hour"),
+    "signup": env("THROTTLE_SIGNUP", default="30/hour"),
+    "email_code": env("THROTTLE_EMAIL_CODE", default="30/hour"),
+    "submit": env("THROTTLE_SUBMIT", default="60/hour"),
 }
 SPECTACULAR_SETTINGS = {
     "TITLE": "TEK-AYITI DevCommunity API",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # Schéma et Swagger UI réservés aux administrateurs connectés (audit F2) : pas de carte publique de l'API.
+    "SERVE_PERMISSIONS": ["shared.interface.permissions.IsAdmin"],
 }
 
 SIMPLE_JWT = {
@@ -160,7 +170,11 @@ AI_METADATA_MODEL = env("AI_METADATA_MODEL", default="claude-opus-5-5")
 AI_METADATA_EFFORT = env("AI_METADATA_EFFORT", default="low")  # tâche simple : effort minimal
 AI_METADATA_MAX_TOKENS = env.int("AI_METADATA_MAX_TOKENS", default=4000)
 
-LOGIN_THROTTLE ={"email": 5, "ip": 30, "window_minutes": 15, "lock_minutes": 15}
+# email : essais par compte depuis une même IP ; account : par compte, toutes IP confondues ; ip : par IP.
+LOGIN_THROTTLE = {"email": 5, "account": 50, "ip": 30, "window_minutes": 15, "lock_minutes": 15}
+# Nombre de proxys de confiance devant Django qui AJOUTENT une entrée à X-Forwarded-For (0 = REMOTE_ADDR seul).
+# Render : client → Cloudflare → proxy Render → Django, voir config/settings/render.py.
+TRUSTED_PROXY_HOPS = env.int("TRUSTED_PROXY_HOPS", default=0)
 DEMO_PASSWORD = env("DEMO_PASSWORD", default="")
 # E-mails (codes OTP). Sans EMAIL_HOST, ils sont seulement écrits dans les logs (développement).
 # Production : EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD (secret) et DEFAULT_FROM_EMAIL dans l'environnement.

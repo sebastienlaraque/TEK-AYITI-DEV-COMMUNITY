@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { useDependencies } from '@/app/dependencies'
+import { useDependencies } from '@/app/dependencies-context'
 
 import type { ProfileInput, RegisterInput, UserQuery } from '../application/ports'
 import type { Role, User, UserStatus } from '../domain/user'

@@ -14,11 +14,13 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from shared.infrastructure.client_ip import client_ip
 from shared.interface.audit import audit
 from shared.interface.authentication import current_user_id, enforce_csrf
 from shared.interface.cookies import clear_auth_cookies, read_refresh_cookie, set_auth_cookies
 from shared.interface.notify import notify
 from shared.interface.permissions import IsAdmin
+from shared.interface.throttles import EmailCodeThrottle, SignupThrottle
 
 from ..application.use_cases import LoginCommand, RegisterCommand, UpdateProfileCommand
 from ..domain.otp import EmailNotVerified
@@ -30,7 +32,7 @@ _ROLE_LABELS = {"student": "étudiant", "mentor": "professeur", "admin": "admini
 
 
 def _client_ip(request: Request) -> str:
-    return str(request.META.get("REMOTE_ADDR", "unknown"))
+    return client_ip(request.META)
 
 
 def _valid(serializer_cls: type[Any], request: Request) -> dict[str, Any]:
@@ -59,6 +61,8 @@ class CsrfView(PublicView):
 
 
 class RegisterView(PublicView):
+    throttle_classes = [SignupThrottle]
+
     @extend_schema(request=s.RegisterIn, responses={201: s.RegisterOut})
     def post(self, request: Request) -> Response:
         """Crée le compte et envoie un code à l'adresse saisie ; aucune session avant la saisie du code."""
@@ -94,6 +98,8 @@ class VerifyEmailView(PublicView):
 
 
 class ResendVerificationView(PublicView):
+    throttle_classes = [EmailCodeThrottle]
+
     @extend_schema(request=s.ResetRequestIn, responses={202: None})
     def post(self, request: Request) -> Response:
         container.request_email_verification().execute(_valid(s.ResetRequestIn, request)["email"])
@@ -134,6 +140,8 @@ class LogoutView(PublicView):
 
 
 class PasswordResetRequestView(PublicView):
+    throttle_classes = [EmailCodeThrottle]
+
     @extend_schema(request=s.ResetRequestIn, responses={202: None})
     def post(self, request: Request) -> Response:
         container.request_password_reset().execute(_valid(s.ResetRequestIn, request)["email"])
@@ -192,7 +200,7 @@ class UserRoleView(APIView):
     @extend_schema(request=s.RoleIn, responses={200: s.UserOut})
     def post(self, request: Request, user_id: UUID) -> Response:
         user = container.change_role().execute(current_user_id(request), user_id, _valid(s.RoleIn, request)["role"])
-        audit(request, "user.role", target_type="user", target_id=user.id, detail=f"{user.email.value} -> {user.role.value}")
+        audit(request, "user.role", target_type="user", target_id=user.id, detail=f"-> {user.role.value}")
         notify(user.id, "user.role", f"Votre rôle est maintenant : {_ROLE_LABELS[user.role.value]}",
                body="Reconnectez-vous si certaines pages n'apparaissent pas encore.", link="/tableau-de-bord", request=request)
         return Response(s.user_to_dict(user))
@@ -204,7 +212,7 @@ class UserPasswordResetView(APIView):
     @extend_schema(request=None, responses={200: None})
     def post(self, request: Request, user_id: UUID) -> Response:
         user, password = container.admin_reset_password().execute(current_user_id(request), user_id)
-        audit(request, "user.password_reset", target_type="user", target_id=user.id, detail=user.email.value)
+        audit(request, "user.password_reset", target_type="user", target_id=user.id)
         notify(user.id, "user.password_reset", "Votre mot de passe a été réinitialisé par un administrateur",
                body="Si vous n'êtes pas à l'origine de la demande, prévenez un administrateur.", link="/profil",
                request=request)
@@ -218,7 +226,7 @@ class UserStatusView(APIView):
     def post(self, request: Request, user_id: UUID) -> Response:
         user = container.change_status().execute(current_user_id(request), user_id, _valid(s.StatusIn, request)["status"])
         audit(request, "user.status", target_type="user", target_id=user.id,
-              detail=f"{user.email.value} -> {user.status.value}")
+              detail=f"-> {user.status.value}")
         if user.is_active:
             notify(user.id, "user.active", "Votre compte est actif", body="Bienvenue sur TEK-AYITI DevCommunity !",
                    link="/tableau-de-bord", request=request)

@@ -1,18 +1,9 @@
 import { AlertTriangle } from 'lucide-react'
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from './button'
-
-interface ConfirmOptions {
-  title?: string
-  confirmLabel?: string
-  danger?: boolean
-}
-
-type Confirm = (message: string, options?: ConfirmOptions) => Promise<boolean>
-
-const ConfirmContext = createContext<Confirm | null>(null)
+import { ConfirmContext, type Confirm, type ConfirmOptions } from './use-confirm'
 
 /** Boîte de confirmation accessible (focus piégé sur les boutons, Échap = annuler) pour les actions sensibles. */
 export function ConfirmProvider({ children }: { children: ReactNode }) {
@@ -52,9 +43,4 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       )}
     </ConfirmContext.Provider>
   )
-}
-
-export function useConfirm(): Confirm {
-  const confirm = useContext(ConfirmContext)
-  return confirm ?? ((message: string) => Promise.resolve(window.confirm(message)))
 }

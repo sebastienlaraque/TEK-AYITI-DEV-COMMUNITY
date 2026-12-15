@@ -9,7 +9,7 @@ import { DifficultyBadge, ScoreBadge } from '@/features/exercises/presentation/c
 import { errorMessage } from '@/shared/lib/error-message'
 import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
-import { useConfirm } from '@/shared/ui/confirm'
+import { useConfirm } from '@/shared/ui/use-confirm'
 import { Card } from '@/shared/ui/card'
 import { Input } from '@/shared/ui/input'
 import { PageHeader, ProgressBar, selectClass } from '@/shared/ui/page-header'

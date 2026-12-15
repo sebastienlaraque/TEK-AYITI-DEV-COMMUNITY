@@ -31,12 +31,14 @@ services:
         generateValue: true
       - key: MAX_CONCURRENT_RUNS
         value: "2"
+      # Obligatoire : l'exécuteur refuse de démarrer si le code étudiant ne peut pas être isolé (espaces de noms
+      # unshare ou bubblewrap). Vérifier au démarrage la ligne « Bac à sable : niveau … » des journaux Render.
       - key: STRICT_SANDBOX
-        value: "0"
+        value: "1"
       # Premier super administrateur, créé au premier démarrage s'il n'en existe aucun.
       # Le mot de passe est généré par Render : lisible dans Render > Environment, à changer après la 1re connexion.
-      - key: SUPERADMIN_EMAIL
-        value: admin@edulink.ht
+      - key: SUPERADMIN_EMAIL    # saisi dans Render > Environment (ne pas publier l'identifiant dans le dépôt)
+        sync: false
       - key: SUPERADMIN_NAME
         value: Administrateur EduLink
       - key: SUPERADMIN_PASSWORD

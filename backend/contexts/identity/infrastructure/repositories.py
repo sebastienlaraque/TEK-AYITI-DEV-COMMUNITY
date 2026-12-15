@@ -59,7 +59,10 @@ class DjangoUserRepository:
         m.User.objects.filter(pk=user_id).update(password=password_hash)
 
     def count_active_with_role(self, role: Role) -> int:
-        return m.User.objects.filter(role=role.value, status=UserStatus.ACTIVE.value).count()
+        # Lignes VERROUILLÉES (appel toujours dans une transaction) : deux administrateurs qui se retirent les droits
+        # en même temps ne peuvent pas tous deux voir « 2 administrateurs » et laisser la plateforme sans aucun.
+        rows = m.User.objects.select_for_update().filter(role=role.value, status=UserStatus.ACTIVE.value)
+        return len(rows.values_list("id", flat=True))
 
     def soft_delete(self, user_id: UUID) -> None:
         m.User.objects.filter(pk=user_id).update(

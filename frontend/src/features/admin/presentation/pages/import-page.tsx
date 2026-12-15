@@ -3,7 +3,7 @@ import { useState, type ChangeEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
 
-import { useDependencies } from '@/app/dependencies'
+import { useDependencies } from '@/app/dependencies-context'
 import { DifficultyBadge } from '@/features/exercises/presentation/components'
 import { folderPath } from '@/features/learning/domain/learning'
 import { useTree } from '@/features/learning/presentation/hooks'

@@ -134,10 +134,31 @@ class TestRegister:
         r = register(users, Otp(fail=True))
         assert not r.code_sent and users.email_exists(Email("new@example.com"))
 
-    def test_rejects_duplicate_email_case_insensitive(self, users: InMemoryUsers) -> None:
+    def test_existing_verified_address_is_not_revealed(self, users: InMemoryUsers) -> None:
+        owner = add(users, "dup@example.com")
+        otp = Otp()
+        r = register(users, otp, "DUP@example.com")
+        # Même réponse qu'une inscription normale, mais rien n'est créé ni modifié : le titulaire est prévenu.
+        assert r.verification_required and r.code_sent and r.user.email.value == "dup@example.com"
+        assert len(users.rows) == 1 and users.password_hash(owner.id) == f"h:{STRONG}"
+        assert otp.notifier.sent == [("dup@example.com", "account_exists", "")]
+
+    def test_unverified_account_can_be_taken_back_by_the_mailbox_owner(self, users: InMemoryUsers) -> None:
+        otp = Otp()
+        squat = register(users, otp, "victim@example.com").user  # quelqu'un « réserve » l'adresse
+        otp.clock.advance(seconds=61)
+        r = uc.RegisterUser(users, PlainHasher(), FakeUnitOfWork(), otp.service).execute(
+            uc.RegisterCommand(email="victim@example.com", full_name="Vraie Personne", password=STRONG + "x"))
+        assert r.user.id == squat.id and len(users.rows) == 1
+        assert users.password_hash(squat.id) == f"h:{STRONG}x"  # l'ancien mot de passe ne sert plus
+        verify = uc.VerifyEmail(users, otp.service, FakeUnitOfWork())
+        assert verify.execute("victim@example.com", otp.notifier.last_code()).full_name == "Vraie Personne"
+
+    def test_duplicate_still_rejected_without_email_verification(self, users: InMemoryUsers) -> None:
         add(users, "dup@example.com")
         with pytest.raises(EmailAlreadyUsed):
-            register(users, Otp(), "DUP@example.com")
+            uc.RegisterUser(users, PlainHasher(), FakeUnitOfWork(), Otp().service, verify_email=False).execute(
+                uc.RegisterCommand(email="DUP@example.com", full_name="Jean Baptiste", password=STRONG))
 
     def test_rejects_weak_password(self, users: InMemoryUsers) -> None:
         with pytest.raises(WeakPassword) as err:
@@ -182,6 +203,27 @@ class TestAuthenticate:
         assert err.value.details["retry_after"] > 0
         clock.advance(minutes=16)
         assert auth.execute(uc.LoginCommand("ana@example.com", STRONG, "ip"))
+
+    def test_other_ip_cannot_lock_the_account_quickly(self, users: InMemoryUsers) -> None:
+        """Audit M1 : 3 échecs depuis la machine d'un tiers ne bloquent pas le titulaire du compte."""
+        add(users, "ana@example.com")
+        auth = self.make(users, InMemoryCounters(), FakeClock())
+        for _ in range(3):
+            with pytest.raises(InvalidCredentials):
+                auth.execute(uc.LoginCommand("ana@example.com", "wrong", "6.6.6.6"))
+        with pytest.raises(RateLimited):
+            auth.execute(uc.LoginCommand("ana@example.com", STRONG, "6.6.6.6"))
+        assert auth.execute(uc.LoginCommand("ana@example.com", STRONG, "1.1.1.1"))
+
+    def test_account_wide_limit_still_applies(self, users: InMemoryUsers) -> None:
+        add(users, "ana@example.com")
+        policy = ThrottlePolicy(email_limit=3, account_limit=4)
+        auth = uc.AuthenticateUser(users, InMemoryCounters(), PlainHasher(), FakeClock(), FakeUnitOfWork(), policy)
+        for i in range(4):
+            with pytest.raises(InvalidCredentials):
+                auth.execute(uc.LoginCommand("ana@example.com", "wrong", f"10.0.0.{i}"))
+        with pytest.raises(RateLimited):
+            auth.execute(uc.LoginCommand("ana@example.com", STRONG, "1.1.1.1"))
 
     def test_disabled_account_refused(self, users: InMemoryUsers) -> None:
         add(users, "off@example.com", status=UserStatus.DISABLED)

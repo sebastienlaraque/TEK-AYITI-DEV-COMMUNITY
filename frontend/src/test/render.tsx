@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 
-import type { Dependencies } from '@/app/dependencies'
+import type { Dependencies } from '@/app/dependencies-context'
 import { Providers } from '@/app/providers'
 import { routes } from '@/app/router'
 import { makeExercisesUseCases } from '@/features/exercises/application/use-cases'

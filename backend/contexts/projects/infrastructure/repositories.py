@@ -52,7 +52,8 @@ class DjangoProjectRepository:
         deleted, _ = m.Star.objects.filter(project_id=project_id, user_id=user_id).delete()
         if deleted:
             return False
-        m.Star.objects.create(project_id=project_id, user_id=user_id)
+        # get_or_create : un double clic (deux requêtes simultanées) ne déclenche plus d'erreur d'unicité (500).
+        m.Star.objects.get_or_create(project_id=project_id, user_id=user_id)
         return True
 
     def starred_by(self, user_id: UUID, ids: list[UUID]) -> set[UUID]:

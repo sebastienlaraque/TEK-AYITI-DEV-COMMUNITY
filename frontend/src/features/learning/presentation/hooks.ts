@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { useDependencies } from '@/app/dependencies'
+import { useDependencies } from '@/app/dependencies-context'
 
 export const learningKeys = {
   tree: ['learning', 'tree'] as const,

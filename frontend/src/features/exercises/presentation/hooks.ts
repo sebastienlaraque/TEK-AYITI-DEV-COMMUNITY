@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
-import { useDependencies } from '@/app/dependencies'
+import { useDependencies } from '@/app/dependencies-context'
 
 import type { ExerciseInput, TestFileInput } from '../application/ports'
 import type { ExerciseStatus, Workspace } from '../domain/exercise'

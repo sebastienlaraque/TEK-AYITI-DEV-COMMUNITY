@@ -21,6 +21,18 @@ def test_health(client) -> None:  # type: ignore[no-untyped-def]
     assert r["Cache-Control"] == "no-store"
 
 
+def test_api_schema_is_reserved_to_admins(make_client) -> None:  # type: ignore[no-untyped-def]
+    """Audit F2 : ni un visiteur ni un étudiant ne lisent la liste des routes."""
+    assert make_client().get("/api/v1/schema/").status_code in (401, 403)
+    UserFactory(email="s@example.com")
+    UserFactory(role="admin", email="root@example.com")
+    student, admin = make_client(), make_client()
+    login(student, "s@example.com")
+    login(admin, "root@example.com")
+    assert student.get("/api/v1/schema/").status_code == 403
+    assert admin.get("/api/v1/schema/").status_code == 200
+
+
 def code_in(message) -> str:  # type: ignore[no-untyped-def]
     return re.search(r"\b(\d{6})\b", message.body).group(1)  # type: ignore[union-attr]
 
@@ -64,7 +76,13 @@ def test_register_errors_use_central_format(client) -> None:  # type: ignore[no-
     UserFactory(email="dup@example.com")
     r = client.post("/api/v1/auth/register/", {"email": "dup@example.com", "full_name": "Jean B", "password": PASSWORD},
                     format="json")
-    assert r.status_code == 409 and r.json()["error"]["code"] == "email_already_used"
+    fresh = client.post("/api/v1/auth/register/", {"email": "libre@example.com", "full_name": "Jean B",
+                                                   "password": PASSWORD}, format="json")
+    # Audit R4 : même statut et mêmes champs, que l'adresse soit prise ou non.
+    assert r.status_code == fresh.status_code == 201 and r.json().keys() == fresh.json().keys()
+    assert r.json()["verification_required"] is True and "tek_access" not in r.cookies
+    assert [m.to for m in mail.outbox] == [["dup@example.com"], ["libre@example.com"]]
+    assert "existe déjà" in mail.outbox[0].body and User.objects.filter(email__iexact="dup@example.com").count() == 1
     r = client.post("/api/v1/auth/register/", {"email": "x@example.com", "full_name": "Jean B", "password": "court"},
                     format="json")
     assert r.status_code == 400 and r.json()["error"]["code"] == "weak_password"
@@ -168,6 +186,20 @@ def test_change_password(client) -> None:  # type: ignore[no-untyped-def]
     assert client.get("/api/v1/me/").status_code == 200  # nouvelle session émise
 
 
+def test_password_change_closes_other_sessions_immediately(make_client) -> None:  # type: ignore[no-untyped-def]
+    """Audit F3 : un access token volé ne survit pas 15 minutes au changement de mot de passe."""
+    u = UserFactory()
+    me, thief = make_client(), make_client()
+    login(me, u.email)
+    login(thief, u.email)
+    assert thief.get("/api/v1/me/").status_code == 200
+    r = me.post("/api/v1/me/password/", {"current_password": PASSWORD, "new_password": "Brand-New-Pass-77"},
+                format="json")
+    assert r.status_code == 204
+    assert thief.get("/api/v1/me/").status_code == 401
+    assert me.get("/api/v1/me/").status_code == 200
+
+
 def test_admin_soft_deletes_users(make_client) -> None:  # type: ignore[no-untyped-def]
     admin_user = UserFactory(role="admin", email="root@example.com")
     target = UserFactory(email="gone@example.com")
@@ -220,13 +252,29 @@ def test_admin_resets_a_password(make_client) -> None:  # type: ignore[no-untype
     temp = r.json()["temporary_password"]
     assert len(temp) == 19 and temp.count("-") == 3
     assert student.post("/api/v1/auth/refresh/").status_code in (400, 401, 403)  # sessions fermées (non renouvelables)
+    assert student.get("/api/v1/me/").status_code == 401  # audit F3 : l'access token encore valide est refusé
     assert login(make_client(), "lost@example.com").status_code == 400  # ancien mot de passe refusé
     assert login(make_client(), "lost@example.com", temp).status_code == 200
     entry = admin.get("/api/v1/admin/audit/?action=user.password_reset").json()["results"][0]
-    assert entry["detail"] == "lost@example.com" and temp not in str(entry)
+    assert entry["target_id"] == str(target.id) and "lost@example.com" not in str(entry) and temp not in str(entry)
 
     me = User.objects.get(email="root@example.com")
     r = admin.post(f"/api/v1/users/{me.id}/password-reset/")
     assert r.status_code == 400  # jamais pour soi-même
     other.refresh_from_db()
     assert login(make_client(), "other@example.com").status_code == 200  # autres comptes intacts
+
+
+def test_last_admin_check_locks_the_admin_rows() -> None:
+    """Deux administrateurs qui se rétrogradent en même temps : le décompte verrouille les lignes (FOR UPDATE),
+    le second attend le premier et voit qu'il ne reste qu'un administrateur."""
+    from django.db import connection, transaction
+    from django.test.utils import CaptureQueriesContext
+
+    from contexts.identity.domain.model import Role
+    from contexts.identity.infrastructure.repositories import DjangoUserRepository
+
+    UserFactory(role="admin")
+    with transaction.atomic(), CaptureQueriesContext(connection) as ctx:
+        assert DjangoUserRepository().count_active_with_role(Role.ADMIN) == 1
+    assert "FOR UPDATE" in ctx.captured_queries[-1]["sql"]

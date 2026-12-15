@@ -13,6 +13,7 @@ from shared.domain.errors import ValidationError
 from shared.interface.audit import audit
 from shared.interface.authentication import current_user_id
 from shared.interface.notify import notify, notify_role
+from shared.interface.throttles import ApiUserThrottle, SubmitThrottle
 
 from ..domain.model import Actor
 from ..infrastructure import container
@@ -194,6 +195,8 @@ class RunView(APIView):
 
 
 class SubmitView(APIView):
+    throttle_classes = [SubmitThrottle, ApiUserThrottle]
+
     @extend_schema(request=s.SubmitIn, responses={201: dict})
     def post(self, request: Request, exercise_id: UUID) -> Response:
         d = valid(s.SubmitIn, request)

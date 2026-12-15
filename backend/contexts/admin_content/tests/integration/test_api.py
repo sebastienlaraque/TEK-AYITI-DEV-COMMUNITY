@@ -129,3 +129,22 @@ def test_import_preview_apply_and_generate(login_as, executor) -> None:  # type:
     student, _ = login_as("student")
     assert student.post("/api/v1/manage/generate/", {"content": "x"}, format="json").status_code == 403
     assert mentor.post("/api/v1/manage/import/preview/", {"files": []}, format="json").status_code == 400
+
+
+def test_audit_log_never_stores_email_addresses(login_as) -> None:  # type: ignore[no-untyped-def]
+    from shared.infrastructure.models import AuditLog
+
+    admin, _ = login_as("admin", email="chef@example.com")
+    other_admin, other = login_as("admin", email="adjoint@example.com")
+    _, student = login_as("student", email="eleve@example.com")
+    assert admin.post(f"/api/v1/users/{student.id}/role/", {"role": "mentor"}, format="json").status_code == 200
+    assert admin.post(f"/api/v1/users/{student.id}/password-reset/").status_code == 200
+    other_admin.post(f"/api/v1/users/{student.id}/status/", {"status": "disabled"}, format="json")
+    stored = [str(v) for row in AuditLog.objects.values() for v in row.values()]
+    assert not any("@" in v for v in stored)  # ni l'auteur ni la cible : uniquement des identifiants
+
+    rows = admin.get("/api/v1/admin/audit/?action=user").json()["results"]
+    assert {r["actor_email"] for r in rows} == {"chef@example.com", "adjoint@example.com"}  # retrouvé à la lecture
+    assert admin.delete(f"/api/v1/users/{other.id}/").status_code == 204
+    rows = admin.get("/api/v1/admin/audit/?action=user.status").json()["results"]
+    assert rows[0]["actor_email"] == "Compte supprimé"
