@@ -36,7 +36,6 @@ class AuditLog(models.Model):
 
     id = models.BigAutoField(primary_key=True)
     actor_id = models.UUIDField(null=True, blank=True)
-    actor_email = models.CharField(max_length=254, blank=True, default="")
     action = models.CharField(max_length=60)
     target_type = models.CharField(max_length=40, blank=True, default="")
     target_id = models.CharField(max_length=64, blank=True, default="")
@@ -50,7 +49,7 @@ class AuditLog(models.Model):
                    models.Index(fields=["action", "-created_at"], name="shared_audit_action_idx")]
 
     def __str__(self) -> str:
-        return f"{self.created_at:%Y-%m-%d %H:%M} {self.actor_email} {self.action}"
+        return f"{self.created_at:%Y-%m-%d %H:%M} {self.actor_id} {self.action}"
 
 
 class Notification(models.Model):

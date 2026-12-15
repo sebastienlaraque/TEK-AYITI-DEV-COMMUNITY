@@ -200,7 +200,7 @@ class UserRoleView(APIView):
     @extend_schema(request=s.RoleIn, responses={200: s.UserOut})
     def post(self, request: Request, user_id: UUID) -> Response:
         user = container.change_role().execute(current_user_id(request), user_id, _valid(s.RoleIn, request)["role"])
-        audit(request, "user.role", target_type="user", target_id=user.id, detail=f"{user.email.value} -> {user.role.value}")
+        audit(request, "user.role", target_type="user", target_id=user.id, detail=f"-> {user.role.value}")
         notify(user.id, "user.role", f"Votre rôle est maintenant : {_ROLE_LABELS[user.role.value]}",
                body="Reconnectez-vous si certaines pages n'apparaissent pas encore.", link="/tableau-de-bord", request=request)
         return Response(s.user_to_dict(user))
@@ -212,7 +212,7 @@ class UserPasswordResetView(APIView):
     @extend_schema(request=None, responses={200: None})
     def post(self, request: Request, user_id: UUID) -> Response:
         user, password = container.admin_reset_password().execute(current_user_id(request), user_id)
-        audit(request, "user.password_reset", target_type="user", target_id=user.id, detail=user.email.value)
+        audit(request, "user.password_reset", target_type="user", target_id=user.id)
         notify(user.id, "user.password_reset", "Votre mot de passe a été réinitialisé par un administrateur",
                body="Si vous n'êtes pas à l'origine de la demande, prévenez un administrateur.", link="/profil",
                request=request)
@@ -226,7 +226,7 @@ class UserStatusView(APIView):
     def post(self, request: Request, user_id: UUID) -> Response:
         user = container.change_status().execute(current_user_id(request), user_id, _valid(s.StatusIn, request)["status"])
         audit(request, "user.status", target_type="user", target_id=user.id,
-              detail=f"{user.email.value} -> {user.status.value}")
+              detail=f"-> {user.status.value}")
         if user.is_active:
             notify(user.id, "user.active", "Votre compte est actif", body="Bienvenue sur TEK-AYITI DevCommunity !",
                    link="/tableau-de-bord", request=request)

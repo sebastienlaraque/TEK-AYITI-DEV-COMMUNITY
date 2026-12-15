@@ -115,8 +115,11 @@ class DjangoPlatformReader:
         qs = AuditLog.objects.all()
         if action:
             qs = qs.filter(action__startswith=action)
-        rows = [AuditEntry(created_at=a.created_at, actor_email=a.actor_email, action=a.action, target_type=a.target_type,
-                           target_id=a.target_id, detail=a.detail) for a in qs[offset:offset + limit]]
+        page = list(qs[offset:offset + limit])
+        labels = shared_audit.actor_labels({a.actor_id for a in page if a.actor_id})
+        rows = [AuditEntry(created_at=a.created_at, actor_email=labels.get(a.actor_id, "") if a.actor_id else "",
+                           action=a.action, target_type=a.target_type, target_id=a.target_id, detail=a.detail)
+                for a in page]
         return rows, qs.count()
 
 

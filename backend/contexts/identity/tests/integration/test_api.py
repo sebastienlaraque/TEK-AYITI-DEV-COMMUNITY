@@ -256,7 +256,7 @@ def test_admin_resets_a_password(make_client) -> None:  # type: ignore[no-untype
     assert login(make_client(), "lost@example.com").status_code == 400  # ancien mot de passe refusé
     assert login(make_client(), "lost@example.com", temp).status_code == 200
     entry = admin.get("/api/v1/admin/audit/?action=user.password_reset").json()["results"][0]
-    assert entry["detail"] == "lost@example.com" and temp not in str(entry)
+    assert entry["target_id"] == str(target.id) and "lost@example.com" not in str(entry) and temp not in str(entry)
 
     me = User.objects.get(email="root@example.com")
     r = admin.post(f"/api/v1/users/{me.id}/password-reset/")
