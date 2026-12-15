@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { useDependencies } from '@/app/dependencies'
+import { useDependencies } from '@/app/dependencies-context'
 
 const KEY = ['notifications'] as const
 

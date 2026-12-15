@@ -7,7 +7,7 @@ import { errorMessage } from '@/shared/lib/error-message'
 import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
-import { useConfirm } from '@/shared/ui/confirm'
+import { useConfirm } from '@/shared/ui/use-confirm'
 import { Badge } from '@/shared/ui/page-header'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
 

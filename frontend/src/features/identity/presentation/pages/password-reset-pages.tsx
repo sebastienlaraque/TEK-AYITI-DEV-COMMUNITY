@@ -15,7 +15,7 @@ import { LoadingState } from '@/shared/ui/states'
 import { AuthCard } from '../auth-card'
 import { useAuthOptions, useConfirmPasswordReset, useRequestPasswordReset } from '../hooks'
 import { forgotSchema, resetSchema } from '../schemas'
-import { otpInputProps, useCooldown } from './verify-email-page'
+import { otpInputProps, useCooldown } from '../otp'
 
 function BackToLogin() {
   const { t } = useTranslation()

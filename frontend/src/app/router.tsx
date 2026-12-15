@@ -1,6 +1,5 @@
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react'
-import { useTranslation } from 'react-i18next'
-import { createBrowserRouter, Link, type RouteObject } from 'react-router-dom'
+import { createBrowserRouter, type RouteObject } from 'react-router-dom'
 
 import type { Role } from '@/features/identity/domain/user'
 import { GuestOnly, RequireAuth } from '@/features/identity/presentation/guards'
@@ -12,17 +11,8 @@ import { VerifyEmailPage } from '@/features/identity/presentation/pages/verify-e
 import { LoadingState } from '@/shared/ui/states'
 
 import { LandingPage } from './landing-page'
+import { NotFound } from './not-found'
 import { AppLayout, AuthLayout } from './layout'
-
-function NotFound() {
-  const { t } = useTranslation()
-  return (
-    <div className="space-y-4 py-16 text-center">
-      <h1 className="text-2xl font-extrabold">{t('notFound.title')}</h1>
-      <Link to="/" className="font-semibold text-accent underline-offset-4 hover:underline">{t('notFound.back')}</Link>
-    </div>
-  )
-}
 
 /** Page chargée à la demande (un fichier JS par groupe de pages) : le premier affichage reste léger. */
 function load<M>(loader: () => Promise<M>, pick: (m: M) => ComponentType): LazyExoticComponent<ComponentType> {
