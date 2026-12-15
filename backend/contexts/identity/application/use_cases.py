@@ -198,7 +198,7 @@ class AuthenticateUser:
             email: Email | None = Email(cmd.email)
         except ValidationError:
             email = None
-        keys = [f"ip:{cmd.ip}"] + ([f"email:{email.value}"] if email else [])
+        keys = [f"ip:{cmd.ip}"] + ([f"emailip:{email.value}|{cmd.ip}", f"email:{email.value}"] if email else [])
         now = self.clock.now()
         with self.uow():
             locked = max((c.seconds_locked(now) for k in keys if (c := self.counters.get(k))), default=0)

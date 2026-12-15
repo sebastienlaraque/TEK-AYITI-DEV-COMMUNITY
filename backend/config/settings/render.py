@@ -17,6 +17,10 @@ FRONTEND_ORIGIN = env("FRONTEND_ORIGIN", default=f"https://{_render_host}" if _r
 CSRF_TRUSTED_ORIGINS = [f"https://{h}" for h in ALLOWED_HOSTS]
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # TLS terminé par Render
+# Client → Cloudflare → proxy Render → Django : REMOTE_ADDR est le proxy Render (le même pour tous les visiteurs).
+# Cloudflare ajoute l'IP du client à X-Forwarded-For, puis Render ajoute celle de Cloudflare : l'IP réelle est
+# l'avant-dernière entrée. Les entrées plus à gauche viennent du client et ne sont jamais crues (audit M1).
+TRUSTED_PROXY_HOPS = env.int("TRUSTED_PROXY_HOPS", default=2)
 SECURE_SSL_REDIRECT = True
 SECURE_REDIRECT_EXEMPT = [r"^api/v1/health/$"]  # contrôle de santé interne de Render (HTTP)
 AUTH_COOKIES["SECURE"] = True

@@ -183,6 +183,27 @@ class TestAuthenticate:
         clock.advance(minutes=16)
         assert auth.execute(uc.LoginCommand("ana@example.com", STRONG, "ip"))
 
+    def test_other_ip_cannot_lock_the_account_quickly(self, users: InMemoryUsers) -> None:
+        """Audit M1 : 3 échecs depuis la machine d'un tiers ne bloquent pas le titulaire du compte."""
+        add(users, "ana@example.com")
+        auth = self.make(users, InMemoryCounters(), FakeClock())
+        for _ in range(3):
+            with pytest.raises(InvalidCredentials):
+                auth.execute(uc.LoginCommand("ana@example.com", "wrong", "6.6.6.6"))
+        with pytest.raises(RateLimited):
+            auth.execute(uc.LoginCommand("ana@example.com", STRONG, "6.6.6.6"))
+        assert auth.execute(uc.LoginCommand("ana@example.com", STRONG, "1.1.1.1"))
+
+    def test_account_wide_limit_still_applies(self, users: InMemoryUsers) -> None:
+        add(users, "ana@example.com")
+        policy = ThrottlePolicy(email_limit=3, account_limit=4)
+        auth = uc.AuthenticateUser(users, InMemoryCounters(), PlainHasher(), FakeClock(), FakeUnitOfWork(), policy)
+        for i in range(4):
+            with pytest.raises(InvalidCredentials):
+                auth.execute(uc.LoginCommand("ana@example.com", "wrong", f"10.0.0.{i}"))
+        with pytest.raises(RateLimited):
+            auth.execute(uc.LoginCommand("ana@example.com", STRONG, "1.1.1.1"))
+
     def test_disabled_account_refused(self, users: InMemoryUsers) -> None:
         add(users, "off@example.com", status=UserStatus.DISABLED)
         with pytest.raises(AccountInactive):

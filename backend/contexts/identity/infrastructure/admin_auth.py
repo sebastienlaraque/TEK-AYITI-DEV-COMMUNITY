@@ -8,6 +8,7 @@ from django.http import HttpRequest
 
 from contexts.identity.domain.password_policy import password_problems
 from shared.domain.errors import DomainError
+from shared.infrastructure.client_ip import client_ip
 
 from ..application.use_cases import LoginCommand
 from . import container
@@ -19,7 +20,7 @@ class ThrottledSuperuserBackend(ModelBackend):
                      **kwargs: Any) -> User | None:
         if not username or not password:
             return None
-        ip = str(request.META.get("REMOTE_ADDR", "")) if request else ""
+        ip = client_ip(request.META) if request else ""
         try:
             user = container.authenticate().execute(LoginCommand(email=username, password=password, ip=ip))
         except DomainError:

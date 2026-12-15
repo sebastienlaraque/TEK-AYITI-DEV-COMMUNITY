@@ -14,6 +14,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from shared.infrastructure.client_ip import client_ip
 from shared.interface.audit import audit
 from shared.interface.authentication import current_user_id, enforce_csrf
 from shared.interface.cookies import clear_auth_cookies, read_refresh_cookie, set_auth_cookies
@@ -30,7 +31,7 @@ _ROLE_LABELS = {"student": "étudiant", "mentor": "professeur", "admin": "admini
 
 
 def _client_ip(request: Request) -> str:
-    return str(request.META.get("REMOTE_ADDR", "unknown"))
+    return client_ip(request.META)
 
 
 def _valid(serializer_cls: type[Any], request: Request) -> dict[str, Any]:

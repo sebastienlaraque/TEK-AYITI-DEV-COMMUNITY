@@ -75,7 +75,7 @@ class TestPasswordPolicy:
 class TestThrottle:
     def test_locks_after_limit_and_resets_after_window(self) -> None:
         policy, now = ThrottlePolicy(email_limit=3), datetime(2026, 1, 1, tzinfo=UTC)
-        c = FailureCounter(key="email:a@b.co", count=0, window_start=now)
+        c = FailureCounter(key="emailip:a@b.co|1.2.3.4", count=0, window_start=now)
         for _ in range(3):
             c.register_failure(now, policy)
         assert c.seconds_locked(now) > 0
@@ -86,3 +86,7 @@ class TestThrottle:
 
     def test_ip_limit_is_higher(self) -> None:
         assert ThrottlePolicy().limit_for("ip:1.2.3.4") == 30
+
+    def test_account_wide_limit_is_much_higher(self) -> None:
+        policy = ThrottlePolicy()
+        assert policy.limit_for("email:a@b.co") == 50 and policy.limit_for("emailip:a@b.co|1.2.3.4") == 5

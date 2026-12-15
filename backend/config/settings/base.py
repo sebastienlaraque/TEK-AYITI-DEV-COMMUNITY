@@ -160,7 +160,11 @@ AI_METADATA_MODEL = env("AI_METADATA_MODEL", default="claude-opus-5-5")
 AI_METADATA_EFFORT = env("AI_METADATA_EFFORT", default="low")  # tâche simple : effort minimal
 AI_METADATA_MAX_TOKENS = env.int("AI_METADATA_MAX_TOKENS", default=4000)
 
-LOGIN_THROTTLE ={"email": 5, "ip": 30, "window_minutes": 15, "lock_minutes": 15}
+# email : essais par compte depuis une même IP ; account : par compte, toutes IP confondues ; ip : par IP.
+LOGIN_THROTTLE = {"email": 5, "account": 50, "ip": 30, "window_minutes": 15, "lock_minutes": 15}
+# Nombre de proxys de confiance devant Django qui AJOUTENT une entrée à X-Forwarded-For (0 = REMOTE_ADDR seul).
+# Render : client → Cloudflare → proxy Render → Django, voir config/settings/render.py.
+TRUSTED_PROXY_HOPS = env.int("TRUSTED_PROXY_HOPS", default=0)
 DEMO_PASSWORD = env("DEMO_PASSWORD", default="")
 # E-mails (codes OTP). Sans EMAIL_HOST, ils sont seulement écrits dans les logs (développement).
 # Production : EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD (secret) et DEFAULT_FROM_EMAIL dans l'environnement.
