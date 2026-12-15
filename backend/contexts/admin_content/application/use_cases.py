@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
+from shared.application.permissions import require_staff
 from shared.application.ports import Clock, UnitOfWork
 from shared.domain.actor import Actor
 from shared.domain.errors import NotFound, PermissionDenied, ValidationError
@@ -33,11 +34,6 @@ def _require_admin(actor: Actor) -> None:
         raise PermissionDenied()
 
 
-def _require_staff(actor: Actor) -> None:
-    if not actor.is_staff:
-        raise PermissionDenied()
-
-
 class Moderation:
     def __init__(self, reports: ReportRepository, content: ContentGateway, audit: AuditTrail, uow: UnitOfWork,
                  clock: Clock) -> None:
@@ -58,7 +54,7 @@ class Moderation:
         return r
 
     def queue(self, actor: Actor, status: str | None) -> list[tuple[Report, dict[str, Any] | None]]:
-        _require_staff(actor)
+        require_staff(actor)
         try:
             wanted = ReportStatus(status) if status else None
         except ValueError:
@@ -155,7 +151,7 @@ class ExerciseMetadata:
 
     def generate(self, actor: Actor, files: dict[str, str], *, solution_code: str = "", force: bool = False,
                  use_ai: bool = True) -> dict[str, Any]:
-        _require_staff(actor)
+        require_staff(actor)
         ctx = metadata.build_context(files)
         if not ctx.tests:
             raise ValidationError("Aucun fichier de test : impossible de déduire les exigences de l'exercice.")
@@ -201,7 +197,7 @@ class Importing:
         self.factory, self.audit = factory, audit
 
     def preview(self, actor: Actor, req: ImportRequest) -> dict[str, Any]:
-        _require_staff(actor)
+        require_staff(actor)
         plan = _plan(req)
         return {"exercises": [_public(e) for e in plan["exercises"]], "folders": plan["folders"],
                 "warnings": plan["warnings"], "files_read": plan["files_read"]}
@@ -209,7 +205,7 @@ class Importing:
     def apply(self, actor: Actor, req: ImportRequest, overrides: dict[str, dict[str, Any]],
               parent_folder_id: UUID | None, publish: bool) -> list[dict[str, Any]]:
         """Recalcule tout côté serveur ; le navigateur n'envoie que les choix du professeur."""
-        _require_staff(actor)
+        require_staff(actor)
         plan = _plan(req)
         folders: dict[tuple[UUID | None, str], UUID] = {}
         report: list[dict[str, Any]] = []
@@ -254,7 +250,7 @@ class Importing:
 
     def generate(self, actor: Actor, content: str, path: str, hidden: bool) -> dict[str, Any]:
         """Propose titre, description, consigne et code de départ à partir d'UN fichier de test."""
-        _require_staff(actor)
+        require_staff(actor)
         if len(content) > 200 * 1024:
             raise ValidationError("Fichier de test trop gros (200 Ko maximum).")
         return generator.generate(content, path or "test_exercice.py", hidden=hidden).as_dict()
