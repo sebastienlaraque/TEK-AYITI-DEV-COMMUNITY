@@ -136,6 +136,38 @@ class TestStudent:
             env["student"].submit(STUDENT, ex.id, "OK", final=False)
         assert env["student"].catalog(STUDENT)[0].best_score == 100
 
+    def test_code_runs_outside_any_transaction(self, env) -> None:  # type: ignore[no-untyped-def]
+        """Audit M2 : aucune transaction (ni verrou PostgreSQL) n'est ouverte pendant l'exécution du code."""
+        depth = {"open": 0, "during_run": []}
+
+        class TrackingUoW(FakeUnitOfWork):
+            def __call__(self):  # type: ignore[no-untyped-def]
+                parent = super().__call__()
+
+                class _Ctx:
+                    def __enter__(self_inner):  # type: ignore[no-untyped-def]
+                        depth["open"] += 1
+                        return parent.__enter__()
+
+                    def __exit__(self_inner, *exc):  # type: ignore[no-untyped-def]
+                        depth["open"] -= 1
+                        return parent.__exit__(*exc)
+                return _Ctx()
+
+        executor = env["executor"]
+        original = executor.run
+
+        def run(*a):  # type: ignore[no-untyped-def]
+            depth["during_run"].append(depth["open"])
+            return original(*a)
+
+        executor.run = run
+        student = uc.StudentExercises(env["repos"], TrackingUoW(), env["clock"], executor)
+        ex = published(env, max_attempts=2, time_limit_minutes=1)
+        student.submit(STUDENT, ex.id, "OK", final=False)
+        student.track_time(STUDENT, ex.id, 120)  # limite atteinte : soumission automatique
+        assert depth["during_run"] == [0, 0]
+
     def test_executor_outage_consumes_nothing(self, env) -> None:  # type: ignore[no-untyped-def]
         ex = published(env, max_attempts=1)
         env["executor"].down = True
