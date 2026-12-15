@@ -13,7 +13,9 @@ from . import models as m
 
 def issue_tokens(user_id: UUID) -> tuple[str, str]:
     refresh = RefreshToken.for_user(m.User.objects.get(pk=user_id))
-    refresh["role"] = m.User.objects.values_list("role", flat=True).get(pk=user_id)
+    role, version = m.User.objects.values_list("role", "session_version").get(pk=user_id)
+    refresh["role"] = role
+    refresh["sv"] = version  # recopié dans l'access token (et à chaque rafraîchissement)
     return str(refresh.access_token), str(refresh)
 
 

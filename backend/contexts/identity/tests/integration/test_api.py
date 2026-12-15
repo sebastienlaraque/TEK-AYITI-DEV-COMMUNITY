@@ -21,6 +21,18 @@ def test_health(client) -> None:  # type: ignore[no-untyped-def]
     assert r["Cache-Control"] == "no-store"
 
 
+def test_api_schema_is_reserved_to_admins(make_client) -> None:  # type: ignore[no-untyped-def]
+    """Audit F2 : ni un visiteur ni un étudiant ne lisent la liste des routes."""
+    assert make_client().get("/api/v1/schema/").status_code in (401, 403)
+    UserFactory(email="s@example.com")
+    UserFactory(role="admin", email="root@example.com")
+    student, admin = make_client(), make_client()
+    login(student, "s@example.com")
+    login(admin, "root@example.com")
+    assert student.get("/api/v1/schema/").status_code == 403
+    assert admin.get("/api/v1/schema/").status_code == 200
+
+
 def code_in(message) -> str:  # type: ignore[no-untyped-def]
     return re.search(r"\b(\d{6})\b", message.body).group(1)  # type: ignore[union-attr]
 
@@ -168,6 +180,20 @@ def test_change_password(client) -> None:  # type: ignore[no-untyped-def]
     assert client.get("/api/v1/me/").status_code == 200  # nouvelle session émise
 
 
+def test_password_change_closes_other_sessions_immediately(make_client) -> None:  # type: ignore[no-untyped-def]
+    """Audit F3 : un access token volé ne survit pas 15 minutes au changement de mot de passe."""
+    u = UserFactory()
+    me, thief = make_client(), make_client()
+    login(me, u.email)
+    login(thief, u.email)
+    assert thief.get("/api/v1/me/").status_code == 200
+    r = me.post("/api/v1/me/password/", {"current_password": PASSWORD, "new_password": "Brand-New-Pass-77"},
+                format="json")
+    assert r.status_code == 204
+    assert thief.get("/api/v1/me/").status_code == 401
+    assert me.get("/api/v1/me/").status_code == 200
+
+
 def test_admin_soft_deletes_users(make_client) -> None:  # type: ignore[no-untyped-def]
     admin_user = UserFactory(role="admin", email="root@example.com")
     target = UserFactory(email="gone@example.com")
@@ -220,6 +246,7 @@ def test_admin_resets_a_password(make_client) -> None:  # type: ignore[no-untype
     temp = r.json()["temporary_password"]
     assert len(temp) == 19 and temp.count("-") == 3
     assert student.post("/api/v1/auth/refresh/").status_code in (400, 401, 403)  # sessions fermées (non renouvelables)
+    assert student.get("/api/v1/me/").status_code == 401  # audit F3 : l'access token encore valide est refusé
     assert login(make_client(), "lost@example.com").status_code == 400  # ancien mot de passe refusé
     assert login(make_client(), "lost@example.com", temp).status_code == 200
     entry = admin.get("/api/v1/admin/audit/?action=user.password_reset").json()["results"][0]

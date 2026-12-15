@@ -51,6 +51,9 @@ class CookieJWTAuthentication(JWTAuthentication):
         user = self.get_user(validated)
         if not getattr(user, "is_active", False):
             raise exceptions.AuthenticationFailed("Compte inactif.", code="account_inactive")
+        if int(validated.get("sv", 0)) != int(getattr(user, "session_version", 0)):
+            # Session révoquée (mot de passe changé, rôle modifié…) : le jeton d'accès ne vaut plus rien.
+            raise exceptions.AuthenticationFailed("Session expirée. Reconnectez-vous.", code="session_revoked")
         enforce_csrf(request)
         _touch_activity(user)
         return user, validated

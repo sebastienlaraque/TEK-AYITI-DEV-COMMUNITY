@@ -48,6 +48,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     avatar_mime = models.CharField(max_length=20, blank=True, default="", editable=False)
     avatar_version = models.PositiveIntegerField(default=0, editable=False)
     last_activity_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # Incrémenté à chaque révocation (mot de passe changé ou réinitialisé, rôle, statut) : les jetons d'accès
+    # portent la version (« sv ») et ceux d'une version antérieure sont refusés tout de suite (audit F3).
+    session_version = models.PositiveIntegerField(default=0, editable=False)
     deleted_at = models.DateTimeField(null=True, blank=True, editable=False)  # suppression douce
     # Adresse confirmée par code OTP. Par défaut « maintenant » : seuls les comptes créés par l'inscription
     # publique démarrent à NULL (le dépôt l'impose) ; comptes existants, admins et superadmin restent valides.

@@ -7,10 +7,12 @@ from uuid import UUID
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.mail import send_mail
+from django.db.models import F
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
 from ..domain.model import Email
 from ..domain.otp import CODE_LENGTH, CODE_TTL, OtpPurpose
+from .models import User
 
 logger = logging.getLogger(__name__)
 
@@ -28,9 +30,11 @@ class DjangoPasswordHasher:
 
 
 class JwtSessionRevoker:
-    """Met en liste noire tous les refresh tokens du compte ; les access tokens expirent en 15 min max."""
+    """Met en liste noire tous les refresh tokens du compte et invalide aussitôt ses access tokens
+    (nouvelle version de session, vérifiée par CookieJWTAuthentication)."""
 
     def revoke_all(self, user_id: UUID) -> None:
+        User.objects.filter(pk=user_id).update(session_version=F("session_version") + 1)
         for token in OutstandingToken.objects.filter(user_id=user_id).exclude(blacklistedtoken__isnull=False):
             BlacklistedToken.objects.get_or_create(token=token)
 
