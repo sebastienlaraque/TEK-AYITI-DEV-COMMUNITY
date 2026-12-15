@@ -78,3 +78,18 @@ class EmailNotifier:
             logger.exception("Envoi du code OTP impossible (%s)", purpose.value)
             return False
         return True
+
+    def send_account_exists(self, email: Email, full_name: str) -> bool:
+        try:
+            send_mail(
+                subject="TEK-AYITI DevCommunity — Votre adresse a servi à une nouvelle inscription",
+                message=(f"Bonjour {full_name},\n\nQuelqu'un vient d'essayer de créer un compte avec votre adresse "
+                         "e-mail. Votre compte existe déjà : aucun nouveau compte n'a été créé.\n\n"
+                         "Si c'était vous, connectez-vous, ou utilisez « Mot de passe oublié » si vous ne vous "
+                         "en souvenez plus.\n\nSinon, ignorez ce message : votre compte n'a pas été modifié."),
+                from_email=None, recipient_list=[email.value],
+            )
+        except Exception:
+            logger.exception("Envoi de l'avis d'inscription en double impossible")
+            return False
+        return True

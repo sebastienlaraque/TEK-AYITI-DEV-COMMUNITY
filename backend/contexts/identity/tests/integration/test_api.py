@@ -76,7 +76,13 @@ def test_register_errors_use_central_format(client) -> None:  # type: ignore[no-
     UserFactory(email="dup@example.com")
     r = client.post("/api/v1/auth/register/", {"email": "dup@example.com", "full_name": "Jean B", "password": PASSWORD},
                     format="json")
-    assert r.status_code == 409 and r.json()["error"]["code"] == "email_already_used"
+    fresh = client.post("/api/v1/auth/register/", {"email": "libre@example.com", "full_name": "Jean B",
+                                                   "password": PASSWORD}, format="json")
+    # Audit R4 : même statut et mêmes champs, que l'adresse soit prise ou non.
+    assert r.status_code == fresh.status_code == 201 and r.json().keys() == fresh.json().keys()
+    assert r.json()["verification_required"] is True and "tek_access" not in r.cookies
+    assert [m.to for m in mail.outbox] == [["dup@example.com"], ["libre@example.com"]]
+    assert "existe déjà" in mail.outbox[0].body and User.objects.filter(email__iexact="dup@example.com").count() == 1
     r = client.post("/api/v1/auth/register/", {"email": "x@example.com", "full_name": "Jean B", "password": "court"},
                     format="json")
     assert r.status_code == 400 and r.json()["error"]["code"] == "weak_password"

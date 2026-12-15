@@ -123,5 +123,11 @@ class RecordingNotifier:
         self.sent.append((email.value, purpose.value, code))
         return True
 
+    def send_account_exists(self, email: Email, full_name: str) -> bool:
+        if self.fail:
+            return False
+        self.sent.append((email.value, "account_exists", ""))
+        return True
+
     def last_code(self) -> str:
         return self.sent[-1][2]
