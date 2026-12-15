@@ -33,3 +33,10 @@ def test_signup_limit_follows_the_real_client_ip(make_client) -> None:  # type: 
     assert [register(i, "1.1.1.1") for i in range(4)][-1] == 429
     assert register(9, "2.2.2.2") == 201
     cache.clear()
+
+
+def test_throttle_counters_are_shared_between_processes() -> None:
+    """Hors tests, le cache des limites de débit est en base : commun à tous les processus et instances."""
+    from config.settings import base
+
+    assert base.CACHES["default"]["BACKEND"] == "django.core.cache.backends.db.DatabaseCache"

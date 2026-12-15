@@ -116,6 +116,9 @@ REST_FRAMEWORK = {
     "UNAUTHENTICATED_USER": None,
     "DEFAULT_THROTTLE_CLASSES": ["shared.interface.throttles.ApiUserThrottle"],
 }
+# Cache partagé dans PostgreSQL : les limites de débit (DRF) valent pour tous les processus et toutes les
+# instances, pas seulement pour le processus qui a reçu la requête. Table créée par la migration shared 0004.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "django_cache"}}
 # Limites de débit (audit R3, R5). Une école peut partager une seule IP : rester large par IP.
 THROTTLE_RATES = {
     "api": env("THROTTLE_API", default="3000/hour"),
