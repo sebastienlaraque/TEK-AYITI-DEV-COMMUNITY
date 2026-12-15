@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 
 from contexts.identity.infrastructure.avatar import process as process_image
 from shared.domain.actor import Actor
+from shared.domain.errors import ValidationError
 from shared.interface.actor import actor_of
 from shared.interface.audit import audit
 from shared.interface.notify import notify
@@ -119,8 +120,11 @@ class ThreadView(APIView):
     @extend_schema(responses={200: dict})
     def get(self, request: Request, exercise_id: UUID) -> Response:
         a = actor_of(request)
-        sid = request.query_params.get("student_id")
-        ex, student_id, msgs = container.conversations().thread(a, exercise_id, UUID(sid) if sid else None)
+        try:
+            sid = UUID(request.query_params["student_id"]) if request.query_params.get("student_id") else None
+        except ValueError as e:  # identifiant mal formé : 400, pas d'erreur serveur
+            raise ValidationError("Identifiant d'étudiant invalide.", details={"student_id": ["invalid"]}) from e
+        ex, student_id, msgs = container.conversations().thread(a, exercise_id, sid)
         authors = container.people.authors({m.author_id for m in msgs} | {student_id, ex.author_id})
         return Response({"exercise": {"id": str(ex.id), "title": ex.title},
                          "student": _author(authors.get(student_id)), "teacher": _author(authors.get(ex.author_id)),

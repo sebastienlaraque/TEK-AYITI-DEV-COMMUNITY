@@ -222,6 +222,7 @@ class Forum:
             self.replies.add(r)
             t.last_activity_at, t.reply_count = now, t.reply_count + 1
             self.topics.save(t)
+            self.topics.add_to_reply_count(t.id, 1)
         return r
 
     def edit_reply(self, actor: Actor, reply_id: UUID, body: str) -> Reply:
@@ -242,6 +243,7 @@ class Forum:
             t.reply_count = max(0, t.reply_count - 1)
             self.replies.delete(r.id)
             self.topics.save(t)
+            self.topics.add_to_reply_count(t.id, -1)
 
     def hide_reply(self, actor: Actor, reply_id: UUID, hidden: bool) -> Reply:
         if not actor.is_staff:
@@ -470,8 +472,9 @@ class Communities:
             self.repo.remove_member(self._get(community_id).id, actor.id)
 
     def members(self, actor: Actor, community_id: UUID) -> list[UUID]:
-        c, member = self.get(actor, community_id)
-        if not (member or actor.is_staff):
+        c, status = self.get(actor, community_id)
+        # Seuls les membres ACCEPTÉS : une demande en attente ou refusée ne donne pas accès à la liste.
+        if not (status is MembershipStatus.APPROVED or actor.is_staff):
             raise PermissionDenied("Réservé aux membres.")
         return self.repo.members(c.id)
 
