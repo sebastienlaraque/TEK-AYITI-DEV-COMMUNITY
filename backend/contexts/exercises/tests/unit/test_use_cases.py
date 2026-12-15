@@ -27,7 +27,7 @@ def env():  # type: ignore[no-untyped-def]
     repos = uc.Repos(Exercises(m), TestFiles(m), Workspaces(m), Subs(m))
     clock = FakeClock()
     return {
-        "m": m, "executor": ex, "clock": clock,
+        "m": m, "executor": ex, "clock": clock, "repos": repos,
         "manage": uc.ManageExercises(repos, FakeUnitOfWork(), ex),
         "student": uc.StudentExercises(repos, FakeUnitOfWork(), clock, ex),
         "subs": uc.Submissions(repos, FakeUnitOfWork()),
@@ -57,6 +57,32 @@ class TestManagement:
         ex = published(env)
         out = env["manage"].update(MENTOR, ex.id, ex.version, {"title": "Nouveau titre"})
         assert out.solution_code == "SECRET" and out.starter_code.startswith("def total")
+
+    def test_new_starter_code_reaches_students_who_have_not_written_anything(self, env) -> None:  # type: ignore[no-untyped-def]
+        ex = published(env)
+        ws = env["repos"].workspaces
+        untouched = ws.get_for_update(uuid4(), ex.id, ex.starter_code)
+        spaced = ws.get_for_update(uuid4(), ex.id, ex.starter_code)
+        ws.replace_code_if(spaced.student_id, ex.id, spaced.code, ex.starter_code.replace("\n", "\r\n") + "\n\n")
+        written = ws.get_for_update(uuid4(), ex.id, ex.starter_code)
+        ws.replace_code_if(written.student_id, ex.id, written.code, "def total():\n    return 42\n")
+        locked = ws.get_for_update(uuid4(), ex.id, ex.starter_code)
+        locked.locked = True
+        ws.save(locked)
+
+        new = "def total(a, b):\n    pass\n"
+        env["manage"].update(MENTOR, ex.id, ex.version, {"starter_code": new})
+
+        code = {w.student_id: w.code for w in ws.for_exercise(ex.id)}
+        assert code[untouched.student_id] == new and code[spaced.student_id] == new
+        assert code[written.student_id] == "def total():\n    return 42\n"  # travail de l'étudiant conservé
+        assert code[locked.student_id] == ex.starter_code  # solution soumise : jamais modifiée
+
+    def test_other_edits_leave_workspaces_alone(self, env) -> None:  # type: ignore[no-untyped-def]
+        ex = published(env)
+        w = env["repos"].workspaces.get_for_update(uuid4(), ex.id, ex.starter_code)
+        env["manage"].update(MENTOR, ex.id, ex.version, {"title": "Autre titre", "starter_code": ex.starter_code + "\n"})
+        assert env["repos"].workspaces.get(w.student_id, ex.id).code == ex.starter_code
 
     def test_optimistic_lock(self, env) -> None:  # type: ignore[no-untyped-def]
         ex = published(env)

@@ -74,6 +74,13 @@ class StaleVersion(Conflict):
     default_message = "L'exercice a été modifié entre-temps : rechargez la page."
 
 
+def same_code(a: str, b: str) -> bool:
+    """Même code, aux espaces de fin de ligne et lignes vides de début/fin près (fins de ligne Windows comprises)."""
+    def norm(code: str) -> str:
+        return "\n".join(line.rstrip() for line in code.strip().splitlines())
+    return norm(a) == norm(b)
+
+
 def _check_code(code: str, field_name: str) -> None:
     if len(code) > MAX_CODE_CHARS:
         raise ValidationError("Code trop long (100 000 caractères maximum).", details={field_name: ["too_long"]})

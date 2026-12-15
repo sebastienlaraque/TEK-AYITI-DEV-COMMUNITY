@@ -115,6 +115,10 @@ class DjangoWorkspaceRepository:
     def for_exercise(self, exercise_id: UUID) -> list[Workspace]:
         return [_workspace(r) for r in m.Workspace.objects.filter(exercise_id=exercise_id)]
 
+    def replace_code_if(self, student_id: UUID, exercise_id: UUID, expected: str, new: str) -> bool:
+        return bool(m.Workspace.objects.filter(student_id=student_id, exercise_id=exercise_id, code=expected,
+                                               locked=False).update(code=new))
+
 
 class DjangoSubmissionRepository:
     def get(self, submission_id: UUID) -> Submission | None:

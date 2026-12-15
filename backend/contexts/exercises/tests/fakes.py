@@ -82,6 +82,13 @@ class Workspaces:
     def for_exercise(self, e):  # type: ignore[no-untyped-def]
         return [w for (_, ex), w in self.m.workspaces.items() if ex == e]
 
+    def replace_code_if(self, s, e, expected, new):  # type: ignore[no-untyped-def]
+        w = self.m.workspaces.get((s, e))
+        if w is None or w.locked or w.code != expected:
+            return False
+        w.code = new
+        return True
+
 
 class Subs:
     def __init__(self, m: Mem) -> None:

@@ -23,6 +23,7 @@ from ..domain.model import (
     Verification,
     Visibility,
     Workspace,
+    same_code,
 )
 from ..domain.ports import (
     CodeExecutor,
@@ -115,6 +116,7 @@ class ManageExercises:
             ex = _managed_exercise(self.r, actor, exercise_id)
             if ex.version != version:
                 raise StaleVersion()
+            old_starter = ex.starter_code
             for key in EDITABLE:
                 if key in data:
                     setattr(ex, key, Difficulty(data[key]) if key == "difficulty" else data[key])
@@ -122,7 +124,18 @@ class ManageExercises:
             ex.version += 1
             if not self.r.exercises.save(ex, expected_version=version):
                 raise StaleVersion()
+            if not same_code(old_starter, ex.starter_code):
+                self._sync_untouched_workspaces(ex.id, old_starter, ex.starter_code)
         return ex
+
+    def _sync_untouched_workspaces(self, exercise_id: UUID, old: str, new: str) -> int:
+        """Les étudiants qui n'ont encore rien écrit (code = ancien code de départ) reçoivent le nouveau ;
+        un code modifié par l'étudiant n'est jamais touché."""
+        updated = 0
+        for ws in self.r.workspaces.for_exercise(exercise_id):
+            if not ws.locked and same_code(ws.code, old):
+                updated += self.r.workspaces.replace_code_if(ws.student_id, exercise_id, ws.code, new)
+        return updated
 
     def change_status(self, actor: Actor, exercise_id: UUID, status: str) -> Exercise:
         try:
