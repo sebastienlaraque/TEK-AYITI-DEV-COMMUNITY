@@ -2,7 +2,7 @@
 # Déploiement : Render > New > Blueprint > choisir ce dépôt GitHub.
 databases:
   - name: tekayiti-db
-    plan: free                # le plan gratuit expire : passer à un plan payant pour la production
+    plan: basic-256mb         # plan réel : 256 Mo, 100 connexions max, 1 Go de disque
     databaseName: tekayiti_devcommunity
     user: tekayiti_app        # compte applicatif propre (jamais « postgres »)
 
@@ -10,7 +10,7 @@ services:
   - type: web
     name: tekayiti-devcommunity
     runtime: python
-    plan: free                # 512 Mo ; monter de plan si beaucoup d'étudiants simultanés
+    plan: starter             # plan réel : 0,5 CPU, 512 Mo ; monter de plan si beaucoup d'étudiants simultanés
     buildCommand: bash scripts/render-build.sh
     startCommand: bash scripts/render-start.sh
     healthCheckPath: /api/v1/health/
@@ -30,6 +30,11 @@ services:
       - key: EXECUTOR_API_KEY   # partagée par Django et le service d'exécution (même conteneur)
         generateValue: true
       - key: MAX_CONCURRENT_RUNS
+        value: "2"
+      # Protection contre la surcharge : 8 connexions à la base au plus (pool), 2 calculs Argon2 à la fois.
+      - key: DB_POOL_MAX_SIZE
+        value: "8"
+      - key: ARGON2_MAX_CONCURRENT
         value: "2"
       # Obligatoire : l'exécuteur refuse de démarrer si le code étudiant ne peut pas être isolé (espaces de noms
       # unshare ou bubblewrap). Vérifier au démarrage la ligne « Bac à sable : niveau … » des journaux Render.

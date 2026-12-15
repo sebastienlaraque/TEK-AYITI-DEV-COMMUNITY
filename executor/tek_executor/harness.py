@@ -1265,6 +1265,11 @@ def main() -> None:
         _runner_main(*sys.argv[2:7])
         return
     workdir, modname, tpath, mem_mb, cpu_s, out_limit = sys.argv[1:7]
+    # Priorité CPU basse (hérité par le processus exécutant) : une boucle infinie d'étudiant ne ralentit pas l'API.
+    try:
+        os.nice(10)
+    except OSError:
+        pass
     # Filtre noyau exigé par sandbox.py (vérifié au démarrage) : sans lui, aucune exécution du code étudiant.
     if os.environ.get("TEK_KERNEL_GUARD") == "1" and not _kernel_net_guard():
         os._exit(70)

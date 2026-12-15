@@ -7,7 +7,7 @@ Variables attendues (render.yaml) : DATABASE_URL, DJANGO_SECRET_KEY, EXECUTOR_AP
 import os
 
 from .base import *  # noqa: F403
-from .base import AUTH_COOKIES, env
+from .base import AUTH_COOKIES, DATABASES, enable_db_pool, env
 
 DEBUG = False
 # /django-admin/ fermé sur Internet (audit R7) ; DJANGO_ADMIN_ENABLED=1 le rouvre le temps d'une intervention.
@@ -40,3 +40,5 @@ EXECUTOR_URL = env("EXECUTOR_URL", default="http://127.0.0.1:9101")
 # Instance gratuite = 512 Mo pour Django + l'exécuteur + les exécutions simultanées (MAX_CONCURRENT_RUNS) :
 # 128 Mo par exécution suffisent aux exercices et évitent qu'un pic de soumissions fasse tuer le conteneur.
 EXECUTION_MEMORY_MB = env.int("EXECUTION_MEMORY_MB", default=128)
+# Pool de connexions : 1 processus gunicorn × 8 fils → 8 connexions au plus (DB_POOL_MAX_SIZE=0 pour désactiver).
+enable_db_pool(DATABASES["default"], env.int("DB_POOL_MAX_SIZE", default=8), env.int("DB_POOL_TIMEOUT", default=10))

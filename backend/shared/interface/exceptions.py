@@ -3,6 +3,7 @@
 import logging
 from typing import Any
 
+from django.db import OperationalError
 from rest_framework import exceptions as drf
 from rest_framework import status
 from rest_framework.response import Response
@@ -37,6 +38,11 @@ def _body(code: str, message: str, details: Any = None) -> dict[str, Any]:
 def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
     if isinstance(exc, errors.DomainError):
         return Response(_body(exc.code, exc.message, exc.details), status=_status_for(exc))
+    if isinstance(exc, OperationalError):
+        # Base injoignable ou pool de connexions plein (attente > DB_POOL_TIMEOUT) : surcharge passagère.
+        log.warning("Base de données indisponible : %s", type(exc.__cause__ or exc).__name__)
+        return Response(_body("service_unavailable", "Service momentanément surchargé, réessayez dans quelques secondes."),
+                        status=status.HTTP_503_SERVICE_UNAVAILABLE, headers={"Retry-After": "5"})
     response = exception_handler(exc, context)
     if response is None:
         log.exception("Erreur non gérée", exc_info=exc)
