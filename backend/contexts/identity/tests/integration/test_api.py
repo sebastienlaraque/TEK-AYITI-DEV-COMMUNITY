@@ -1,11 +1,7 @@
-import re
-
 import pytest
-from django.core import mail
-from django.test import override_settings
 from rest_framework.test import APIClient
 
-from contexts.identity.infrastructure.models import EmailOtp, LoginFailure, User
+from contexts.identity.infrastructure.models import LoginFailure, User
 from contexts.identity.tests.factories import PASSWORD, UserFactory
 
 pytestmark = [pytest.mark.django_db, pytest.mark.integration]
@@ -33,43 +29,21 @@ def test_api_schema_is_reserved_to_admins(make_client) -> None:  # type: ignore[
     assert admin.get("/api/v1/schema/").status_code == 200
 
 
-def code_in(message) -> str:  # type: ignore[no-untyped-def]
-    return re.search(r"\b(\d{6})\b", message.body).group(1)  # type: ignore[union-attr]
-
-
-def test_register_emails_a_code_then_verification_opens_the_session(client) -> None:  # type: ignore[no-untyped-def]
+def test_register_opens_the_session_without_any_email(client) -> None:  # type: ignore[no-untyped-def]
     r = client.post("/api/v1/auth/register/",
                     {"email": "New@Example.com", "full_name": "Jean Baptiste", "password": PASSWORD}, format="json")
     assert r.status_code == 201, r.json()
-    assert r.json() == {"email": "new@example.com", "verification_required": True, "code_sent": True}
-    assert "tek_access" not in r.cookies and client.get("/api/v1/me/").status_code in (401, 403)
-    assert len(mail.outbox) == 1 and mail.outbox[0].to == ["new@example.com"]
-    code = code_in(mail.outbox[0])
-    assert code in mail.outbox[0].subject
-    row = User.objects.get(email="new@example.com")
-    assert row.email_verified_at is None and row.password.startswith(("md5$", "argon2"))
-    assert code not in str(list(EmailOtp.objects.values_list("code_hash", flat=True)))  # seule l'empreinte est stockée
-
-    r = login(client, "new@example.com")
-    assert r.status_code == 403 and r.json()["error"]["code"] == "email_not_verified"
-    assert len(mail.outbox) == 1  # moins d'une minute après l'inscription : pas de nouveau code
-
-    r = client.post("/api/v1/auth/verify-email/", {"email": "new@example.com", "code": "000000"}, format="json")
-    assert r.status_code == 400 and r.json()["error"]["code"] == "invalid_otp"
-    r = client.post("/api/v1/auth/verify-email/", {"email": "new@example.com", "code": code}, format="json")
-    assert r.status_code == 200 and r.json()["email"] == "new@example.com"
+    assert r.json()["email"] == "new@example.com" and "verification_required" not in r.json()
     assert r.cookies["tek_access"]["httponly"] and r.cookies["tek_refresh"]["httponly"]
     assert client.get("/api/v1/me/").json()["full_name"] == "Jean Baptiste"
+    assert User.objects.get(email="new@example.com").password.startswith(("md5$", "argon2"))
     assert login(client, "new@example.com").status_code == 200
-    r = client.post("/api/v1/auth/verify-email/", {"email": "new@example.com", "code": code}, format="json")
-    assert r.status_code == 400  # code à usage unique, pas de session sans code
 
 
-def test_resend_code_never_reveals_accounts(client) -> None:  # type: ignore[no-untyped-def]
-    UserFactory(email="known@example.com")  # compte déjà vérifié
-    for email in ("known@example.com", "ghost@example.com", "pas-un-email"):
-        assert client.post("/api/v1/auth/verify-email/resend/", {"email": email}, format="json").status_code == 202
-    assert mail.outbox == []
+def test_email_code_endpoints_are_gone(client) -> None:  # type: ignore[no-untyped-def]
+    for path in ("/api/v1/auth/verify-email/", "/api/v1/auth/verify-email/resend/", "/api/v1/auth/password-reset/",
+                 "/api/v1/auth/password-reset/confirm/", "/api/v1/auth/options/"):
+        assert client.post(path, {"email": "x@example.com"}, format="json").status_code == 404
 
 
 def test_register_errors_use_central_format(client) -> None:  # type: ignore[no-untyped-def]
@@ -78,11 +52,8 @@ def test_register_errors_use_central_format(client) -> None:  # type: ignore[no-
                     format="json")
     fresh = client.post("/api/v1/auth/register/", {"email": "libre@example.com", "full_name": "Jean B",
                                                    "password": PASSWORD}, format="json")
-    # Audit R4 : même statut et mêmes champs, que l'adresse soit prise ou non.
-    assert r.status_code == fresh.status_code == 201 and r.json().keys() == fresh.json().keys()
-    assert r.json()["verification_required"] is True and "tek_access" not in r.cookies
-    assert [m.to for m in mail.outbox] == [["dup@example.com"], ["libre@example.com"]]
-    assert "existe déjà" in mail.outbox[0].body and User.objects.filter(email__iexact="dup@example.com").count() == 1
+    assert r.status_code == 409 and r.json()["error"]["code"] == "email_already_used"
+    assert fresh.status_code == 201 and User.objects.filter(email__iexact="dup@example.com").count() == 1
     r = client.post("/api/v1/auth/register/", {"email": "x@example.com", "full_name": "Jean B", "password": "court"},
                     format="json")
     assert r.status_code == 400 and r.json()["error"]["code"] == "weak_password"
@@ -159,24 +130,6 @@ def test_admin_lists_and_last_admin_guard(client) -> None:  # type: ignore[no-un
     assert r.status_code == 409 and r.json()["error"]["code"] == "last_admin"
 
 
-def test_password_reset_flow(client) -> None:  # type: ignore[no-untyped-def]
-    u = UserFactory()
-    assert client.post("/api/v1/auth/password-reset/", {"email": u.email}, format="json").status_code == 202
-    assert client.post("/api/v1/auth/password-reset/", {"email": "ghost@example.com"}, format="json").status_code == 202
-    assert len(mail.outbox) == 1
-    code = code_in(mail.outbox[0])
-    r = client.post("/api/v1/auth/password-reset/confirm/",
-                    {"email": u.email, "code": "000000", "new_password": "Brand-New-Pass-77"}, format="json")
-    assert r.status_code == 400 and r.json()["error"]["code"] == "invalid_otp"
-    r = client.post("/api/v1/auth/password-reset/confirm/",
-                    {"email": u.email, "code": code, "new_password": "Brand-New-Pass-77"}, format="json")
-    assert r.status_code == 204
-    assert login(client, u.email, "Brand-New-Pass-77").status_code == 200
-    r = client.post("/api/v1/auth/password-reset/confirm/",
-                    {"email": u.email, "code": code, "new_password": "Other-New-Pass-88"}, format="json")
-    assert r.status_code == 400  # code à usage unique
-
-
 def test_change_password(client) -> None:  # type: ignore[no-untyped-def]
     u = UserFactory()
     login(client, u.email)
@@ -219,21 +172,6 @@ def test_admin_soft_deletes_users(make_client) -> None:  # type: ignore[no-untyp
     # l'adresse peut resservir
     assert make_client().post("/api/v1/auth/register/", {"email": "gone@example.com", "full_name": "Nouveau Compte",
                                                          "password": PASSWORD}, format="json").status_code == 201
-
-
-@override_settings(EMAIL_VERIFICATION=False, PASSWORD_SELF_RESET=False)
-def test_without_email_registration_opens_a_session_and_self_reset_is_closed(client) -> None:  # type: ignore[no-untyped-def]
-    r = client.post("/api/v1/auth/register/",
-                    {"email": "solo@example.com", "full_name": "Jean Baptiste", "password": PASSWORD}, format="json")
-    assert r.status_code == 201 and r.json()["verification_required"] is False and r.json()["email"] == "solo@example.com"
-    assert r.cookies["tek_access"]["httponly"] and mail.outbox == []
-    assert client.get("/api/v1/auth/options/").json() == {"self_password_reset": False}
-    for path, body in (("/api/v1/auth/password-reset/", {"email": "solo@example.com"}),
-                       ("/api/v1/auth/password-reset/confirm/",
-                        {"email": "solo@example.com", "code": "123456", "new_password": "Brand-New-Pass-77"})):
-        r = client.post(path, body, format="json")
-        assert r.status_code == 403 and r.json()["error"]["code"] == "self_reset_disabled"
-    assert mail.outbox == []
 
 
 def test_admin_resets_a_password(make_client) -> None:  # type: ignore[no-untyped-def]

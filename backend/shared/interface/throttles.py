@@ -43,10 +43,6 @@ class SignupThrottle(IpThrottle):
     scope = "signup"  # création de compte
 
 
-class EmailCodeThrottle(IpThrottle):
-    scope = "email_code"  # tout ce qui envoie un e-mail de code (renvoi, mot de passe oublié)
-
-
 class SubmitThrottle(UserThrottle):
     scope = "submit"  # soumissions corrigées par le service d'exécution
 

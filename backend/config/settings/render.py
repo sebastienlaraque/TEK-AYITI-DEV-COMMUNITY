@@ -2,7 +2,6 @@
 
 Variables attendues (render.yaml) : DATABASE_URL, DJANGO_SECRET_KEY, EXECUTOR_API_KEY, RENDER_EXTERNAL_HOSTNAME
 (fournie par Render), et facultativement DJANGO_ALLOWED_HOSTS / FRONTEND_ORIGIN pour un domaine personnalisé.
-Envoi réel des codes OTP : EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, DEFAULT_FROM_EMAIL (voir base.py).
 """
 
 import os

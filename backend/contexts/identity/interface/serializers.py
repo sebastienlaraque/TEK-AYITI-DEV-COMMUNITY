@@ -54,27 +54,6 @@ class ChangePasswordIn(serializers.Serializer[Any]):
     new_password = serializers.CharField(max_length=200, trim_whitespace=False)
 
 
-class ResetRequestIn(serializers.Serializer[Any]):
-    email = serializers.CharField(max_length=254)
-
-
-class ResetConfirmIn(serializers.Serializer[Any]):
-    email = serializers.CharField(max_length=254)
-    code = serializers.CharField(max_length=20)
-    new_password = serializers.CharField(max_length=200, trim_whitespace=False)
-
-
-class VerifyEmailIn(serializers.Serializer[Any]):
-    email = serializers.CharField(max_length=254)
-    code = serializers.CharField(max_length=20)
-
-
-class RegisterOut(serializers.Serializer[Any]):
-    email = serializers.EmailField()
-    verification_required = serializers.BooleanField()
-    code_sent = serializers.BooleanField()
-
-
 class RoleIn(serializers.Serializer[Any]):
     role = serializers.CharField(max_length=16)
 
