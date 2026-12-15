@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 
 import { errorMessage } from '@/shared/lib/error-message'
-import { ApiError } from '@/shared/lib/http'
 import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
 import { FormField } from '@/shared/ui/form-field'
@@ -22,15 +21,7 @@ export function LoginPage() {
   const { register, handleSubmit, formState } = useForm<LoginValues>({ resolver: zodResolver(loginSchema) })
   const err = (k?: string) => (k ? t(k) : undefined)
 
-  const onSubmit = handleSubmit((values) => login.mutate(values, {
-    onSuccess: () => navigate(from, { replace: true }),
-    // Adresse jamais confirmée : un nouveau code vient d'être envoyé, on passe à sa saisie.
-    onError: (e) => {
-      if (e instanceof ApiError && e.code === 'email_not_verified') {
-        navigate('/verifier-email', { state: { email: values.email.trim().toLowerCase() } })
-      }
-    },
-  }))
+  const onSubmit = handleSubmit((values) => login.mutate(values, { onSuccess: () => navigate(from, { replace: true }) }))
 
   return (
     <AuthCard

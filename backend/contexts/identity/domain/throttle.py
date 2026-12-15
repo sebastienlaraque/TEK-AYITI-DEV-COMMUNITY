@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 @dataclass(frozen=True)
 class ThrottlePolicy:
-    email_limit: int = 5  # par compte ET par adresse IP (« emailip: »), et pour les autres clés (codes OTP…)
+    email_limit: int = 5  # par compte ET par adresse IP (« emailip: »)
     ip_limit: int = 30
     # Par compte, toutes IP confondues : bien plus haut, pour qu'un tiers ne puisse pas bloquer un compte en
     # 5 essais depuis sa propre machine (audit M1). Le blocage ciblé reste à 5 essais par couple compte + IP.

@@ -10,7 +10,7 @@ import { renderApp } from '@/test/render'
 const mentor = makeUser({ id: 'm1', role: 'mentor' })
 
 describe('other pages', () => {
-  // Mot de passe oublié (codes OTP) : voir features/identity/presentation/pages/pages.test.tsx.
+  // Mot de passe oublié (réinitialisation par un administrateur) : voir features/identity/presentation/pages/pages.test.tsx.
 
   it('lists managed exercises and the submissions of one exercise', async () => {
     const exercises = new FakeExercisesRepository()

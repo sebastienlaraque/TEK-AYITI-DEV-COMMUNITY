@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react'
-import { createBrowserRouter, type RouteObject } from 'react-router-dom'
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom'
 
 import type { Role } from '@/features/identity/domain/user'
 import { GuestOnly, RequireAuth } from '@/features/identity/presentation/guards'
@@ -7,7 +7,6 @@ import { DashboardPage } from '@/features/identity/presentation/pages/dashboard-
 import { LoginPage } from '@/features/identity/presentation/pages/login-page'
 import { ForgotPasswordPage, ResetPasswordPage } from '@/features/identity/presentation/pages/password-reset-pages'
 import { RegisterPage } from '@/features/identity/presentation/pages/register-page'
-import { VerifyEmailPage } from '@/features/identity/presentation/pages/verify-email-page'
 import { LoadingState } from '@/shared/ui/states'
 
 import { LandingPage } from './landing-page'
@@ -82,7 +81,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/connexion', element: <GuestOnly><LoginPage /></GuestOnly> },
       { path: '/inscription', element: <GuestOnly><RegisterPage /></GuestOnly> },
-      { path: '/verifier-email', element: <GuestOnly><VerifyEmailPage /></GuestOnly> },
+      { path: '/verifier-email', element: <Navigate to="/connexion" replace /> },
       { path: '/mot-de-passe-oublie', element: <ForgotPasswordPage /> },
       { path: '/reinitialiser-mot-de-passe', element: <ResetPasswordPage /> },
     ],
