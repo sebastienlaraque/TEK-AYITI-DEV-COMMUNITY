@@ -29,8 +29,10 @@ services:
         generateValue: true
       - key: EXECUTOR_API_KEY   # partagée par Django et le service d'exécution (même conteneur)
         generateValue: true
+      # 1 exécution à la fois (audit P4) : sur Render, le code étudiant tourne sous le même compte système que
+      # les autres exécutions ; une seule à la fois évite qu'elles se voient, et tient dans 512 Mo.
       - key: MAX_CONCURRENT_RUNS
-        value: "2"
+        value: "1"
       # Protection contre la surcharge : 8 connexions à la base au plus (pool), 2 calculs Argon2 à la fois.
       - key: DB_POOL_MAX_SIZE
         value: "8"
