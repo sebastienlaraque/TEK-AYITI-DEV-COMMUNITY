@@ -56,7 +56,7 @@ export function lockdownWorkerScope(scope: typeof globalThis = globalThis): void
   for (const name of NETWORK_APIS) erase(scope, name)
 
   // navigator.sendBeacon n'existe pas dans un worker, mais on le neutralise s'il apparaît.
-  const nav = (scope as { navigator?: Record<string, unknown> }).navigator
+  const nav = (scope as unknown as { navigator?: Record<string, unknown> }).navigator
   if (nav && 'sendBeacon' in nav) erase(nav, 'sendBeacon')
 
   // Minuteurs : Pyodide s'en sert avec des fonctions ; une chaîne serait compilée comme du code (eval).
