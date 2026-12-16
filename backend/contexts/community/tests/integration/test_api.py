@@ -228,3 +228,34 @@ def test_editing_a_topic_never_resets_its_reply_count(login_as) -> None:  # type
     stale.pinned = True
     repo.save(stale)
     assert student.get(f"/api/v1/community/topics/{topic['id']}/").json()["reply_count"] == 1
+
+
+def test_community_image_is_not_decoded_before_the_rights_check(login_as, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Audit P8 : un compte sans droit sur la communauté ne fait pas travailler le décodeur d'images."""
+    from contexts.community.interface import views
+
+    admin, _ = login_as("admin")
+    student, _ = login_as("student")
+    cid = admin.post("/api/v1/community/communities/", {"name": "Python L1"}, format="json").json()["id"]
+    decoded: list[str] = []
+    monkeypatch.setattr(views, "process_image", lambda data_url: decoded.append(data_url) or b"img")
+    r = student.put(f"/api/v1/community/communities/{cid}/image/", {"image": "data:image/png;base64,AAAA"}, format="json")
+    assert r.status_code == 403 and decoded == []
+    assert admin.put(f"/api/v1/community/communities/{cid}/image/", {"image": "data:image/png;base64,AAAA"},
+                     format="json").status_code == 204
+    assert decoded == ["data:image/png;base64,AAAA"]
+
+
+def test_closed_community_image_is_hidden_from_non_members(login_as, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Audit P10 : l'image suit la même règle de visibilité que la communauté."""
+    from contexts.community.interface import views
+
+    monkeypatch.setattr(views, "process_image", lambda data_url: b"img")
+    admin, _ = login_as("admin")
+    student, _ = login_as("student")
+    cid = admin.post("/api/v1/community/communities/", {"name": "Équipe", "visibility": "closed"},
+                     format="json").json()["id"]
+    assert admin.put(f"/api/v1/community/communities/{cid}/image/", {"image": "data:image/png;base64,AAAA"},
+                     format="json").status_code == 204
+    assert admin.get(f"/api/v1/community/communities/{cid}/image/").status_code == 200
+    assert student.get(f"/api/v1/community/communities/{cid}/image/").status_code == 404

@@ -16,10 +16,11 @@ from rest_framework.views import APIView
 from shared.infrastructure.client_ip import client_ip
 from shared.interface.audit import audit
 from shared.interface.authentication import current_user_id, enforce_csrf
-from shared.interface.cookies import clear_auth_cookies, read_refresh_cookie, set_auth_cookies
+from shared.interface.cookies import clear_auth_cookies, read_access_cookie, read_refresh_cookie, set_auth_cookies
 from shared.interface.notify import notify
 from shared.interface.permissions import IsAdmin
-from shared.interface.throttles import SignupThrottle
+from shared.interface.revocation import revoke_access_token
+from shared.interface.throttles import ApiUserThrottle, PasswordChangeThrottle, SignupThrottle
 
 from ..application.use_cases import LoginCommand, RegisterCommand, UpdateProfileCommand
 from ..infrastructure import avatar, container, tokens
@@ -96,6 +97,7 @@ class LogoutView(PublicView):
     @extend_schema(request=None, responses={204: None})
     def post(self, request: Request) -> Response:
         tokens.blacklist(read_refresh_cookie(request))
+        revoke_access_token(read_access_cookie(request))  # audit P9 : plus 15 min de session après la déconnexion
         response = Response(status=status.HTTP_204_NO_CONTENT)
         clear_auth_cookies(response)
         return response
@@ -117,6 +119,8 @@ class MeView(APIView):
 
 
 class ChangePasswordView(APIView):
+    throttle_classes = [PasswordChangeThrottle, ApiUserThrottle]
+
     @extend_schema(request=s.ChangePasswordIn, responses={204: None})
     def post(self, request: Request) -> Response:
         data = _valid(s.ChangePasswordIn, request)

@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { PYTHON_HARNESS } from './python-harness'
+import { lockdownWorkerScope } from './worker-lockdown'
 
 // Pyodide (CPython compilé en WebAssembly) chargé depuis le CDN jsdelivr, version figée.
 const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/'
@@ -14,7 +15,10 @@ let ready: Promise<PyodideApi> | null = null
 
 async function load(): Promise<PyodideApi> {
   const mod = (await import(/* @vite-ignore */ `${PYODIDE_URL}pyodide.mjs`)) as { loadPyodide: (o: { indexURL: string }) => Promise<PyodideApi> }
-  return mod.loadPyodide({ indexURL: PYODIDE_URL })
+  const py = await mod.loadPyodide({ indexURL: PYODIDE_URL })
+  // Python chargé : plus aucun accès réseau ni compilation de JavaScript pour le code exécuté ensuite (audit P1).
+  lockdownWorkerScope(self)
+  return py
 }
 
 self.onmessage = async (event: MessageEvent<{ id: number; payload?: string; warmUp?: boolean }>) => {

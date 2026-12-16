@@ -169,6 +169,13 @@ def _require_admin(users: UserRepository, actor_id: UUID) -> User:
     return actor
 
 
+def _ensure_can_administer(users: UserRepository, actor_id: UUID, target_id: UUID) -> None:
+    """Un administrateur ordinaire ne touche pas au super administrateur (audit P6) : sinon il pourrait lui
+    réinitialiser son mot de passe (et le recevoir), le rétrograder, le désactiver ou le supprimer."""
+    if users.is_superadmin(target_id) and not users.is_superadmin(actor_id):
+        raise PermissionDenied("Seul un super administrateur peut modifier le compte d'un super administrateur.")
+
+
 class ChangeUserRole:
     def __init__(self, users: UserRepository, revoker: SessionRevoker, uow: UnitOfWork) -> None:
         self.users, self.revoker, self.uow = users, revoker, uow
@@ -183,6 +190,7 @@ class ChangeUserRole:
             target = self.users.lock_for_update(target_id)
             if target is None:
                 raise NotFound("Utilisateur introuvable.")
+            _ensure_can_administer(self.users, actor_id, target.id)
             if target.is_admin and target.is_active and new_role is not Role.ADMIN \
                     and self.users.count_active_with_role(Role.ADMIN) <= 1:
                 raise LastAdminRequired()
@@ -220,6 +228,7 @@ class AdminResetPassword:
             target = self.users.lock_for_update(target_id)
             if target is None:
                 raise NotFound("Utilisateur introuvable.")
+            _ensure_can_administer(self.users, actor_id, target.id)
             if target.status is UserStatus.DISABLED:
                 raise ValidationError("Compte désactivé : réactivez-le avant de réinitialiser son mot de passe.",
                                       details={"status": ["disabled"]})
@@ -242,6 +251,7 @@ class ChangeUserStatus:
             target = self.users.lock_for_update(target_id)
             if target is None:
                 raise NotFound("Utilisateur introuvable.")
+            _ensure_can_administer(self.users, actor_id, target.id)
             if target.is_admin and target.is_active and new_status is not UserStatus.ACTIVE \
                     and self.users.count_active_with_role(Role.ADMIN) <= 1:
                 raise LastAdminRequired()
@@ -265,6 +275,7 @@ class DeleteUser:
             target = self.users.lock_for_update(target_id)
             if target is None:
                 raise NotFound("Utilisateur introuvable.")
+            _ensure_can_administer(self.users, actor_id, target.id)
             if target.is_admin and target.is_active and self.users.count_active_with_role(Role.ADMIN) <= 1:
                 raise LastAdminRequired()
             self.users.soft_delete(target.id)

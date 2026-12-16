@@ -9,6 +9,7 @@ class InMemoryUsers:
     def __init__(self) -> None:
         self.rows: dict[UUID, User] = {}
         self.hashes: dict[UUID, str] = {}
+        self.superadmins: set[UUID] = set()
 
     def get(self, user_id: UUID) -> User | None:
         u = self.rows.get(user_id)
@@ -34,6 +35,9 @@ class InMemoryUsers:
 
     def set_password_hash(self, user_id: UUID, password_hash: str) -> None:
         self.hashes[user_id] = password_hash
+
+    def is_superadmin(self, user_id: UUID) -> bool:
+        return user_id in self.superadmins
 
     def count_active_with_role(self, role: Role) -> int:
         return sum(1 for u in self.rows.values() if u.role is role and u.status is UserStatus.ACTIVE)

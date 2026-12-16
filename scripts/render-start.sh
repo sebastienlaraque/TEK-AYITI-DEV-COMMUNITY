@@ -12,7 +12,7 @@ python manage.py ensure_superadmin
 # STRICT_SANDBOX=1 (render.yaml) : refus de démarrer si le code étudiant ne peut pas être isolé.
 (cd ../executor && exec env -i PATH="$PATH" HOME="${TMPDIR:-/tmp}" LANG=C.UTF-8 \
   EXECUTOR_API_KEY="$EXECUTOR_API_KEY" STRICT_SANDBOX="${STRICT_SANDBOX:-1}" \
-  EXECUTOR_HOST=127.0.0.1 EXECUTOR_PORT=9101 MAX_CONCURRENT_RUNS="${MAX_CONCURRENT_RUNS:-2}" \
+  EXECUTOR_HOST=127.0.0.1 EXECUTOR_PORT=9101 MAX_CONCURRENT_RUNS="${MAX_CONCURRENT_RUNS:-1}" \
   "$(command -v python)" -m tek_executor.server) &
 
 # Mémoire : un seul processus Django (≈ 100 Mo) avec plusieurs threads suffit, l'application attend surtout
@@ -22,7 +22,10 @@ python manage.py ensure_superadmin
 # des threads (asgiref), comme les --threads de l'ancien worker WSGI.
 # Pas de --max-requests : un recyclage du processus fermerait les séances de live coding en cours.
 # Journal d'accès : uvicorn écrit lui-même les lignes ; gunicorn.conf.py en retire l'IP et les paramètres d'URL.
+# Pas de --forwarded-allow-ips="*" (audit P3) : uvicorn prendrait alors l'entrée la plus à GAUCHE de
+# X-Forwarded-For, fournie par le client, comme REMOTE_ADDR. L'IP du visiteur est lue par client_ip()
+# (shared/infrastructure/client_ip.py) en partant de la droite, selon TRUSTED_PROXY_HOPS.
 exec gunicorn config.asgi:application -k uvicorn_worker.UvicornWorker \
   --bind "0.0.0.0:${PORT:-10000}" \
   --workers 1 --timeout 60 --worker-tmp-dir /dev/shm \
-  --forwarded-allow-ips="*" --access-logfile -
+  --access-logfile -

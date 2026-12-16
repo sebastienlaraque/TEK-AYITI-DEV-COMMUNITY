@@ -42,6 +42,7 @@ CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "shared.interface.middleware.AsyncFileResponseMiddleware",  # fichiers servis en async sous ASGI (audit P5)
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",  # admin Django uniquement (cookie limité à /django-admin/)
     "django.middleware.common.CommonMiddleware",
@@ -154,6 +155,7 @@ THROTTLE_RATES = {
     "api": env("THROTTLE_API", default="3000/hour"),
     "signup": env("THROTTLE_SIGNUP", default="30/hour"),
     "submit": env("THROTTLE_SUBMIT", default="60/hour"),
+    "password": env("THROTTLE_PASSWORD", default="10/hour"),
 }
 SPECTACULAR_SETTINGS = {
     "TITLE": "TEK-AYITI DevCommunity API",

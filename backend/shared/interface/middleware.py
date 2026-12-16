@@ -1,6 +1,8 @@
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 
-from django.http import HttpRequest, HttpResponse
+from asgiref.sync import sync_to_async
+from django.core.handlers.asgi import ASGIRequest
+from django.http import FileResponse, HttpRequest, HttpResponse
 
 # CSP des réponses d'API (JSON) : aucun script ni ressource externe attendus.
 API_CSP = (
@@ -44,4 +46,30 @@ class SecurityHeadersMiddleware:
             response.headers.setdefault("Content-Security-Policy", API_CSP)
         else:
             response.headers.setdefault("Content-Security-Policy", SPA_CSP)
+        return response
+
+
+class AsyncFileResponseMiddleware:
+    """Sous ASGI, sert les fichiers (WhiteNoise, index de l'application) par un itérateur ASYNCHRONE (audit P5).
+
+    Sinon Django avertit (« StreamingHttpResponse must consume synchronous iterators ») et lit tout le fichier en
+    mémoire avant de l'envoyer. Les lectures restent faites dans un fil, morceau par morceau. Sans effet sous WSGI.
+    """
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        response = self.get_response(request)
+        if isinstance(request, ASGIRequest) and isinstance(response, FileResponse) and not response.is_async:
+            chunks = iter(response.streaming_content)
+
+            async def stream() -> AsyncIterator[bytes]:
+                while True:
+                    chunk = await sync_to_async(next, thread_sensitive=False)(chunks, None)
+                    if chunk is None:
+                        return
+                    yield chunk
+
+            response.streaming_content = stream()
         return response

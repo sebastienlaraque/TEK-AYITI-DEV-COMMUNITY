@@ -54,6 +54,9 @@ class DjangoUserRepository:
     def set_password_hash(self, user_id: UUID, password_hash: str) -> None:
         m.User.objects.filter(pk=user_id).update(password=password_hash)
 
+    def is_superadmin(self, user_id: UUID) -> bool:
+        return m.User.objects.filter(pk=user_id, is_superuser=True).exists()
+
     def count_active_with_role(self, role: Role) -> int:
         # Lignes VERROUILLÉES (appel toujours dans une transaction) : deux administrateurs qui se retirent les droits
         # en même temps ne peuvent pas tous deux voir « 2 administrateurs » et laisser la plateforme sans aucun.

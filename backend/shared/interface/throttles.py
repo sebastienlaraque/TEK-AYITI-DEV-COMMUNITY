@@ -47,5 +47,9 @@ class SubmitThrottle(UserThrottle):
     scope = "submit"  # soumissions corrigées par le service d'exécution
 
 
+class PasswordChangeThrottle(UserThrottle):
+    scope = "password"  # changement de mot de passe : l'ancien ne doit pas pouvoir être deviné (audit P7)
+
+
 class ApiUserThrottle(UserThrottle):
     scope = "api"  # plafond général, large (l'interface interroge certaines pages toutes les 5 s)

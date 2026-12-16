@@ -88,7 +88,8 @@ async function parseBody<T>(res: Response): Promise<T> {
 
 let refreshing: Promise<boolean> | null = null
 
-async function refreshSession(): Promise<boolean> {
+/** Renouvelle le cookie d'accès (aussi utilisé par le WebSocket du live coding quand sa session expire). */
+export async function refreshSession(): Promise<boolean> {
   refreshing ??= (async () => {
     try {
       const res = await fetch(`${BASE}/auth/refresh/`, {

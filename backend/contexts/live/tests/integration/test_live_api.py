@@ -1,6 +1,7 @@
 """API REST + WebSocket du live coding, de bout en bout (ASGI réel, cookies d'authentification réels)."""
 
 from typing import Any
+from uuid import UUID
 
 import pytest
 from asgiref.sync import async_to_sync, sync_to_async
@@ -116,5 +117,108 @@ def test_closing_the_room_disconnects_everyone(login_as) -> None:  # type: ignor
         assert r.status_code == 204
         assert (await s.receive_json_from())["type"] == "closed"
         assert (await s.receive_output())["type"] == "websocket.close"
+
+    async_to_sync(scenario)()
+
+
+def test_one_person_cannot_open_unlimited_connections(login_as) -> None:  # type: ignore[no-untyped-def]
+    from contexts.live.domain.model import MAX_CONNECTIONS_PER_USER
+
+    teacher, _ = login_as("mentor")
+    student, _ = login_as("student")
+    room_id = teacher.post("/api/v1/live/rooms/", {"title": "Boucles"}, format="json").json()["id"]
+
+    async def scenario() -> None:
+        opened = []
+        for _ in range(MAX_CONNECTIONS_PER_USER):
+            c = _ws(room_id, student)
+            assert (await c.connect())[0]
+            opened.append(c)
+        extra = _ws(room_id, student)
+        connected, code = await extra.connect()
+        assert not connected and code == 4429
+        # le refus ne retire pas l'une des connexions déjà ouvertes (sinon le plafond serait contournable)
+        uid = await sync_to_async(_uid)(student)
+        assert container.store.get(UUID(room_id))._connections[uid] == MAX_CONNECTIONS_PER_USER
+        for c in opened:
+            await c.disconnect()
+
+    async_to_sync(scenario)()
+
+
+def _uid(client: Any) -> Any:
+    from rest_framework_simplejwt.tokens import AccessToken
+
+    return UUID(str(AccessToken(client.cookies["tek_access"].value)["user_id"]))
+
+
+def test_message_flood_is_dropped(login_as, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from contexts.live.interface import consumers
+
+    monkeypatch.setattr(consumers, "BURST", 3.0)
+    monkeypatch.setattr(consumers, "RATE_PER_SECOND", 0.001)
+    teacher, _ = login_as("mentor")
+    student, _ = login_as("student")
+    room_id = teacher.post("/api/v1/live/rooms/", {"title": "Boucles"}, format="json").json()["id"]
+
+    async def scenario() -> None:
+        s = _ws(room_id, student)
+        assert (await s.connect())[0]
+        await s.receive_json_from()
+        await s.receive_json_from()
+        for _ in range(10):
+            await s.send_json_to({"op": "nope"})
+        errors = 0
+        while not await s.receive_nothing(timeout=0.2):
+            errors += (await s.receive_json_from())["type"] == "error"
+        assert errors == 3  # seuls les messages de la rafale autorisée ont reçu une réponse
+        await s.disconnect()
+
+    async_to_sync(scenario)()
+
+
+def test_connection_is_closed_when_the_session_is_revoked(login_as, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from contexts.identity.infrastructure.models import User
+    from contexts.live.interface import consumers
+
+    monkeypatch.setattr(consumers, "SESSION_RECHECK_SECONDS", 0.05)
+    teacher, _ = login_as("mentor")
+    student, s_user = login_as("student")
+    room_id = teacher.post("/api/v1/live/rooms/", {"title": "Boucles"}, format="json").json()["id"]
+
+    async def scenario() -> None:
+        s = _ws(room_id, student)
+        assert (await s.connect())[0]
+        await s.receive_json_from()
+        await s.receive_json_from()
+        await sync_to_async(User.objects.filter(pk=s_user.pk).update)(status="disabled")
+        out = await s.receive_output(timeout=2)
+        assert out == {"type": "websocket.close", "code": 4001}
+
+    async_to_sync(scenario)()
+
+
+def test_connection_is_closed_when_the_access_token_expires(login_as, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import time
+
+    from shared.interface import ws_auth
+
+    real = ws_auth.session_from_access_token
+
+    def short_lived(raw: str | None):  # type: ignore[no-untyped-def]
+        session = real(raw)
+        return (session[0], int(time.time()) + 1, session[2]) if session else None
+
+    monkeypatch.setattr(ws_auth, "session_from_access_token", short_lived)
+    teacher, _ = login_as("mentor")
+    student, _ = login_as("student")
+    room_id = teacher.post("/api/v1/live/rooms/", {"title": "Boucles"}, format="json").json()["id"]
+
+    async def scenario() -> None:
+        s = _ws(room_id, student)
+        assert (await s.connect())[0]
+        await s.receive_json_from()
+        await s.receive_json_from()
+        assert await s.receive_output(timeout=3) == {"type": "websocket.close", "code": 4001}
 
     async_to_sync(scenario)()

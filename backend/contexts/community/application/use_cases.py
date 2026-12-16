@@ -1,5 +1,6 @@
 """Use cases Community : discussions d'exercice (privées) et forum d'entraide."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -461,11 +462,14 @@ class Communities:
             self.repo.set_status(c.id, user_id, status, decided_by=actor.id, when=self.clock.now())
         return status
 
-    def set_image(self, actor: Actor, community_id: UUID, image: bytes | None) -> None:
+    def set_image(self, actor: Actor, community_id: UUID, image: bytes | None | Callable[[], bytes | None]) -> None:
+        """`image` peut être une fonction : l'image n'est alors décodée qu'APRÈS le contrôle des droits (audit P8),
+        pour qu'un compte quelconque ne fasse pas travailler le serveur sur des images de 16 Mo."""
+        c = self._get(community_id)
+        c.ensure_managed_by(actor)
+        data = image() if callable(image) else image
         with self.uow():
-            c = self._get(community_id)
-            c.ensure_managed_by(actor)
-            self.repo.set_image(c.id, image)
+            self.repo.set_image(self._get(community_id).id, data)
 
     def leave(self, actor: Actor, community_id: UUID) -> None:
         with self.uow():
