@@ -10,6 +10,7 @@ const enExtra: ExtraMessages = {
   nav: {
     paths: 'Paths', manageShort: 'Manage', students: 'My students', community: 'Community', projects: 'Projects',
     messages: 'Messages', messagesUnread: 'Messages, {{count}} unread', admin: 'Admin',
+    more: 'More',
   },
   dashboard: {
     content: 'Import & generate', progress: 'My progress', leaderboard: 'Leaderboard', messages: 'Messages', spaces: 'Communities', spacesHelp: 'Create and manage classes, cohorts and groups.',

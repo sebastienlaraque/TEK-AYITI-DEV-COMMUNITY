@@ -10,6 +10,7 @@ const htExtra: ExtraMessages = {
   nav: {
     paths: 'Pakou', manageShort: 'Jesyon', students: 'Elèv mwen', community: 'Kominote', projects: 'Pwojè',
     messages: 'Mesaj', messagesUnread: 'Mesaj, {{count}} poko li', admin: 'Administrasyon',
+    more: 'Plis',
   },
   dashboard: {
     content: 'Enpòte ak jenere', progress: 'Pwogrè mwen', leaderboard: 'Klasman', messages: 'Mesaj', spaces: 'Kominote yo', spacesHelp: 'Kreye epi jere klas, pwomosyon ak gwoup.',

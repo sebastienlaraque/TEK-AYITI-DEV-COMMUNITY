@@ -9,6 +9,7 @@ const frExtra = {
   nav: {
     paths: 'Parcours', manageShort: 'Gestion', students: 'Mes étudiants', community: 'Communauté', projects: 'Projets',
     messages: 'Messages', messagesUnread: 'Messages, {{count}} non lu(s)', admin: 'Administration',
+    more: 'Plus',
   },
   dashboard: {
     content: 'Importer et générer', progress: 'Ma progression', leaderboard: 'Palmarès', messages: 'Messages', spaces: 'Communautés', spacesHelp: 'Créer et gérer les classes, promotions et groupes.',
