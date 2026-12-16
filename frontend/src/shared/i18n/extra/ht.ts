@@ -10,7 +10,7 @@ const htExtra: ExtraMessages = {
   nav: {
     paths: 'Pakou', manageShort: 'Jesyon', students: 'Elèv mwen', community: 'Kominote', projects: 'Pwojè',
     messages: 'Mesaj', messagesUnread: 'Mesaj, {{count}} poko li', admin: 'Administrasyon',
-    more: 'Plis',
+    more: 'Plis', live: 'Kòd an dirèk',
   },
   dashboard: {
     content: 'Enpòte ak jenere', progress: 'Pwogrè mwen', leaderboard: 'Klasman', messages: 'Mesaj', spaces: 'Kominote yo', spacesHelp: 'Kreye epi jere klas, pwomosyon ak gwoup.',
@@ -172,6 +172,20 @@ const htExtra: ExtraMessages = {
   notifications: {
     title: 'Notifikasyon', open: 'Notifikasyon', unread: '{{count}} poko li', empty: 'Pa gen notifikasyon pou kounye a.',
     markAll: 'Make tout kòm li', error: 'Nou pa ka chaje notifikasyon yo.',
+  },
+  liveCoding: {
+    title: 'Kòd an dirèk', kicker: 'Kòd an dirèk',
+    intro: 'Yon editè tout klas la pataje : yon sèl moun ekri alafwa, tout moun wè kòd la ak rezilta a.',
+    newTitle: 'Nouvo seyans', titlePlaceholder: 'Egz. : Bouk for ak lis', start: 'Kòmanse',
+    empty: 'Pa gen seyans k ap fèt kounye a.', hostedBy: '{{name}} ap anime, {{when}}', viewers: '{{count}} patisipan',
+    notFound: 'Seyans lan pa egziste oswa li fini.', backToList: 'Tout seyans yo',
+    participants: 'Patisipan ({{count}})', host: 'pwofesè', writing: 'ap ekri',
+    giveHand: 'Bay men an', takeBack: 'Repran men an', release: 'Remèt men an',
+    writerIs: 'K ap ekri : {{name}}', run: 'Egzekite', end: 'Fini seyans lan',
+    ended: 'Seyans sa a fini.', editor: 'Editè pataje', output: 'Rezilta',
+    outputHint: 'Rezilta dènye egzekisyon an ap parèt isit la pou tout klas la.',
+    running: '{{name}} ap egzekite kòd la…', noOutput: '(pa gen rezilta)', dismiss: 'Fèmen',
+    status: { connecting: 'Koneksyon…', open: 'An dirèk', reconnecting: 'Rekoneksyon…', closed: 'Fini', refused: 'Aksè refize' },
   },
 }
 export default htExtra

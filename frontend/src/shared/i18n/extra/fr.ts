@@ -9,7 +9,7 @@ const frExtra = {
   nav: {
     paths: 'Parcours', manageShort: 'Gestion', students: 'Mes étudiants', community: 'Communauté', projects: 'Projets',
     messages: 'Messages', messagesUnread: 'Messages, {{count}} non lu(s)', admin: 'Administration',
-    more: 'Plus',
+    more: 'Plus', live: 'Live coding',
   },
   dashboard: {
     content: 'Importer et générer', progress: 'Ma progression', leaderboard: 'Palmarès', messages: 'Messages', spaces: 'Communautés', spacesHelp: 'Créer et gérer les classes, promotions et groupes.',
@@ -181,6 +181,20 @@ const frExtra = {
   notifications: {
     title: 'Notifications', open: 'Notifications', unread: '{{count}} non lue(s)', empty: 'Aucune notification pour le moment.',
     markAll: 'Tout marquer comme lu', error: 'Impossible de charger les notifications.',
+  },
+  liveCoding: {
+    title: 'Live coding', kicker: 'Live coding',
+    intro: 'Un éditeur partagé par toute la classe : une seule personne écrit à la fois, tout le monde voit le code et le résultat.',
+    newTitle: 'Nouvelle séance', titlePlaceholder: 'Ex. : Boucles for et listes', start: 'Démarrer',
+    empty: 'Aucune séance en cours.', hostedBy: 'Animée par {{name}}, {{when}}', viewers: '{{count}} participant(s)',
+    notFound: 'Séance introuvable ou terminée.', backToList: 'Toutes les séances',
+    participants: 'Participants ({{count}})', host: 'professeur', writing: 'a la main',
+    giveHand: 'Donner la main', takeBack: 'Reprendre la main', release: 'Rendre la main',
+    writerIs: 'À la main : {{name}}', run: 'Exécuter', end: 'Terminer la séance',
+    ended: 'Cette séance est terminée.', editor: 'Éditeur partagé', output: 'Sortie',
+    outputHint: 'La sortie de la dernière exécution apparaîtra ici pour toute la classe.',
+    running: '{{name}} exécute le code…', noOutput: '(aucune sortie)', dismiss: 'Fermer',
+    status: { connecting: 'Connexion…', open: 'En direct', reconnecting: 'Reconnexion…', closed: 'Terminée', refused: 'Accès refusé' },
   },
 }
 export default frExtra

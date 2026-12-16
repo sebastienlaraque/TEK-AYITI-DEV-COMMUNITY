@@ -6,7 +6,7 @@ import { defineConfig } from 'vite'
 
 // 8001 : le port 8000 est utilisé par l'ancien projet tek-ayiti sur ce poste.
 const backend = { target: 'http://127.0.0.1:8001', changeOrigin: false }
-const api = { '/api': backend, '/django-admin': backend, '/django-static': backend }
+const api = { '/api': backend, '/ws': { ...backend, ws: true }, '/django-admin': backend, '/django-static': backend }
 
 // Le proxy rend l'API disponible sur la même origine que le frontend (cookies HttpOnly + CSRF sans CORS).
 export default defineConfig({

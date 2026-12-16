@@ -1,4 +1,4 @@
-import { Code2, FolderKanban, Home, LogOut, Map as MapIcon, Menu, MessageSquare, MessagesSquare, Moon, Shield, Sun, Users, X } from 'lucide-react'
+import { Code2, FolderKanban, Home, LogOut, Map as MapIcon, Menu, MessageSquare, MessagesSquare, Moon, Radio, Shield, Sun, Users, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -111,6 +111,7 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut }: {
         ) : (
           <NavLink to="/exercices" className={sideClass} onClick={onNavigate}><Code2 aria-hidden />{t('nav.exercises')}</NavLink>
         )}
+        <NavLink to="/live" className={sideClass} onClick={onNavigate}><Radio aria-hidden />{t('nav.live')}</NavLink>
         <NavLink
           to="/messages"
           className={sideClass}
