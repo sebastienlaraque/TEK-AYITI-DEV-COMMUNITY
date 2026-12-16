@@ -461,8 +461,9 @@ class CommunityImageView(APIView):
     @extend_schema(request=ImageIn, responses={204: None})
     def put(self, request: Request, community_id: UUID) -> Response:
         data_url = valid(ImageIn, request)["image"]
-        image = process_image(data_url) if data_url else None  # décodée, recadrée et ré-encodée
-        container.communities().set_image(actor_of(request), community_id, image)
+        # décodée, recadrée et ré-encodée, seulement une fois les droits vérifiés (audit P8)
+        container.communities().set_image(actor_of(request), community_id,
+                                          (lambda: process_image(data_url)) if data_url else None)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(responses={200: bytes})
