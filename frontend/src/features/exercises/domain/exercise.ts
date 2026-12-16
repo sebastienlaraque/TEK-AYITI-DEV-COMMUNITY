@@ -25,6 +25,22 @@ export interface CatalogEntry extends Exercise {
   attemptsUsed: number
 }
 
+/** Avancement d'un exercice dans la liste (modèle classroom) : à faire, en cours, réussi. */
+export type Progress = 'todo' | 'doing' | 'solved'
+export const PROGRESS_FILTERS = ['all', 'todo', 'doing', 'solved'] as const
+export type ProgressFilter = (typeof PROGRESS_FILTERS)[number]
+
+export function progressOf(e: Pick<CatalogEntry, 'bestScore' | 'attemptsUsed'>): Progress {
+  if (e.bestScore !== null && e.bestScore >= 100) return 'solved'
+  return e.bestScore !== null || e.attemptsUsed > 0 ? 'doing' : 'todo'
+}
+
+export function progressSummary(list: Pick<CatalogEntry, 'bestScore' | 'attemptsUsed'>[]) {
+  const counts = { todo: 0, doing: 0, solved: 0 }
+  for (const e of list) counts[progressOf(e)] += 1
+  return { ...counts, percent: list.length ? Math.round((100 * counts.solved) / list.length) : 0 }
+}
+
 export interface ManagedExercise extends Exercise {
   starterCode: string
   solutionCode: string

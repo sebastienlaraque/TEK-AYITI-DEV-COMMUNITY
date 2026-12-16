@@ -10,8 +10,10 @@ const enExtra: ExtraMessages = {
   nav: {
     paths: 'Paths', manageShort: 'Manage', students: 'My students', community: 'Community', projects: 'Projects',
     messages: 'Messages', messagesUnread: 'Messages, {{count}} unread', admin: 'Admin',
+    more: 'More', live: 'Live coding',
   },
   dashboard: {
+    resume: 'Pick up where you left off', upNext: 'Up next', continue: 'Continue', allSolved: 'Every exercise is solved. Well done!', live: 'Live coding', liveHelp: 'Code together live, in a shared editor.',
     content: 'Import & generate', progress: 'My progress', leaderboard: 'Leaderboard', messages: 'Messages', spaces: 'Communities', spacesHelp: 'Create and manage classes, cohorts and groups.',
     admin: 'Administration',
     learningHelp: 'Courses and chapters, with your progress.', exercisesHelp: 'Write, test and submit your code.',
@@ -171,6 +173,20 @@ const enExtra: ExtraMessages = {
   notifications: {
     title: 'Notifications', open: 'Notifications', unread: '{{count}} unread', empty: 'No notifications yet.',
     markAll: 'Mark all as read', error: 'Could not load notifications.',
+  },
+  liveCoding: {
+    title: 'Live coding', kicker: 'Live coding',
+    intro: 'One editor shared by the whole class: one person writes at a time, everyone sees the code and the result.',
+    newTitle: 'New session', titlePlaceholder: 'e.g. For loops and lists', start: 'Start',
+    empty: 'No session in progress.', hostedBy: 'Hosted by {{name}}, {{when}}', viewers: '{{count}} participant(s)',
+    notFound: 'Session not found or finished.', backToList: 'All sessions',
+    participants: 'Participants ({{count}})', host: 'teacher', writing: 'is writing',
+    giveHand: 'Hand over', takeBack: 'Take back', release: 'Give back',
+    writerIs: 'Writing: {{name}}', run: 'Run', end: 'End session',
+    ended: 'This session has ended.', editor: 'Shared editor', output: 'Output',
+    outputHint: 'The output of the last run will appear here for the whole class.',
+    running: '{{name}} is running the code…', noOutput: '(no output)', dismiss: 'Dismiss',
+    status: { connecting: 'Connecting…', open: 'Live', reconnecting: 'Reconnecting…', closed: 'Ended', refused: 'Access denied' },
   },
 }
 export default enExtra

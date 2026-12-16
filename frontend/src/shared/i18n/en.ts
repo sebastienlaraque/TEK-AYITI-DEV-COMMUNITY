@@ -52,6 +52,7 @@ const en: Messages = {
     level: 'Level',
     catalogTitle: 'Exercises', catalogIntro: 'Pick an exercise, write your code and submit it.',
     search: 'Search exercises', empty: 'No exercises available yet.',
+    filters: { all: 'All', todo: 'To do', doing: 'In progress', solved: 'Solved' }, statSolved: '{{count}} solved', statDoing: '{{count}} in progress', overall: 'Overall progress', noMatch: 'No exercise in this filter.',
     difficulty: { easy: 'Easy', medium: 'Medium', hard: 'Hard' },
     status: { draft: 'Draft', published: 'Published', archived: 'Archived' },
     best: 'Best score', notAttempted: 'Not attempted yet', attempts: '{{used}} / {{allowed}} attempts',

@@ -24,6 +24,7 @@ const community = () => import('@/features/community/presentation/pages')
 const projects = () => import('@/features/projects/presentation/pages/projects-pages')
 const admin = () => import('@/features/admin/presentation/pages')
 const identity = () => import('@/features/identity/presentation/pages/lazy')
+const liveCoding = () => import('@/features/live/presentation/pages')
 
 const P = {
   catalog: load(exercises, (m) => m.CatalogPage),
@@ -59,6 +60,8 @@ const P = {
   profile: load(identity, (m) => m.ProfilePage),
   publicProfile: load(identity, (m) => m.PublicProfilePage),
   users: load(identity, (m) => m.AdminUsersPage),
+  liveRooms: load(liveCoding, (m) => m.LiveRoomsPage),
+  liveRoom: load(liveCoding, (m) => m.LiveRoomPage),
 }
 
 const STAFF: Role[] = ['mentor', 'admin']
@@ -103,6 +106,9 @@ export const routes: RouteObject[] = [
       auth('/gestion/exercices/:id/soumissions', P.submissions, STAFF),
       auth('/gestion/exercices/:id/direct', P.live, STAFF),
       auth('/gestion/import', P.importer, STAFF),
+      // live coding (éditeur partagé en temps réel)
+      auth('/live', P.liveRooms),
+      auth('/live/:roomId', P.liveRoom),
       // parcours et suivi
       auth('/parcours', P.paths),
       auth('/progression', P.progress, ['student']),

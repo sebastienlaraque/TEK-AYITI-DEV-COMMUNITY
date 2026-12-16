@@ -1,10 +1,11 @@
 import {
-  BarChart3, BookOpen, Code2, FileUp, FolderGit2, GraduationCap, LayoutDashboard, Mail, MessagesSquare, ShieldCheck, Trophy, Users, UsersRound,
+  BarChart3, BookOpen, Code2, FileUp, FolderGit2, GraduationCap, LayoutDashboard, Mail, MessagesSquare, Radio, ShieldCheck, Trophy, Users, UsersRound,
   type LucideIcon,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
+import { StudentBento } from '@/features/exercises/presentation/student-bento'
 import { Card } from '@/shared/ui/card'
 import { LoadingState } from '@/shared/ui/states'
 
@@ -18,6 +19,7 @@ interface Tile {
 }
 
 const common: Tile[] = [
+  { key: 'live', icon: Radio, to: '/live' },
   { key: 'community', icon: MessagesSquare, to: '/communaute' },
   { key: 'projects', icon: FolderGit2, to: '/projets' },
   { key: 'messages', icon: Mail, to: '/messages' },
@@ -66,6 +68,7 @@ export function DashboardPage() {
         <h1 className="mt-1 text-[1.6rem] font-extrabold text-white">{t('dashboard.hello', { name: firstName(user.fullName) })} 👋</h1>
         <p className="mt-1 text-slate-300">{t(intro)}</p>
       </header>
+      {user.role === 'student' && <StudentBento />}
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {TILES[user.role].map(({ key, icon: Icon, to }) => (
           <li key={key}>

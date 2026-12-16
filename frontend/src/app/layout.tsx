@@ -1,11 +1,11 @@
-import { LogOut, Menu, Moon, Sun, X } from 'lucide-react'
+import { Code2, FolderKanban, Home, LogOut, Map as MapIcon, Menu, MessageSquare, MessagesSquare, Moon, Radio, Shield, Sun, Users, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { useUnread } from '@/features/community/presentation/hooks'
 import { NotificationBell } from '@/features/notifications/presentation/notification-bell'
-import { hasRole } from '@/features/identity/domain/user'
+import { hasRole, type User } from '@/features/identity/domain/user'
 import { useCurrentUser, useLogout } from '@/features/identity/presentation/hooks'
 import { LANGUAGES, type Language } from '@/shared/i18n'
 import { cn } from '@/shared/lib/cn'
@@ -65,6 +65,138 @@ function Footer() {
   )
 }
 
+/** Lien vertical de la barre latérale (modèle classroom) : icône + libellé, actif bleuté. */
+function sideClass({ isActive }: { isActive: boolean }) {
+  return cn(
+    'flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-[0.92rem] font-medium no-underline transition-colors [&>svg]:size-5 [&>svg]:shrink-0',
+    isActive ? 'bg-blue-600/35 text-white' : 'text-slate-300 hover:bg-white/8 hover:text-white',
+  )
+}
+
+function UnreadBadge({ count }: { count: number }) {
+  if (count <= 0) return null
+  return (
+    <span aria-hidden className="ml-auto inline-grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1.5 text-[0.72rem] font-bold leading-none text-white">
+      {count}
+    </span>
+  )
+}
+
+/**
+ * Barre latérale des utilisateurs connectés, sur le modèle de l'app classroom :
+ * quelques entrées principales en haut, les fonctions communautaires dans « Plus »,
+ * et en bas l'utilisateur, la langue, le thème et la déconnexion.
+ */
+function Sidebar({ user, onNavigate, onLogout, loggingOut }: {
+  user: User
+  onNavigate: () => void
+  onLogout: () => void
+  loggingOut: boolean
+}) {
+  const { t } = useTranslation()
+  const unread = useUnread(true).data ?? 0
+  const teacher = hasRole(user, 'mentor', 'admin')
+  return (
+    <div className="flex h-full flex-col gap-4 p-3">
+      <Link to="/tableau-de-bord" onClick={onNavigate} className="hidden rounded-md px-2 py-1 no-underline lg:block" aria-label="TEK-AYITI DevCommunity — accueil">
+        <Logo tone="dark" size={36} />
+      </Link>
+      <nav aria-label={t('nav.mainNav')} className="flex flex-col gap-1">
+        <NavLink to="/tableau-de-bord" className={sideClass} onClick={onNavigate}><Home aria-hidden />{t('nav.home')}</NavLink>
+        {teacher ? (
+          <>
+            <NavLink to="/gestion/exercices" className={sideClass} onClick={onNavigate}><Code2 aria-hidden />{t('nav.exercises')}</NavLink>
+            <NavLink to="/suivi" className={sideClass} onClick={onNavigate}><Users aria-hidden />{t('nav.students')}</NavLink>
+          </>
+        ) : (
+          <NavLink to="/exercices" className={sideClass} onClick={onNavigate}><Code2 aria-hidden />{t('nav.exercises')}</NavLink>
+        )}
+        <NavLink to="/live" className={sideClass} onClick={onNavigate}><Radio aria-hidden />{t('nav.live')}</NavLink>
+        <NavLink
+          to="/messages"
+          className={sideClass}
+          onClick={onNavigate}
+          aria-label={unread ? t('nav.messagesUnread', { count: unread }) : undefined}
+        >
+          <MessageSquare aria-hidden />{t('nav.messages')}<UnreadBadge count={unread} />
+        </NavLink>
+        {hasRole(user, 'admin') && <NavLink to="/admin" end className={sideClass} onClick={onNavigate}><Shield aria-hidden />{t('nav.admin')}</NavLink>}
+      </nav>
+      <div className="flex flex-col gap-1">
+        <span className="px-3 pt-2 text-[0.72rem] font-semibold uppercase tracking-[0.08em] text-slate-400">{t('nav.more')}</span>
+        <NavLink to="/parcours" className={sideClass} onClick={onNavigate}><MapIcon aria-hidden />{t('nav.paths')}</NavLink>
+        <NavLink to="/communaute" className={sideClass} onClick={onNavigate}><MessagesSquare aria-hidden />{t('nav.community')}</NavLink>
+        <NavLink to="/projets" className={sideClass} onClick={onNavigate}><FolderKanban aria-hidden />{t('nav.projects')}</NavLink>
+      </div>
+      <div className="mt-auto flex flex-col gap-2 border-t border-white/15 pt-3">
+        <NavLink
+          to="/profil"
+          onClick={onNavigate}
+          aria-label={`${t('nav.profile')} (${user.fullName})`}
+          className={({ isActive }) => cn('flex min-h-11 items-center gap-2.5 rounded-xl p-1.5 text-white no-underline hover:bg-white/8', isActive && 'bg-white/8')}
+        >
+          <Avatar userId={user.id} name={user.fullName} version={user.avatarVersion} size="sm" />
+          <span className="flex min-w-0 flex-col text-[0.85rem] font-semibold leading-tight">
+            <span className="truncate">{user.fullName}</span>
+            <small className="font-normal text-slate-400">{t(`roles.${user.role}`)}</small>
+          </span>
+        </NavLink>
+        <div className="flex items-center justify-between gap-2">
+          <Controls />
+          <Button variant="onDark" size="icon" className="border-transparent" aria-label={t('nav.logout')} title={t('nav.logout')} onClick={onLogout} loading={loggingOut}>
+            <LogOut className="size-5" aria-hidden />
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** En-tête des visiteurs non connectés (inchangé). */
+function GuestHeader() {
+  const { t } = useTranslation()
+  const { mobileNavOpen, setMobileNavOpen } = useUiStore()
+  const close = () => setMobileNavOpen(false)
+  const links = (
+    <>
+      <NavLink to="/connexion" className={navClass} onClick={close}>{t('nav.login')}</NavLink>
+      <Button asChild size="sm" className="min-h-10"><Link to="/inscription" onClick={close}>{t('nav.register')}</Link></Button>
+    </>
+  )
+  return (
+    <header className="sticky top-0 z-40 border-b-[3px] border-brand-blue bg-brand-navy text-white">
+      <div className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-3 px-4 py-2.5 xl:gap-5">
+        <Link to="/" className="rounded-md no-underline" aria-label="TEK-AYITI DevCommunity — accueil">
+          <Logo tone="dark" size={36} />
+        </Link>
+        <nav aria-label={t('nav.mainNav')} className="hidden flex-1 flex-wrap items-center gap-1 lg:flex">
+          {links}
+        </nav>
+        <div className="ml-auto hidden items-center gap-2 lg:flex">
+          <Controls />
+        </div>
+        <Button
+          variant="onDark"
+          size="sm"
+          className="ml-auto lg:hidden"
+          aria-label={t('nav.menu')}
+          aria-expanded={mobileNavOpen}
+          aria-controls="menu-mobile"
+          onClick={() => setMobileNavOpen(!mobileNavOpen)}
+        >
+          {mobileNavOpen ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
+        </Button>
+        {mobileNavOpen && (
+          <nav id="menu-mobile" aria-label={t('nav.mainNav')} className="flex basis-full flex-col gap-1 border-t border-white/15 pt-3 lg:hidden">
+            {links}
+            <div className="pt-2"><Controls /></div>
+          </nav>
+        )}
+      </div>
+    </header>
+  )
+}
+
 export function AppLayout() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -78,100 +210,59 @@ export function AppLayout() {
     setMobileNavOpen(false)
   }, [pathname, setMobileNavOpen])
 
-  const unread = useUnread(!!user).data ?? 0
-  const links = user ? (
-    <>
-      <NavLink to="/tableau-de-bord" className={navClass} onClick={close}>{t('nav.dashboard')}</NavLink>
-      <NavLink to="/parcours" className={navClass} onClick={close}>{t('nav.paths')}</NavLink>
-      {hasRole(user, 'student') && <NavLink to="/exercices" className={navClass} onClick={close}>{t('nav.exercises')}</NavLink>}
-      {hasRole(user, 'mentor', 'admin') && <NavLink to="/gestion/exercices" className={navClass} onClick={close}>{t('nav.manageShort')}</NavLink>}
-      {hasRole(user, 'mentor', 'admin') && <NavLink to="/suivi" className={navClass} onClick={close}>{t('nav.students')}</NavLink>}
-      <NavLink to="/communaute" className={navClass} onClick={close}>{t('nav.community')}</NavLink>
-      <NavLink to="/projets" className={navClass} onClick={close}>{t('nav.projects')}</NavLink>
-      <NavLink to="/messages" className={navClass} onClick={close} aria-label={unread ? t('nav.messagesUnread', { count: unread }) : undefined}>
-        {t('nav.messages')}
-        {unread > 0 && (
-          <span aria-hidden className="inline-grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1.5 text-[0.72rem] font-bold leading-none text-white">
-            {unread}
-          </span>
-        )}
-      </NavLink>
-      {hasRole(user, 'admin') && <NavLink to="/admin" end className={navClass} onClick={close}>{t('nav.admin')}</NavLink>}
-    </>
-  ) : (
-    <>
-      <NavLink to="/connexion" className={navClass} onClick={close}>{t('nav.login')}</NavLink>
-      <Button asChild size="sm" className="min-h-10"><Link to="/inscription" onClick={close}>{t('nav.register')}</Link></Button>
-    </>
-  )
-
   const onLogout = () => logout.mutate(undefined, { onSettled: () => navigate('/', { replace: true }) })
 
+  if (!user) {
+    return (
+      <div className="flex min-h-dvh flex-col">
+        <SkipLink />
+        <GuestHeader />
+        <main id="contenu" className="mx-auto w-full max-w-[1180px] flex-1 px-4 pb-12 pt-6">
+          <Outlet />
+        </main>
+        <Footer />
+      </div>
+    )
+  }
+
+  const sidebar = <Sidebar user={user} onNavigate={close} onLogout={onLogout} loggingOut={logout.isPending} />
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr]">
       <SkipLink />
-      <header className="sticky top-0 z-40 border-b-[3px] border-brand-blue bg-brand-navy text-white">
-        <div className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-3 px-4 py-2.5 xl:gap-5">
-          <Link to={user ? '/tableau-de-bord' : '/'} className="rounded-md no-underline" aria-label="TEK-AYITI DevCommunity — accueil">
-            <Logo tone="dark" size={36} />
-          </Link>
-          <nav aria-label={t('nav.mainNav')} className="hidden flex-1 flex-wrap items-center gap-1 lg:flex">
-            {links}
-          </nav>
-          <div className="ml-auto hidden items-center gap-2 lg:flex">
-            <Controls />
-            {user && (
-              <>
-                <NotificationBell />
-                <NavLink
-                  to="/profil"
-                  aria-label={`${t('nav.profile')} (${user.fullName})`}
-                  className={({ isActive }) => cn('inline-flex min-h-11 items-center gap-2.5 rounded-full py-1 pl-1 pr-2.5 text-white no-underline hover:bg-white/8', isActive && 'bg-white/8')}
-                >
-                  <Avatar userId={user.id} name={user.fullName} version={user.avatarVersion} size="sm" />
-                  <span className="hidden flex-col text-right text-[0.85rem] font-semibold leading-tight 2xl:flex">
-                    {user.fullName}
-                    <small className="font-normal text-slate-400">{t(`roles.${user.role}`)}</small>
-                  </span>
-                </NavLink>
-                <Button variant="onDark" size="sm" onClick={onLogout} loading={logout.isPending}>
-                  {t('nav.logout')}
-                </Button>
-              </>
-            )}
-          </div>
-          {user && <NotificationBell className="ml-auto lg:hidden" />}
-          <Button
-            variant="onDark"
-            size="sm"
-            className={cn('lg:hidden', !user && 'ml-auto')}
-            aria-label={t('nav.menu')}
-            aria-expanded={mobileNavOpen}
-            aria-controls="menu-mobile"
-            onClick={() => setMobileNavOpen(!mobileNavOpen)}
-          >
-            {mobileNavOpen ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
-          </Button>
-          {mobileNavOpen && (
-            <nav id="menu-mobile" aria-label={t('nav.mainNav')} className="flex basis-full flex-col gap-1 border-t border-white/15 pt-3 lg:hidden">
-              {links}
-              {user && <NavLink to="/profil" className={navClass} onClick={close}>{t('nav.profile')}</NavLink>}
-              <div className="flex items-center justify-between pt-2">
-                <Controls />
-                {user && (
-                  <Button variant="onDark" size="sm" onClick={onLogout}>
-                    <LogOut className="size-4" aria-hidden /> {t('nav.logout')}
-                  </Button>
-                )}
-              </div>
-            </nav>
-          )}
-        </div>
+      <aside className="sticky top-0 hidden h-dvh overflow-y-auto border-r-[3px] border-brand-blue bg-brand-navy text-white lg:block">
+        {sidebar}
+      </aside>
+      {/* Mobile : barre compacte + tiroir avec la même barre latérale. */}
+      <header className="sticky top-0 z-40 flex items-center gap-3 border-b-[3px] border-brand-blue bg-brand-navy px-4 py-2.5 text-white lg:hidden">
+        <Link to="/tableau-de-bord" className="rounded-md no-underline" aria-label="TEK-AYITI DevCommunity — accueil">
+          <Logo tone="dark" size={32} />
+        </Link>
+        <NotificationBell className="ml-auto" />
+        <Button
+          variant="onDark"
+          size="sm"
+          aria-label={t('nav.menu')}
+          aria-expanded={mobileNavOpen}
+          aria-controls="menu-mobile"
+          onClick={() => setMobileNavOpen(!mobileNavOpen)}
+        >
+          {mobileNavOpen ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
+        </Button>
       </header>
-      <main id="contenu" className="mx-auto w-full max-w-[1180px] flex-1 px-4 pb-12 pt-6">
-        <Outlet />
-      </main>
-      <Footer />
+      {mobileNavOpen && (
+        <div id="menu-mobile" className="fixed inset-x-0 bottom-0 top-[60px] z-30 overflow-y-auto bg-brand-navy text-white lg:hidden">
+          {sidebar}
+        </div>
+      )}
+      <div className="flex min-w-0 flex-col">
+        <div className="hidden justify-end px-4 pt-3 lg:flex">
+          <NotificationBell />
+        </div>
+        <main id="contenu" className="mx-auto w-full max-w-[1180px] flex-1 px-4 pb-12 pt-4">
+          <Outlet />
+        </main>
+        <Footer />
+      </div>
     </div>
   )
 }

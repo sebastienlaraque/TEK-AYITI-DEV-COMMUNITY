@@ -32,7 +32,13 @@ INSTALLED_APPS = [
     "contexts.community.infrastructure.apps.CommunityConfig",
     "contexts.projects.infrastructure.apps.ProjectsConfig",
     "contexts.admin_content.infrastructure.apps.AdminContentConfig",
+    "contexts.live.infrastructure.apps.LiveConfig",
 ]
+
+# Temps réel (live coding) : Channels sur ASGI. Couche en mémoire = un seul processus web (WEB_CONCURRENCY=1) ;
+# au-delà, il faudra une couche partagée (Render Key Value + channels-redis) et un stockage partagé des salles.
+ASGI_APPLICATION = "config.asgi.application"
+CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

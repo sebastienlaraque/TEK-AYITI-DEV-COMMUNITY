@@ -54,6 +54,7 @@ const fr = {
     level: 'Niveau',
     catalogTitle: 'Exercices', catalogIntro: 'Choisissez un exercice, écrivez votre code et soumettez-le.',
     search: 'Rechercher un exercice', empty: 'Aucun exercice disponible pour le moment.',
+    filters: { all: 'Tous', todo: 'À faire', doing: 'En cours', solved: 'Réussis' }, statSolved: '{{count}} réussi(s)', statDoing: '{{count}} en cours', overall: 'Progression globale', noMatch: 'Aucun exercice dans ce filtre.',
     difficulty: { easy: 'Facile', medium: 'Moyen', hard: 'Difficile' },
     status: { draft: 'Brouillon', published: 'Publié', archived: 'Archivé' },
     best: 'Meilleur score', notAttempted: 'Pas encore tenté', attempts: '{{used}} / {{allowed}} tentatives',

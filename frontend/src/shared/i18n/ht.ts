@@ -52,6 +52,7 @@ const ht: Messages = {
     level: 'Nivo',
     catalogTitle: 'Egzèsis', catalogIntro: 'Chwazi yon egzèsis, ekri kòd ou epi soumèt li.',
     search: 'Chèche yon egzèsis', empty: 'Poko gen egzèsis disponib.',
+    filters: { all: 'Tout', todo: 'Pou fè', doing: 'An kou', solved: 'Reyisi' }, statSolved: '{{count}} reyisi', statDoing: '{{count}} an kou', overall: 'Pwogrè jeneral', noMatch: 'Pa gen egzèsis nan filt sa a.',
     difficulty: { easy: 'Fasil', medium: 'Mwayen', hard: 'Difisil' },
     status: { draft: 'Bouyon', published: 'Pibliye', archived: 'Achive' },
     best: 'Pi bon nòt', notAttempted: 'Poko eseye', attempts: '{{used}} / {{allowed}} tantativ',

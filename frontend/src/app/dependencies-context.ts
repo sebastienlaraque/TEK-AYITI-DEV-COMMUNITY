@@ -9,6 +9,10 @@ import { httpExercisesRepository } from '@/features/exercises/infrastructure/htt
 import { PyodideRunner } from '@/features/exercises/infrastructure/pyodide-runner'
 import { makeIdentityUseCases, type IdentityUseCases } from '@/features/identity/application/use-cases'
 import { httpIdentityRepository } from '@/features/identity/infrastructure/http-identity-repository'
+import { makeLiveUseCases, type LiveUseCases } from '@/features/live/application/use-cases'
+import { httpLiveRepository } from '@/features/live/infrastructure/http-live-repository'
+import { pyodideScriptRunner } from '@/features/live/infrastructure/pyodide-script-runner'
+import { wsLiveConnector } from '@/features/live/infrastructure/ws-live-connection'
 import { makeLearningUseCases, type LearningUseCases } from '@/features/learning/application/use-cases'
 import { httpLearningRepository } from '@/features/learning/infrastructure/http-learning-repository'
 import { makeNotificationsUseCases, type NotificationsUseCases } from '@/features/notifications/application/use-cases'
@@ -25,16 +29,21 @@ export interface Dependencies {
   projects: ProjectsUseCases
   admin: AdminUseCases
   notifications: NotificationsUseCases
+  live: LiveUseCases
 }
+
+// Un seul Web Worker Pyodide pour les exercices et le live coding.
+const pythonRunner = new PyodideRunner()
 
 export const defaultDependencies: Dependencies = {
   identity: makeIdentityUseCases(httpIdentityRepository),
-  exercises: makeExercisesUseCases(httpExercisesRepository, new PyodideRunner()),
+  exercises: makeExercisesUseCases(httpExercisesRepository, pythonRunner),
   learning: makeLearningUseCases(httpLearningRepository),
   community: makeCommunityUseCases(httpCommunityRepository),
   projects: makeProjectsUseCases(httpProjectsRepository),
   admin: makeAdminUseCases(httpAdminRepository),
   notifications: makeNotificationsUseCases(httpNotificationsRepository),
+  live: makeLiveUseCases(httpLiveRepository, wsLiveConnector, pyodideScriptRunner(pythonRunner)),
 }
 
 export const DependenciesContext = createContext<Dependencies>(defaultDependencies)
