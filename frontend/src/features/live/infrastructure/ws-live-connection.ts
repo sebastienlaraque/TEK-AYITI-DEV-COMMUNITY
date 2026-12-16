@@ -1,8 +1,12 @@
+import { refreshSession } from '@/shared/lib/http'
+
 import type { LiveConnector } from '../application/ports'
 import { toEvent } from './dto'
 
 const RETRY_MS = [1000, 2000, 5000, 10_000]
-const REFUSED = new Set([1008, 4401, 4404]) // non authentifié, salle introuvable : inutile de réessayer
+// non authentifié, salle introuvable, trop d'onglets ouverts : inutile de réessayer
+const REFUSED = new Set([1008, 4401, 4404, 4429])
+const SESSION_EXPIRED = 4001 // jeton d'accès expiré ou session révoquée : on la renouvelle puis on se reconnecte
 
 /** WebSocket même origine (cookies HttpOnly envoyés par le navigateur), reconnexion automatique. */
 export const wsLiveConnector: LiveConnector = (roomId, { onEvent, onStatus }) => {
@@ -34,6 +38,18 @@ export const wsLiveConnector: LiveConnector = (roomId, { onEvent, onStatus }) =>
     }
     ws.onclose = (c) => {
       if (stopped) return onStatus('closed')
+      if (c.code === SESSION_EXPIRED) {
+        onStatus('reconnecting')
+        void refreshSession().then((ok) => {
+          if (stopped) return
+          if (!ok) {
+            stopped = true
+            return onStatus('refused')
+          }
+          open()
+        })
+        return
+      }
       // Fermeture avant ouverture (403 du serveur : non connecté ou salle fermée) ou code explicite.
       if (REFUSED.has(c.code) || (c.code === 1006 && attempt >= RETRY_MS.length)) {
         stopped = true

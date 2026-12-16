@@ -16,11 +16,12 @@ from datetime import datetime
 from uuid import UUID
 
 from shared.domain.actor import Actor
-from shared.domain.errors import Conflict, PermissionDenied, ValidationError
+from shared.domain.errors import Conflict, PermissionDenied, RateLimited, ValidationError
 
 MAX_CODE_CHARS = 100_000
 MAX_OUTPUT_CHARS = 20_000
 MAX_TITLE_CHARS = 120
+MAX_CONNECTIONS_PER_USER = 5  # onglets ouverts par une même personne dans une salle (sinon : déni de service)
 
 
 class RoomClosed(Conflict):
@@ -76,6 +77,8 @@ class LiveRoom:
     # ---- présence -------------------------------------------------------------------------------
     def join(self, who: Participant) -> None:
         self._ensure_open()
+        if self._connections.get(who.id, 0) >= MAX_CONNECTIONS_PER_USER:
+            raise RateLimited("Trop d'onglets ouverts sur cette séance. Fermez-en un pour continuer.")
         self.viewers[who.id] = who
         self._connections[who.id] = self._connections.get(who.id, 0) + 1
 
