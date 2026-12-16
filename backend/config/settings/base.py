@@ -154,6 +154,7 @@ THROTTLE_RATES = {
     "api": env("THROTTLE_API", default="3000/hour"),
     "signup": env("THROTTLE_SIGNUP", default="30/hour"),
     "submit": env("THROTTLE_SUBMIT", default="60/hour"),
+    "password": env("THROTTLE_PASSWORD", default="10/hour"),
 }
 SPECTACULAR_SETTINGS = {
     "TITLE": "TEK-AYITI DevCommunity API",

@@ -19,7 +19,7 @@ from shared.interface.authentication import current_user_id, enforce_csrf
 from shared.interface.cookies import clear_auth_cookies, read_refresh_cookie, set_auth_cookies
 from shared.interface.notify import notify
 from shared.interface.permissions import IsAdmin
-from shared.interface.throttles import SignupThrottle
+from shared.interface.throttles import ApiUserThrottle, PasswordChangeThrottle, SignupThrottle
 
 from ..application.use_cases import LoginCommand, RegisterCommand, UpdateProfileCommand
 from ..infrastructure import avatar, container, tokens
@@ -117,6 +117,8 @@ class MeView(APIView):
 
 
 class ChangePasswordView(APIView):
+    throttle_classes = [PasswordChangeThrottle, ApiUserThrottle]
+
     @extend_schema(request=s.ChangePasswordIn, responses={204: None})
     def post(self, request: Request) -> Response:
         data = _valid(s.ChangePasswordIn, request)

@@ -40,3 +40,15 @@ def test_throttle_counters_are_shared_between_processes() -> None:
     from config.settings import base
 
     assert base.CACHES["default"]["BACKEND"] == "django.core.cache.backends.db.DatabaseCache"
+
+
+@override_settings(THROTTLE_RATES={**RATES, "password": "3/hour"})
+def test_password_change_is_limited_per_account(login_as) -> None:  # type: ignore[no-untyped-def]
+    """Audit P7 : une session volée ne permet pas de deviner l'ancien mot de passe par essais répétés."""
+    cache.clear()
+    client, _ = login_as("student")
+    codes = [client.post("/api/v1/me/password/", {"current_password": f"faux-{i}", "new_password": "Nouveau-Mot-2026!"},
+                         format="json").status_code for i in range(4)]
+    assert 429 not in codes[:3]
+    assert codes[3] == 429
+    cache.clear()
