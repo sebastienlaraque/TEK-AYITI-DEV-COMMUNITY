@@ -42,6 +42,7 @@ CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "shared.interface.middleware.AsyncFileResponseMiddleware",  # fichiers servis en async sous ASGI (audit P5)
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",  # admin Django uniquement (cookie limité à /django-admin/)
     "django.middleware.common.CommonMiddleware",
