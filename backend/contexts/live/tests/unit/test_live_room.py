@@ -13,6 +13,7 @@ mentor = Who(Actor(uuid4(), "mentor"), "Prof Jean")
 ana = Who(Actor(uuid4(), "student"), "Ana")
 ben = Who(Actor(uuid4(), "student"), "Ben")
 admin = Who(Actor(uuid4(), "admin"), "Admin")
+mentor2 = Who(Actor(uuid4(), "mentor"), "Prof Marie")
 
 
 @pytest.fixture
@@ -99,3 +100,16 @@ def test_closed_room_refuses_changes() -> None:
     room.close(mentor.actor)
     with pytest.raises(RoomClosed):
         room.join(Participant(ana.actor.id, "Ana", "student"))
+
+
+def test_any_teacher_or_admin_can_hand_over_the_pen(live: LiveCoding) -> None:
+    room = live.start(mentor, "Boucles")
+    for who in (ana, mentor2, admin):
+        live.join(who, room.id)
+    assert live.pass_to(mentor2, room.id, ana.actor.id)["writer_id"] == str(ana.actor.id)
+    assert live.pass_to(admin, room.id, admin.actor.id)["writer_id"] == str(admin.actor.id)
+    live.edit(admin, room.id, "print('admin')", 0)
+    with pytest.raises(PermissionDenied):
+        live.pass_to(ana, room.id, ana.actor.id)
+    with pytest.raises(PermissionDenied):
+        live.close(mentor2, room.id)  # fermer reste réservé à l'hôte et aux administrateurs

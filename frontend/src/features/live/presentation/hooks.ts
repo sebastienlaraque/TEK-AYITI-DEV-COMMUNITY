@@ -35,6 +35,9 @@ export function useLiveRoom(roomId: string, me: string | undefined) {
   const [room, setRoom] = useState<LiveRoomState | null>(null)
   const [status, setStatus] = useState<ConnectionStatus>('connecting')
   const [error, setError] = useState<string | null>(null)
+  // Valeur donnée à l'éditeur : change seulement quand le code vient d'ailleurs (arrivée, autre rédacteur).
+  // Les frappes locales ne la modifient pas, sinon l'éditeur se réécrit pendant la frappe et perd des caractères.
+  const [editorValue, setEditorValue] = useState('')
   const conn = useRef<LiveConnection | null>(null)
   const version = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -45,6 +48,8 @@ export function useLiveRoom(roomId: string, me: string | undefined) {
       onStatus: setStatus,
       onEvent: (e) => {
         if (e.type === 'error') return setError(e.message)
+        if (e.type === 'state') setEditorValue(e.room.code)
+        if (e.type === 'update' && e.by !== me) setEditorValue(e.code)
         if (e.type === 'state' || e.type === 'writer' || (e.type === 'update' && e.by !== me)) {
           version.current = e.type === 'state' ? e.room.version : e.version
         } else if (e.type === 'update') {
@@ -100,5 +105,5 @@ export function useLiveRoom(roomId: string, me: string | undefined) {
     }
   }, [live, room, me, flush])
 
-  return { room, status, error, clearError: () => setError(null), edit, passTo, release, run, running, canWrite: canWrite(room, me) }
+  return { room, editorValue, status, error, clearError: () => setError(null), edit, passTo, release, run, running, canWrite: canWrite(room, me) }
 }

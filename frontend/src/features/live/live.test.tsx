@@ -91,3 +91,25 @@ describe('live coding page', () => {
     expect(screen.getByRole('button', { name: /Rendre la main/ })).toBeInTheDocument()
   })
 })
+
+describe('live coding feedback (first classroom test)', () => {
+  it('lets another teacher hand over the pen and counts watching students', async () => {
+    const other = makeUser({ id: 't2', role: 'mentor', fullName: 'Prof Marie' })
+    const srv = fakeServer(room({ viewers: [...room().viewers, { id: 't2', name: 'Prof Marie', role: 'mentor' }] }))
+    renderApp('/live/r1', new FakeIdentityRepository(other), undefined, { ...featureDeps(), live: srv.live })
+    expect(await screen.findByText('1 étudiant(s) regardent')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Donner la main/ }))
+    expect(srv.sent).toContainEqual({ op: 'pass', user_id: 's1' })
+    await userEvent.click(screen.getByRole('button', { name: /Reprendre la main/ }))
+    expect(srv.sent).toContainEqual({ op: 'pass', user_id: 't2' })
+    expect(screen.queryByRole('button', { name: /Terminer la séance/ })).not.toBeInTheDocument()
+  })
+
+  it('never capitalises code typed on a phone keyboard', async () => {
+    const srv = fakeServer(room())
+    renderApp('/live/r1', new FakeIdentityRepository(teacher), undefined, { ...featureDeps(), live: srv.live })
+    const editor = await screen.findByLabelText('Éditeur partagé')
+    expect(editor).toHaveAttribute('autocapitalize', 'off')
+    expect(editor).toHaveAttribute('autocorrect', 'off')
+  })
+})

@@ -175,6 +175,7 @@ const htExtra: ExtraMessages = {
     markAll: 'Make tout kòm li', error: 'Nou pa ka chaje notifikasyon yo.',
   },
   liveCoding: {
+    studentsWatching: '{{count}} elèv ap gade',
     title: 'Kòd an dirèk', kicker: 'Kòd an dirèk',
     intro: 'Yon editè tout klas la pataje : yon sèl moun ekri alafwa, tout moun wè kòd la ak rezilta a.',
     newTitle: 'Nouvo seyans', titlePlaceholder: 'Egz. : Bouk for ak lis', start: 'Kòmanse',

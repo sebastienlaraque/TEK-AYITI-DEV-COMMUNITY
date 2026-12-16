@@ -58,6 +58,12 @@ export const canWrite = (s: LiveRoomState | null, userId: string | undefined): b
 
 export const isHost = (s: LiveRoomState | null, userId: string | undefined): boolean => !!s && !!userId && s.host.id === userId
 
+/** Professeurs et administrateurs peuvent donner (ou prendre) la main, comme l'hôte. */
+export const canAssign = (s: LiveRoomState | null, me: { id: string; role: string } | undefined): boolean =>
+  !!s && !s.closed && !!me && (s.host.id === me.id || me.role === 'mentor' || me.role === 'admin')
+
+export const studentsWatching = (s: LiveRoomState): number => s.viewers.filter((v) => v.role === 'student').length
+
 export const writerName = (s: LiveRoomState): string => {
   if (!s.writerId) return ''
   if (s.writerId === s.host.id) return s.host.name
