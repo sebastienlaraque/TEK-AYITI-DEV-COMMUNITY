@@ -14,6 +14,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import AuthenticationFailed, InvalidToken, TokenError
 
 from .cookies import auth_cookie_config
+from .revocation import is_revoked
 
 
 def _cookie(scope: dict[str, Any], name: str) -> str | None:
@@ -29,8 +30,9 @@ def _cookie(scope: dict[str, Any], name: str) -> str | None:
     return None
 
 
-def session_from_access_token(raw: str | None) -> tuple[Any, int] | None:
-    """(utilisateur actif dont la session n'a pas été révoquée, expiration du jeton en secondes Unix), sinon None."""
+def session_from_access_token(raw: str | None) -> tuple[Any, int, str] | None:
+    """(utilisateur actif dont la session n'a pas été révoquée, expiration du jeton en secondes Unix, jti),
+    sinon None."""
     if not raw:
         return None
     auth = JWTAuthentication()
@@ -41,9 +43,9 @@ def session_from_access_token(raw: str | None) -> tuple[Any, int] | None:
         return None
     if not getattr(user, "is_active", False):
         return None
-    if int(token.get("sv", 0)) != int(getattr(user, "session_version", 0)):
+    if int(token.get("sv", 0)) != int(getattr(user, "session_version", 0)) or is_revoked(token):
         return None
-    return user, int(token["exp"])
+    return user, int(token["exp"]), str(token.get("jti", ""))
 
 
 def user_from_access_token(raw: str | None) -> Any | None:
@@ -52,9 +54,12 @@ def user_from_access_token(raw: str | None) -> Any | None:
     return session[0] if session else None
 
 
-def session_still_valid(user_id: Any, session_version: int) -> bool:
-    """Le compte est toujours actif et sa session n'a pas été révoquée (déconnexion partout, rôle, désactivation)."""
+def session_still_valid(user_id: Any, session_version: int, jti: str = "") -> bool:
+    """Le compte est toujours actif et sa session n'a pas été révoquée (déconnexion, rôle, désactivation)."""
     from django.contrib.auth import get_user_model
+
+    if jti and is_revoked({"jti": jti}):
+        return False
 
     user = get_user_model().objects.filter(pk=user_id).first()
     return bool(user and user.is_active and int(user.session_version) == int(session_version))
@@ -69,6 +74,6 @@ class CookieJWTWebSocketMiddleware:
     async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> Any:
         raw = _cookie(scope, auth_cookie_config().access)
         session = await database_sync_to_async(session_from_access_token)(raw)
-        user, exp = session if session else (None, 0)
-        scope = {**scope, "user": user, "token_exp": exp}
+        user, exp, jti = session if session else (None, 0, "")
+        scope = {**scope, "user": user, "token_exp": exp, "token_jti": jti}
         return await self.app(scope, receive, send)

@@ -14,6 +14,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from shared.domain.errors import AuthenticationFailed
 
 from .cookies import read_access_cookie
+from .revocation import is_revoked
 
 
 class _CSRFCheck(CsrfViewMiddleware):
@@ -54,6 +55,8 @@ class CookieJWTAuthentication(JWTAuthentication):
         if int(validated.get("sv", 0)) != int(getattr(user, "session_version", 0)):
             # Session révoquée (mot de passe changé, rôle modifié…) : le jeton d'accès ne vaut plus rien.
             raise exceptions.AuthenticationFailed("Session expirée. Reconnectez-vous.", code="session_revoked")
+        if is_revoked(validated):  # déconnexion : le jeton d'accès ne survit pas jusqu'à son expiration (P9)
+            raise exceptions.AuthenticationFailed("Session fermée. Reconnectez-vous.", code="session_revoked")
         enforce_csrf(request)
         _touch_activity(user)
         return user, validated

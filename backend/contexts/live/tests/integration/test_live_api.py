@@ -207,7 +207,7 @@ def test_connection_is_closed_when_the_access_token_expires(login_as, monkeypatc
 
     def short_lived(raw: str | None):  # type: ignore[no-untyped-def]
         session = real(raw)
-        return (session[0], int(time.time()) + 1) if session else None
+        return (session[0], int(time.time()) + 1, session[2]) if session else None
 
     monkeypatch.setattr(ws_auth, "session_from_access_token", short_lived)
     teacher, _ = login_as("mentor")

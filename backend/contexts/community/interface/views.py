@@ -468,6 +468,8 @@ class CommunityImageView(APIView):
 
     @extend_schema(responses={200: bytes})
     def get(self, request: Request, community_id: UUID) -> HttpResponse:
+        # Même règle que la page de la communauté : fermée ou non validée → image invisible (audit P10).
+        container.communities().get(actor_of(request), community_id)
         image = load_community_image(community_id)
         if image is None:
             return HttpResponse(status=404)

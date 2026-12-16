@@ -61,7 +61,7 @@ class LiveRoomConsumer(AsyncJsonWebsocketConsumer):
         self._tokens, self._last = BURST, time.monotonic()
         await self.channel_layer.group_add(group_name(self.room_id), self.channel_name)
         await self.accept()
-        self._watchdog = asyncio.ensure_future(self._watch_session(user.pk, int(user.session_version)))
+        self._watchdog = asyncio.ensure_future(self._watch_session(user.pk, int(user.session_version)))  # P2, P9
         await self.send_json({"type": "state", "room": state})
         await self._broadcast_presence(state)
 
@@ -73,7 +73,7 @@ class LiveRoomConsumer(AsyncJsonWebsocketConsumer):
             while True:
                 await asyncio.sleep(max(0.0, min(SESSION_RECHECK_SECONDS, expires_at - time.time())))
                 if time.time() >= expires_at or not await database_sync_to_async(session_still_valid)(
-                        user_id, session_version):
+                        user_id, session_version, str(self.scope.get("token_jti") or "")):
                     await self.close(code=CLOSE_SESSION_EXPIRED)
                     return
         except asyncio.CancelledError:

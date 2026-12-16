@@ -244,3 +244,18 @@ def test_community_image_is_not_decoded_before_the_rights_check(login_as, monkey
     assert admin.put(f"/api/v1/community/communities/{cid}/image/", {"image": "data:image/png;base64,AAAA"},
                      format="json").status_code == 204
     assert decoded == ["data:image/png;base64,AAAA"]
+
+
+def test_closed_community_image_is_hidden_from_non_members(login_as, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Audit P10 : l'image suit la même règle de visibilité que la communauté."""
+    from contexts.community.interface import views
+
+    monkeypatch.setattr(views, "process_image", lambda data_url: b"img")
+    admin, _ = login_as("admin")
+    student, _ = login_as("student")
+    cid = admin.post("/api/v1/community/communities/", {"name": "Équipe", "visibility": "closed"},
+                     format="json").json()["id"]
+    assert admin.put(f"/api/v1/community/communities/{cid}/image/", {"image": "data:image/png;base64,AAAA"},
+                     format="json").status_code == 204
+    assert admin.get(f"/api/v1/community/communities/{cid}/image/").status_code == 200
+    assert student.get(f"/api/v1/community/communities/{cid}/image/").status_code == 404
