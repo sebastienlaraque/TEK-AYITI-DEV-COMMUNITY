@@ -43,10 +43,11 @@ class SandboxState(TypedDict):
     rlimits: bool
     netns: bool  # réseau coupé par un espace de noms Linux (unshare), sans bwrap
     seccomp: bool  # réseau coupé par un filtre seccomp installé par le harnais (sans privilège)
+    landlock: bool  # écritures limitées au dossier de l'exécution par Landlock (noyau, sans privilège)
 
 
 _state: SandboxState = {"level": "weak", "bwrap": False, "uid": None, "gid": None, "winjob": False, "guards": False,
-                        "rlimits": False, "netns": False, "seccomp": False}
+                        "rlimits": False, "netns": False, "seccomp": False, "landlock": False}
 # Espaces de noms Linux sans privilège : utilisateur (le code étudiant ne peut plus lire /proc/<pid>/environ des
 # processus du serveur, qui contiennent les secrets), réseau (aucune interface hors loopback), processus (les autres
 # processus sont invisibles) et montages (tout le système de fichiers repasse en lecture seule, sauf le dossier
@@ -137,6 +138,28 @@ def _kernel_guard_available() -> bool:
         return False
 
 
+def _landlock_available() -> bool:
+    """Verrou Landlock du harnais vérifié : écriture permise dans le dossier de l'exécution, refusée ailleurs."""
+    if sys.platform != "linux":
+        return False
+    os.makedirs(config.SANDBOX_BASE, exist_ok=True)
+    inside = tempfile.mkdtemp(prefix="run-probe-", dir=config.SANDBOX_BASE)
+    outside = tempfile.mkdtemp(prefix="tek-probe-")
+    try:
+        _chown(inside)
+        _chown(outside)
+        r = subprocess.run([PYTHON, "-I", HARNESS, "--landlock-probe", inside, outside], check=False,
+                           capture_output=True, text=True, timeout=15, env={"PATH": "/usr/local/bin:/usr/bin:/bin"},
+                           user=_state["uid"], group=_state["gid"],
+                           extra_groups=[] if _state["uid"] is not None else None)
+        return r.returncode == 0 and r.stdout.split() == ["LANDLOCK", "INOK", "OUTDENIED"]
+    except (OSError, subprocess.SubprocessError):
+        return False
+    finally:
+        shutil.rmtree(inside, ignore_errors=True)
+        shutil.rmtree(outside, ignore_errors=True)
+
+
 class ExecutorBusy(Exception):
     pass
 
@@ -189,6 +212,7 @@ def detect_sandbox() -> dict:
     _state["netns"] = not _state["bwrap"] and _netns_available()
     # Toujours tenté (défense en profondeur) ; seule isolation réseau possible sans espaces de noms (Render natif).
     _state["seccomp"] = _kernel_guard_available()
+    _state["landlock"] = _landlock_available()  # défense en profondeur (audit P4), seulement si le noyau le permet
     if not _selftest():
         raise RuntimeError("L'auto-test du bac à sable a échoué : l'exécution du code étudiant est impossible.")
     _state["guards"] = _guards_selftest()
@@ -297,7 +321,7 @@ def _selftest() -> bool:
 def sandbox_info() -> dict:
     return {"level": _state["level"], "bwrap": _state["bwrap"], "uid_drop": _state["uid"] is not None,
             "windows_job": _state["winjob"], "python_guards": _state["guards"], "rlimits": _state["rlimits"],
-            "seccomp": _state["seccomp"], "network_isolated": _state["bwrap"] or _state["netns"] or _state["seccomp"]}
+            "seccomp": _state["seccomp"], "landlock": _state["landlock"], "network_isolated": _state["bwrap"] or _state["netns"] or _state["seccomp"]}
 
 
 # ------------------------------------------------------------------ exécution
@@ -344,6 +368,8 @@ def _run_harness(workdir, modname, tf, time_s, mem, out_limit) -> dict:
            "TMPDIR": workdir, "TEMP": workdir, "TMP": workdir}
     if _state["seccomp"]:
         env["TEK_KERNEL_GUARD"] = "1"  # le harnais refuse de lancer le code étudiant sans son filtre
+    if _state["landlock"]:
+        env["TEK_LANDLOCK"] = "1"  # idem pour le verrou du système de fichiers
     if os.name == "nt":  # Python a besoin de SYSTEMROOT pour démarrer sous Windows
         env.update(PATH=os.environ.get("PATH", ""), SYSTEMROOT=os.environ.get("SYSTEMROOT", r"C:\Windows"),
                    PYTHONIOENCODING="utf-8")

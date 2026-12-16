@@ -110,6 +110,73 @@ def _kernel_net_guard() -> bool:
     return libc.prctl(22, 2, ctypes.cast(ctypes.byref(fprog), ctypes.c_void_p), 0, 0) == 0  # SECCOMP_MODE_FILTER
 
 
+# Landlock (noyau Linux ≥ 5.13, sans privilège) : le code étudiant ne peut plus écrire, créer, supprimer ni renommer
+# de fichier hors de son dossier d'exécution (audit P4). Sur Render, il tourne sous le même compte que Django :
+# sans ce verrou, seul le hook d'audit Python l'empêchait de modifier le code ou l'environnement du serveur.
+# La lecture reste permise (bibliothèque Python) ; les secrets sont dans l'environnement, illisible (non dumpable).
+_LL_CREATE, _LL_ADD_RULE, _LL_RESTRICT = 444, 445, 446  # mêmes numéros sur x86_64 et aarch64
+_LL_WRITE_FILE, _LL_TRUNCATE = 1 << 1, 1 << 14
+_LL_WRITE_V1 = (1 << 1) | (1 << 4) | (1 << 5) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9) | (1 << 10) | (1 << 11) \
+    | (1 << 12)  # écrire, supprimer (dossier, fichier), créer (car., dossier, fichier, socket, fifo, bloc, lien)
+_LL_REFER = 1 << 13  # ABI 2 : déplacer ou lier un fichier entre dossiers
+
+
+def _landlock_fs(workdir: str) -> bool:
+    """Installe le verrou Landlock. Renvoie False si le noyau ne le permet pas (rien n'est alors restreint)."""
+    if sys.platform != "linux":
+        return False
+    import ctypes
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.syscall.restype = ctypes.c_long
+    abi = libc.syscall(_LL_CREATE, None, ctypes.c_size_t(0), ctypes.c_uint32(1))  # LANDLOCK_CREATE_RULESET_VERSION
+    if abi < 1:
+        return False
+    handled = _LL_WRITE_V1 | (_LL_REFER if abi >= 2 else 0) | (_LL_TRUNCATE if abi >= 3 else 0)
+
+    class RulesetAttr(ctypes.Structure):
+        _fields_ = [("handled_access_fs", ctypes.c_uint64)]
+
+    class PathBeneath(ctypes.Structure):
+        _pack_ = 1
+        _fields_ = [("allowed_access", ctypes.c_uint64), ("parent_fd", ctypes.c_int32)]
+
+    attr = RulesetAttr(handled)
+    ruleset = libc.syscall(_LL_CREATE, ctypes.byref(attr), ctypes.c_size_t(ctypes.sizeof(attr)), ctypes.c_uint32(0))
+    if ruleset < 0:
+        return False
+    try:
+        file_rights = _LL_WRITE_FILE | (_LL_TRUNCATE if abi >= 3 else 0)
+        for path, rights in ((workdir, handled), (os.devnull, file_rights)):
+            fd = os.open(path, os.O_PATH | os.O_CLOEXEC)
+            try:
+                rule = PathBeneath(rights, fd)
+                if libc.syscall(_LL_ADD_RULE, ctypes.c_int(ruleset), ctypes.c_int(1), ctypes.byref(rule),
+                                ctypes.c_uint32(0)) != 0:
+                    return False
+            finally:
+                os.close(fd)
+        if libc.prctl(38, 1, 0, 0, 0) != 0:  # PR_SET_NO_NEW_PRIVS (exigé par Landlock)
+            return False
+        return libc.syscall(_LL_RESTRICT, ctypes.c_int(ruleset), ctypes.c_uint32(0)) == 0
+    finally:
+        os.close(ruleset)
+
+
+def _landlock_probe() -> None:
+    """Auto-test lancé par sandbox.py : verrou installé, écriture permise dans argv[2], refusée dans argv[3]."""
+    inside, outside = sys.argv[2], sys.argv[3]
+    out = ["LANDLOCK" if _landlock_fs(inside) else "NOLANDLOCK"]
+    for name, folder in (("IN", inside), ("OUT", outside)):
+        try:
+            with open(os.path.join(folder, "probe"), "w") as f:
+                f.write("x")
+            out.append(name + "OK")
+        except OSError:
+            out.append(name + "DENIED")
+    print(" ".join(out))
+
+
 def _kernel_guard_probe() -> None:
     """Auto-test lancé par sandbox.py : filtre installé, réseau refusé, AF_UNIX permis, environnement du serveur
     illisible (argv[2] = pid du serveur d'exécution)."""
@@ -1099,6 +1166,9 @@ def _runner_main(workdir: str, modname: str, mem_mb: str, cpu_s: str, out_limit:
     tests. Ses objets restent ici ; le correcteur les désigne par un numéro (handle)."""
     if os.environ.get("TEK_KERNEL_GUARD") == "1" and not _kernel_net_guard():
         os._exit(70)
+    # Verrou du système de fichiers exigé par sandbox.py s'il a été vérifié au démarrage (audit P4).
+    if os.environ.get("TEK_LANDLOCK") == "1" and not _landlock_fs(workdir):
+        os._exit(71)
     rfd, wfd = os.dup(0), os.dup(1)
     null = os.open(os.devnull, os.O_RDWR)
     os.dup2(null, 0)
@@ -1908,6 +1978,9 @@ def main() -> None:
     if sys.argv[1] == "--kernel-guard-probe":
         _kernel_guard_probe()
         return
+    if sys.argv[1] == "--landlock-probe":
+        _landlock_probe()
+        return
     if sys.argv[1] == "--runner":
         _runner_main(*sys.argv[2:7])
         return
@@ -1920,6 +1993,9 @@ def main() -> None:
     # Filtre noyau exigé par sandbox.py (vérifié au démarrage) : sans lui, aucune exécution du code étudiant.
     if os.environ.get("TEK_KERNEL_GUARD") == "1" and not _kernel_net_guard():
         os._exit(70)
+    # Verrou du système de fichiers exigé par sandbox.py s'il a été vérifié au démarrage (audit P4).
+    if os.environ.get("TEK_LANDLOCK") == "1" and not _landlock_fs(workdir):
+        os._exit(71)
     with open(tpath, encoding="utf-8") as f:
         raw = f.read()
     os.remove(tpath)  # BR-040 : effacé AVANT l'exécution du code de l'étudiant

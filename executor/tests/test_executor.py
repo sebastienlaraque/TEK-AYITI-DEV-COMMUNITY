@@ -525,3 +525,43 @@ def test_lookalikes_never_equal_the_expected_value() -> None:
     for v in (0, 1, -7, 150, 2.5, 0.0, True, False, "", "a", "Bonjour", [], [1, 2], (1,), {"a": 1}, {1, 2}, None):
         looks = _lookalikes(v, rng)
         assert len(looks) >= 3 and all(x != v for x in looks)
+
+
+# --------------------------------------------------------------------- verrou Landlock (audit P4)
+def _landlock_supported() -> bool:
+    import sys
+
+    from tek_executor import sandbox
+    return sys.platform == "linux" and sandbox._landlock_available()
+
+
+def test_landlock_limits_writes_to_the_run_folder(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    import subprocess
+
+    import pytest
+
+    from tek_executor import sandbox
+    if not _landlock_supported():
+        pytest.skip("Landlock indisponible sur ce noyau")
+    inside, outside = tmp_path / "run", tmp_path / "ailleurs"
+    inside.mkdir()
+    outside.mkdir()
+    out = subprocess.run([sandbox.PYTHON, "-I", sandbox.HARNESS, "--landlock-probe", str(inside), str(outside)],
+                         capture_output=True, text=True, timeout=15, check=False).stdout.split()
+    assert out == ["LANDLOCK", "INOK", "OUTDENIED"]
+
+
+def test_exercises_still_run_under_landlock(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Le harnais (correction isolée ou non, fichiers temporaires de l'étudiant) fonctionne sous le verrou."""
+    import pytest
+
+    from tek_executor import sandbox
+    if not _landlock_supported():
+        pytest.skip("Landlock indisponible sur ce noyau")
+    monkeypatch.setitem(sandbox._state, "landlock", True)
+    code = ("import tempfile\n"
+            "def double(x):\n"
+            "    with tempfile.TemporaryFile() as f:\n"
+            "        f.write(b'ok')\n"
+            "    return x * 2\n")
+    assert run(code)["results"][0]["passed"] == 2
