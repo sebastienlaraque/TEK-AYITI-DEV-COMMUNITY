@@ -13,6 +13,7 @@ const enExtra: ExtraMessages = {
     more: 'More', live: 'Live coding',
   },
   dashboard: {
+    resume: 'Pick up where you left off', upNext: 'Up next', continue: 'Continue', allSolved: 'Every exercise is solved. Well done!', live: 'Live coding', liveHelp: 'Code together live, in a shared editor.',
     content: 'Import & generate', progress: 'My progress', leaderboard: 'Leaderboard', messages: 'Messages', spaces: 'Communities', spacesHelp: 'Create and manage classes, cohorts and groups.',
     admin: 'Administration',
     learningHelp: 'Courses and chapters, with your progress.', exercisesHelp: 'Write, test and submit your code.',

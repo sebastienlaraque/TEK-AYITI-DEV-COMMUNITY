@@ -13,6 +13,7 @@ const htExtra: ExtraMessages = {
     more: 'Plis', live: 'Kòd an dirèk',
   },
   dashboard: {
+    resume: 'Kontinye kote ou te rive', upNext: 'Pwochen', continue: 'Kontinye', allSolved: 'Ou reyisi tout egzèsis yo. Bravo !', live: 'Kòd an dirèk', liveHelp: 'Kode ansanm an dirèk, nan yon editè pataje.',
     content: 'Enpòte ak jenere', progress: 'Pwogrè mwen', leaderboard: 'Klasman', messages: 'Mesaj', spaces: 'Kominote yo', spacesHelp: 'Kreye epi jere klas, pwomosyon ak gwoup.',
     admin: 'Administrasyon',
     learningHelp: 'Kou ak chapit, ak pwogrè ou.', exercisesHelp: 'Ekri, teste epi soumèt kòd ou.',

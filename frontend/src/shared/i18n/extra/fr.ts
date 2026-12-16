@@ -12,6 +12,7 @@ const frExtra = {
     more: 'Plus', live: 'Live coding',
   },
   dashboard: {
+    resume: 'Reprendre', upNext: 'À faire ensuite', continue: 'Continuer', allSolved: 'Tous les exercices sont réussis. Bravo !', live: 'Live coding', liveHelp: 'Coder ensemble en direct, dans un éditeur partagé.',
     content: 'Importer et générer', progress: 'Ma progression', leaderboard: 'Palmarès', messages: 'Messages', spaces: 'Communautés', spacesHelp: 'Créer et gérer les classes, promotions et groupes.',
     admin: 'Administration',
     learningHelp: 'Cours et chapitres, avec votre avancement.', exercisesHelp: 'Écrire, tester et soumettre votre code.',
