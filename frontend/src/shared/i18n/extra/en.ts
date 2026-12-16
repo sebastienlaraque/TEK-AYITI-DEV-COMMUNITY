@@ -175,6 +175,7 @@ const enExtra: ExtraMessages = {
     markAll: 'Mark all as read', error: 'Could not load notifications.',
   },
   liveCoding: {
+    studentsWatching: '{{count}} student(s) watching',
     title: 'Live coding', kicker: 'Live coding',
     intro: 'One editor shared by the whole class: one person writes at a time, everyone sees the code and the result.',
     newTitle: 'New session', titlePlaceholder: 'e.g. For loops and lists', start: 'Start',

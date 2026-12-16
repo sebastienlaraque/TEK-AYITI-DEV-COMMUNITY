@@ -2,7 +2,8 @@
 
 Règles :
 - seul un professeur ou un administrateur ouvre une salle ; il en est l'hôte ;
-- l'hôte écrit par défaut ; il peut passer la main à un participant connecté et la reprendre ;
+- l'hôte écrit par défaut ; l'hôte, tout professeur et tout administrateur peuvent passer la main
+  à un participant connecté (ou la prendre eux-mêmes) ;
 - le rédacteur peut rendre la main (elle revient à l'hôte) ;
 - seul le rédacteur modifie le code et diffuse le résultat d'une exécution (exécutée dans son navigateur) ;
 - seul l'hôte (ou un administrateur) ferme la salle.
@@ -91,7 +92,8 @@ class LiveRoom:
     # ---- main (stylo) ----------------------------------------------------------------------------
     def pass_to(self, actor: Actor, user_id: UUID) -> None:
         self._ensure_open()
-        self._ensure_host(actor)
+        if not self.can_assign(actor):
+            raise PermissionDenied("Seul un professeur ou un administrateur peut donner la main.")
         if user_id != self.host.id and user_id not in self.viewers:
             raise ValidationError("Cette personne n'est pas dans la séance.", details={"user_id": "not_in_room"})
         self.writer_id = user_id
@@ -127,6 +129,9 @@ class LiveRoom:
         self.open = False
 
     # ---- garde-fous -----------------------------------------------------------------------------
+    def can_assign(self, actor: Actor) -> bool:
+        return actor.is_staff or actor.id == self.host.id
+
     def can_manage(self, actor: Actor) -> bool:
         return actor.id == self.host.id or actor.is_admin
 

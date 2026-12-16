@@ -1,4 +1,4 @@
-import { ArrowLeft, Hand, Pencil, Play, Square, Users } from 'lucide-react'
+import { ArrowLeft, Eye, Hand, Pencil, Play, Square, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
@@ -11,7 +11,7 @@ import { CodeEditor } from '@/shared/ui/code-editor'
 import { Badge } from '@/shared/ui/page-header'
 import { EmptyState, LoadingState } from '@/shared/ui/states'
 
-import { isHost, writerName, type LiveRoomState } from '../../domain/live'
+import { canAssign, isHost, studentsWatching, writerName, type LiveRoomState } from '../../domain/live'
 import { useCloseLiveRoom, useLiveRoom } from '../hooks'
 
 function StatusPill({ status }: { status: string }) {
@@ -20,9 +20,9 @@ function StatusPill({ status }: { status: string }) {
   return <Badge tone={tone}>{t(`liveCoding.status.${status}`)}</Badge>
 }
 
-function Participants({ room, me, onPass }: { room: LiveRoomState; me: string | undefined; onPass: (id: string) => void }) {
+function Participants({ room, me, onPass }: { room: LiveRoomState; me: { id: string; role: string } | undefined; onPass: (id: string) => void }) {
   const { t } = useTranslation()
-  const host = isHost(room, me)
+  const assign = canAssign(room, me)
   return (
     <Card className="space-y-2">
       <h2 className="inline-flex items-center gap-2 font-bold"><Users className="size-4" aria-hidden />{t('liveCoding.participants', { count: room.viewers.length })}</h2>
@@ -34,9 +34,9 @@ function Participants({ room, me, onPass }: { room: LiveRoomState; me: string | 
               {p.id === room.host.id && <span className="text-muted-foreground"> · {t('liveCoding.host')}</span>}
               {p.id === room.writerId && <Pencil className="ml-1 inline size-3.5" aria-label={t('liveCoding.writing')} />}
             </span>
-            {host && p.id !== room.writerId && (
+            {assign && p.id !== room.writerId && (
               <Button size="sm" variant="ghost" onClick={() => onPass(p.id)}>
-                <Hand className="size-3.5" aria-hidden />{p.id === room.host.id ? t('liveCoding.takeBack') : t('liveCoding.giveHand')}
+                <Hand className="size-3.5" aria-hidden />{p.id === me?.id ? t('liveCoding.takeBack') : t('liveCoding.giveHand')}
               </Button>
             )}
           </li>
@@ -65,13 +65,14 @@ export function LiveRoomPage() {
     <div className="space-y-4">
       <header className="flex flex-wrap items-center gap-3">
         <Button asChild variant="ghost" size="icon" aria-label={t('liveCoding.backToList')}><Link to="/live"><ArrowLeft className="size-5" aria-hidden /></Link></Button>
-        <div className="min-w-0 flex-1">
-          <span className="text-xs font-semibold uppercase tracking-[0.08em] text-accent">{t('liveCoding.kicker')}</span>
+        <div className="min-w-0 flex-1 basis-[calc(100%-4rem)] sm:basis-0">
+          <span className="whitespace-nowrap text-xs font-semibold uppercase tracking-[0.08em] text-accent">{t('liveCoding.kicker')}</span>
           <h1 className="truncate text-xl font-extrabold">{room.title}</h1>
         </div>
         <StatusPill status={room.closed ? 'closed' : live.status} />
+        <Badge tone="neutral"><Eye className="size-3.5" aria-hidden />{t('liveCoding.studentsWatching', { count: studentsWatching(room) })}</Badge>
         <Badge tone="accent"><Pencil className="size-3.5" aria-hidden />{t('liveCoding.writerIs', { name: writerName(room) })}</Badge>
-        {live.canWrite && !host && <Button variant="outline" size="sm" onClick={live.release}>{t('liveCoding.release')}</Button>}
+        {live.canWrite && !host && !canAssign(room, user ?? undefined) && <Button variant="outline" size="sm" onClick={live.release}>{t('liveCoding.release')}</Button>}
         {live.canWrite && (
           <Button size="sm" onClick={() => void live.run()} loading={live.running} title="Ctrl/⌘ + Enter">
             <Play className="size-4" aria-hidden />{t('liveCoding.run')}
@@ -101,7 +102,14 @@ export function LiveRoomPage() {
             }
           }}
         >
-          <CodeEditor label={t('liveCoding.editor')} value={room.code} onChange={live.edit} readOnly={!live.canWrite} />
+          <CodeEditor
+            label={t('liveCoding.editor')}
+            value={live.editorValue}
+            onChange={live.edit}
+            readOnly={!live.canWrite}
+            monacoOnMobile
+            height="max(320px, calc(100dvh - 360px))"
+          />
           <Card className="space-y-2">
             <h2 className="font-bold">{t('liveCoding.output')}</h2>
             <pre className="max-h-72 overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-sm text-slate-100" aria-live="polite">
@@ -113,7 +121,7 @@ export function LiveRoomPage() {
             </pre>
           </Card>
         </div>
-        <Participants room={room} me={me} onPass={live.passTo} />
+        <Participants room={room} me={user ? { id: user.id, role: user.role } : undefined} onPass={live.passTo} />
       </div>
     </div>
   )

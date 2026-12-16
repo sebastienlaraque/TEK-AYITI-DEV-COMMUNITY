@@ -184,6 +184,7 @@ const frExtra = {
     markAll: 'Tout marquer comme lu', error: 'Impossible de charger les notifications.',
   },
   liveCoding: {
+    studentsWatching: '{{count}} étudiant(s) regardent',
     title: 'Live coding', kicker: 'Live coding',
     intro: 'Un éditeur partagé par toute la classe : une seule personne écrit à la fois, tout le monde voit le code et le résultat.',
     newTitle: 'Nouvelle séance', titlePlaceholder: 'Ex. : Boucles for et listes', start: 'Démarrer',

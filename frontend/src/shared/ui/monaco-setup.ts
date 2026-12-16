@@ -89,3 +89,36 @@ import 'monaco-esm/base/browser/ui/codicons/codicon/codicon-modifiers.css'
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
 loader.config({ monaco: monaco as typeof import('monaco-editor') })
+
+// Thèmes de la plateforme : mots-clés Python bien distincts (violet), chaînes (vert), nombres (orange),
+// fonctions et types intégrés (bleu), commentaires (gris italique). Utilisés par CodeEditor.
+monaco.editor.defineTheme('tek-dark', {
+  base: 'vs-dark',
+  inherit: true,
+  rules: [
+    { token: 'keyword', foreground: 'C792EA', fontStyle: 'bold' },
+    { token: 'string', foreground: 'C3E88D' },
+    { token: 'number', foreground: 'F78C6C' },
+    { token: 'comment', foreground: '7F8C98', fontStyle: 'italic' },
+    { token: 'identifier', foreground: 'E6EDF3' },
+    { token: 'type', foreground: '82AAFF' },
+    { token: 'delimiter', foreground: '89DDFF' },
+    { token: 'operator', foreground: '89DDFF' },
+  ],
+  colors: { 'editor.background': '#0F172A', 'editor.lineHighlightBackground': '#1E293B', 'editorLineNumber.foreground': '#475569' },
+})
+monaco.editor.defineTheme('tek-light', {
+  base: 'vs',
+  inherit: true,
+  rules: [
+    { token: 'keyword', foreground: '7C3AED', fontStyle: 'bold' },
+    { token: 'string', foreground: '15803D' },
+    { token: 'number', foreground: 'C2410C' },
+    { token: 'comment', foreground: '64748B', fontStyle: 'italic' },
+    { token: 'identifier', foreground: '0F172A' },
+    { token: 'type', foreground: '1D4ED8' },
+    { token: 'delimiter', foreground: '0E7490' },
+    { token: 'operator', foreground: '0E7490' },
+  ],
+  colors: { 'editor.lineHighlightBackground': '#F1F5F9' },
+})
