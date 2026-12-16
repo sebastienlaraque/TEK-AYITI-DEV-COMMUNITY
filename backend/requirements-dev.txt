@@ -8,3 +8,4 @@ mypy>=1.13
 django-stubs[compatible-mypy]>=5.1
 djangorestframework-stubs[compatible-mypy]>=3.15
 import-linter>=2.1
+daphne>=4.1,<5  # `manage.py runserver` en ASGI (WebSocket du live coding en local)

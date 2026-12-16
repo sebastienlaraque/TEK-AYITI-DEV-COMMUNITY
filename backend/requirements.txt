@@ -10,4 +10,7 @@ whitenoise>=6.8,<7
 Brotli>=1.1,<2  # versions .br du frontend (WhiteNoise), ~20 % plus petites que gzip
 pillow>=13,<14  # ≥ 13 : corrige les vulnérabilités connues de 11.x (audit E2)
 gunicorn>=23,<24; sys_platform != "win32"  # serveur de production (Render, Linux)
+uvicorn-worker>=0.3,<1; sys_platform != "win32"  # worker ASGI de gunicorn (HTTP + WebSocket)
+uvicorn[standard]>=0.32,<1  # serveur ASGI (aussi en local : uvicorn config.asgi:application)
+channels>=4.2,<5  # WebSocket du live coding
 anthropic>=1.17,<2  # métadonnées d'exercice par IA (facultatif : ANTHROPIC_API_KEY)
