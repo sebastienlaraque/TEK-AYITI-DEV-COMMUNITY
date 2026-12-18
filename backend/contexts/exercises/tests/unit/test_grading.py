@@ -34,3 +34,20 @@ def test_error_status_and_messages() -> None:
 def test_snapshot_roundtrip() -> None:
     r = ExecutionResult("completed", "", [f("public", 1, 1)])
     assert ExecutionResult.from_snapshot(r.snapshot()).score() == r.score()
+
+
+def _exception_hint(name: str) -> FileResult:
+    return FileResult(test_file_id="x", name="cache", visibility="hidden", weight=1, teacher_message="", status="completed",
+                      passed=0, failed=0, errors=1,
+                      tests=[{"name": "t", "outcome": "error", "message": "", "hint": {"code": "exception", "type": name}}])
+
+
+def test_hidden_hint_never_shows_a_student_made_exception_name() -> None:
+    """Le nom d'une exception créée par l'étudiant (type("Fuite_41_1", …)) ferait sortir les valeurs du test caché."""
+    view = student_view(ExecutionResult("completed", "", [_exception_hint("Fuite_41_1")]), 0)
+    assert "41" not in str(view["hints"]) and "`Exception`" in view["hints"][0]
+
+
+def test_hidden_hint_keeps_builtin_exception_names() -> None:
+    view = student_view(ExecutionResult("completed", "", [_exception_hint("ZeroDivisionError")]), 0)
+    assert "`ZeroDivisionError`" in view["hints"][0]
