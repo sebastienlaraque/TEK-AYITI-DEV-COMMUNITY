@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from uuid import UUID
 
@@ -57,6 +57,16 @@ class WorkspaceLocked(Conflict):
     code = "workspace_locked"
     default_message = ("Votre solution est soumise : elle ne peut plus être modifiée "
                        "(votre mentor peut autoriser une nouvelle tentative).")
+
+
+class TimeIsUp(Conflict):
+    code = "time_is_up"
+    default_message = ("Le temps est écoulé : votre dernier brouillon enregistré a été soumis automatiquement "
+                       "(votre mentor peut autoriser une nouvelle tentative).")
+
+
+# Marge pour la latence du réseau : une soumission envoyée à la dernière seconde arrive quand même.
+TIME_GRACE_SECONDS = 60
 
 
 class SubmissionsClosed(Conflict):
@@ -210,12 +220,22 @@ class Workspace:
         self.started_at = self.started_at or now
 
     def add_time(self, seconds: int, now: datetime, limit_minutes: int | None) -> bool:
-        """Ajoute du temps passé ; renvoie True si la limite de temps est atteinte."""
+        """Ajoute du temps passé (indicatif, envoyé par le navigateur) ; renvoie True si la limite est atteinte."""
         if self.locked:
             return False
         self.time_spent_seconds += max(0, min(seconds, 120))  # un appel couvre au plus 2 minutes
         self.started_at = self.started_at or now
-        return bool(limit_minutes and self.time_spent_seconds >= limit_minutes * 60)
+        return self.time_is_up(now, limit_minutes)
+
+    def start_clock(self, now: datetime) -> None:
+        self.started_at = self.started_at or now
+
+    def time_is_up(self, now: datetime, limit_minutes: int | None) -> bool:
+        """La limite de temps se mesure en temps réel depuis l'ouverture de l'exercice, sur l'horloge du serveur :
+        le chrono envoyé par le navigateur ne peut ni la retarder ni la contourner (revue du 2026-12-18)."""
+        if not limit_minutes or self.started_at is None:
+            return False
+        return now >= self.started_at + timedelta(seconds=limit_minutes * 60 + TIME_GRACE_SECONDS)
 
     def record_run(self, passed: int, total: int, status: str, now: datetime, *, counts_as_run: bool = True) -> None:
         """Dernier résultat connu (suivi du mentor). Une soumission met à jour le résultat sans compter un « essai »."""

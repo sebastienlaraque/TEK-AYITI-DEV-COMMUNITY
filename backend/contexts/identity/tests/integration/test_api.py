@@ -3,6 +3,7 @@ from rest_framework.test import APIClient
 
 from contexts.identity.infrastructure.models import LoginFailure, User
 from contexts.identity.tests.factories import PASSWORD, UserFactory
+from shared.infrastructure.audit import REGISTRATION_APPROVAL, set_bool
 
 pytestmark = [pytest.mark.django_db, pytest.mark.integration]
 
@@ -29,7 +30,19 @@ def test_api_schema_is_reserved_to_admins(make_client) -> None:  # type: ignore[
     assert admin.get("/api/v1/schema/").status_code == 200
 
 
+def test_registration_waits_for_approval_by_default(client) -> None:  # type: ignore[no-untyped-def]
+    """Revue du 2026-12-18 : un inconnu ne peut pas créer un compte actif et faire exécuter du code par le serveur."""
+    from shared.infrastructure.models import Setting
+
+    Setting.objects.filter(key=REGISTRATION_APPROVAL).delete()  # aucun réglage enregistré : fermé quand même
+    r = client.post("/api/v1/auth/register/",
+                    {"email": "inconnu@example.com", "full_name": "Jean Inconnu", "password": PASSWORD}, format="json")
+    assert r.status_code == 201 and r.json()["pending"] and "tek_access" not in r.cookies
+    assert login(client, "inconnu@example.com").status_code != 200
+
+
 def test_register_opens_the_session_without_any_email(client) -> None:  # type: ignore[no-untyped-def]
+    set_bool(REGISTRATION_APPROVAL, False)  # inscription libre choisie par un administrateur
     r = client.post("/api/v1/auth/register/",
                     {"email": "New@Example.com", "full_name": "Jean Baptiste", "password": PASSWORD}, format="json")
     assert r.status_code == 201, r.json()

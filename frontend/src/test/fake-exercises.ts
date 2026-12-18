@@ -14,7 +14,7 @@ export function makeWorkspace(over: Partial<Workspace> = {}): Workspace {
     code: 'def total(a, b):\n    pass\n', starterCode: 'def total(a, b):\n    pass\n',
     publicTests: [{ id: 't1', name: 'Base', visibility: 'public', weight: 1, teacherMessage: 'Relisez la consigne', content: 'from calc import total' }],
     hiddenTestCount: 1, attemptsUsed: 0, attemptsAllowed: 2, bestScore: null, submissions: [],
-    timeSpentSeconds: 0, locked: false, submittedAt: null, finalSeconds: null, savedAt: null, ...over,
+    timeSpentSeconds: 0, locked: false, submittedAt: null, finalSeconds: null, savedAt: null, startedAt: null, ...over,
   }
 }
 

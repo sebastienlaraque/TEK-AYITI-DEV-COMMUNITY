@@ -546,9 +546,41 @@ def test_landlock_limits_writes_to_the_run_folder(tmp_path) -> None:  # type: ig
     inside, outside = tmp_path / "run", tmp_path / "ailleurs"
     inside.mkdir()
     outside.mkdir()
+    (outside / "secret").write_text("x")
     out = subprocess.run([sandbox.PYTHON, "-I", sandbox.HARNESS, "--landlock-probe", str(inside), str(outside)],
                          capture_output=True, text=True, timeout=15, check=False).stdout.split()
-    assert out == ["LANDLOCK", "INOK", "OUTDENIED"]
+    assert out == ["LANDLOCK", "INOK", "OUTDENIED", "READDENIED"]
+
+
+def test_landlock_hides_the_application_files() -> None:
+    """Revue du 2026-12-18 : sous le verrou, les fichiers de l'application (code, .env éventuel) sont illisibles,
+    même sans le hook d'audit Python ; la bibliothèque standard reste lisible."""
+    import os
+    import subprocess
+
+    import pytest
+
+    from tek_executor import sandbox
+    if not _landlock_supported():
+        pytest.skip("Landlock indisponible sur ce noyau")
+    app_file = os.path.join(os.path.dirname(os.path.dirname(sandbox.HARNESS)), "pyproject.toml")
+    script = ("import sys, os, json\n"
+              "sys.argv = ['h', '--landlock-probe']\n"
+              "import runpy\n"
+              f"h = runpy.run_path({sandbox.HARNESS!r}, run_name='harness')\n"
+              "import tempfile\n"
+              "d = tempfile.mkdtemp()\n"
+              "ok = h['_landlock_fs'](d)\n"
+              "res = []\n"
+              f"for p in ({app_file!r}, os.path.join(os.path.dirname(json.__file__), '__init__.py')):\n"
+              "    try:\n"
+              "        open(p).read(1); res.append('READ')\n"
+              "    except OSError:\n"
+              "        res.append('DENIED')\n"
+              "print(ok, *res)\n")
+    out = subprocess.run([sandbox.PYTHON, "-I", "-c", script], capture_output=True, text=True, timeout=15,
+                         check=False)
+    assert out.stdout.split() == ["True", "DENIED", "READ"], out.stderr
 
 
 def test_exercises_still_run_under_landlock(monkeypatch) -> None:  # type: ignore[no-untyped-def]

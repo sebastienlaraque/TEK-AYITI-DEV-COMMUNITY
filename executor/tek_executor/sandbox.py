@@ -139,20 +139,24 @@ def _kernel_guard_available() -> bool:
 
 
 def _landlock_available() -> bool:
-    """Verrou Landlock du harnais vérifié : écriture permise dans le dossier de l'exécution, refusée ailleurs."""
+    """Verrou Landlock du harnais vérifié : écriture permise dans le dossier de l'exécution, refusée ailleurs ;
+    lecture des fichiers hors de Python et du dossier de l'exécution refusée."""
     if sys.platform != "linux":
         return False
     os.makedirs(config.SANDBOX_BASE, exist_ok=True)
     inside = tempfile.mkdtemp(prefix="run-probe-", dir=config.SANDBOX_BASE)
     outside = tempfile.mkdtemp(prefix="tek-probe-")
     try:
+        with open(os.path.join(outside, "secret"), "w", encoding="utf-8") as f:
+            f.write("x")
         _chown(inside)
         _chown(outside)
+        _chown(os.path.join(outside, "secret"))
         r = subprocess.run([PYTHON, "-I", HARNESS, "--landlock-probe", inside, outside], check=False,
                            capture_output=True, text=True, timeout=15, env={"PATH": "/usr/local/bin:/usr/bin:/bin"},
                            user=_state["uid"], group=_state["gid"],
                            extra_groups=[] if _state["uid"] is not None else None)
-        return r.returncode == 0 and r.stdout.split() == ["LANDLOCK", "INOK", "OUTDENIED"]
+        return r.returncode == 0 and r.stdout.split() == ["LANDLOCK", "INOK", "OUTDENIED", "READDENIED"]
     except (OSError, subprocess.SubprocessError):
         return False
     finally:

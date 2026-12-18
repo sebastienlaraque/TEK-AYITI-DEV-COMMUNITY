@@ -76,6 +76,8 @@ export interface WorkspaceState {
   submittedAt: Date | null
   finalSeconds: number | null
   savedAt: Date | null
+  /** Départ du chrono du serveur : la limite de temps se compte en temps réel depuis l'ouverture. */
+  startedAt: Date | null
 }
 
 export interface Workspace extends WorkspaceState {
@@ -142,8 +144,15 @@ export function formatDuration(totalSeconds: number): string {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
 }
 
-export function remainingSeconds(w: Pick<Workspace, 'exercise' | 'timeSpentSeconds'>): number | null {
-  return w.exercise.timeLimitMinutes ? Math.max(0, w.exercise.timeLimitMinutes * 60 - w.timeSpentSeconds) : null
+/** Temps restant : le serveur compte en temps réel depuis l'ouverture (startedAt), onglet caché ou non. */
+export function remainingSeconds(
+  w: Pick<Workspace, 'exercise' | 'timeSpentSeconds'> & { startedAt?: Date | null },
+  now: number = Date.now(),
+): number | null {
+  const limit = w.exercise.timeLimitMinutes
+  if (!limit) return null
+  const used = w.startedAt ? Math.floor((now - w.startedAt.getTime()) / 1000) : w.timeSpentSeconds
+  return Math.max(0, limit * 60 - used)
 }
 
 /** Score indicatif d'une exécution dans le navigateur (tests visibles seulement). La note officielle est toujours

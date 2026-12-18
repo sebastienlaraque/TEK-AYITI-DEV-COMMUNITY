@@ -21,6 +21,7 @@ from ..domain.model import (
     StaleVersion,
     Submission,
     TestFile,
+    TimeIsUp,
     Verification,
     Visibility,
     Workspace,
@@ -258,6 +259,8 @@ class StudentExercises:
     def open(self, actor: Actor, exercise_id: UUID) -> WorkspaceView:
         _require_student(actor)
         ex = _visible_exercise(self.r, exercise_id)
+        if ex.time_limit_minutes:
+            self._start_or_expire(actor, ex)  # ouvrir un exercice chronométré lance le chrono du serveur
         ws = self.r.workspaces.get(actor.id, ex.id)
         subs = self.r.submissions.for_student(actor.id, ex.id)
         tests = self.r.tests.for_exercise(ex.id)
@@ -271,6 +274,7 @@ class StudentExercises:
 
     def save_draft(self, actor: Actor, exercise_id: UUID, code: str) -> Workspace:
         _require_student(actor)
+        self._refuse_if_time_is_up(actor, exercise_id)
         with self.uow():
             ex = _visible_exercise(self.r, exercise_id)
             ws = self.r.workspaces.get_for_update(actor.id, ex.id, ex.starter_code)
@@ -279,7 +283,8 @@ class StudentExercises:
         return ws
 
     def track_time(self, actor: Actor, exercise_id: UUID, seconds: int) -> Workspace:
-        """Chronomètre ; à la limite de temps, soumission automatique du code enregistré puis verrouillage.
+        """Chronomètre indicatif du navigateur. La limite elle-même se mesure sur l'horloge du serveur
+        (Workspace.time_is_up) : à son terme, soumission automatique du code enregistré puis verrouillage.
 
         Le code est exécuté HORS transaction : aucune connexion ni verrou PostgreSQL n'est gardé pendant
         l'exécution (audit M2). Le travail est verrouillé avant l'exécution, la soumission enregistrée après.
@@ -290,22 +295,54 @@ class StudentExercises:
             ex = _visible_exercise(self.r, exercise_id)
             ws = self.r.workspaces.get_for_update(actor.id, ex.id, ex.starter_code)
             if ws.add_time(seconds, self.clock.now(), ex.time_limit_minutes):
-                if ex.status is ExerciseStatus.PUBLISHED and ex.is_active \
-                        and self.r.submissions.count(actor.id, ex.id) < ws.attempts_allowed(ex):
-                    tests = self.r.tests.for_exercise(ex.id)
-                    if tests:
-                        auto = (ex, ws.code, tests)
-                ws.lock(self.clock.now())
+                auto = self._lock_for_time(actor, ex, ws)
             self.r.workspaces.save(ws)
-        if auto is not None:
-            ex, code, tests = auto
-            with contextlib.suppress(ExecutionUnavailable):  # verrouillé quand même : le mentor pourra rouvrir
-                result = _execute(self.executor, ex, code, tests)
-                with self.uow():
-                    ws = self.r.workspaces.get_for_update(actor.id, ex.id, ex.starter_code)
-                    if self.r.submissions.count(actor.id, ex.id) < ws.attempts_allowed(ex):
-                        self._record_submission(actor, ex, code, result)
+        self._auto_submit(actor, auto)
         return ws
+
+    # ---- limite de temps (horloge du serveur) ---------------------------------------------------
+    def _start_or_expire(self, actor: Actor, ex: Exercise) -> bool:
+        """Lance le chrono à la première ouverture ; renvoie True si le temps vient d'expirer ou avait expiré."""
+        auto: tuple[Exercise, str, list[TestFile]] | None = None
+        now = self.clock.now()
+        with self.uow():
+            ws = self.r.workspaces.get_for_update(actor.id, ex.id, ex.starter_code)
+            if ws.locked:
+                return ws.time_is_up(now, ex.time_limit_minutes)
+            ws.start_clock(now)
+            expired = ws.time_is_up(now, ex.time_limit_minutes)
+            if expired:
+                auto = self._lock_for_time(actor, ex, ws)
+            self.r.workspaces.save(ws)
+        self._auto_submit(actor, auto)
+        return expired
+
+    def _refuse_if_time_is_up(self, actor: Actor, exercise_id: UUID) -> None:
+        ex = _visible_exercise(self.r, exercise_id)
+        if ex.time_limit_minutes and self._start_or_expire(actor, ex):
+            raise TimeIsUp()
+
+    def _lock_for_time(self, actor: Actor, ex: Exercise, ws: Workspace) -> tuple[Exercise, str, list[TestFile]] | None:
+        """Verrouille le travail ; renvoie de quoi soumettre le dernier brouillon s'il reste une tentative."""
+        auto = None
+        if ex.status is ExerciseStatus.PUBLISHED and ex.is_active \
+                and self.r.submissions.count(actor.id, ex.id) < ws.attempts_allowed(ex):
+            tests = self.r.tests.for_exercise(ex.id)
+            if tests:
+                auto = (ex, ws.code, tests)
+        ws.lock(self.clock.now())
+        return auto
+
+    def _auto_submit(self, actor: Actor, auto: tuple[Exercise, str, list[TestFile]] | None) -> None:
+        if auto is None:
+            return
+        ex, code, tests = auto
+        with contextlib.suppress(ExecutionUnavailable):  # verrouillé quand même : le mentor pourra rouvrir
+            result = _execute(self.executor, ex, code, tests)
+            with self.uow():
+                ws = self.r.workspaces.get_for_update(actor.id, ex.id, ex.starter_code)
+                if self.r.submissions.count(actor.id, ex.id) < ws.attempts_allowed(ex):
+                    self._record_submission(actor, ex, code, result)
 
     def record_run(self, actor: Actor, exercise_id: UUID, passed: int, total: int, status: str) -> Workspace:
         """Résultat d'un « Exécuter » fait dans le navigateur (client_reported) : suivi du mentor, jamais une note."""
@@ -329,6 +366,7 @@ class StudentExercises:
         Renvoie (soumission, vue étudiante, tentatives utilisées, tentatives autorisées).
         """
         _require_student(actor)
+        self._refuse_if_time_is_up(actor, exercise_id)  # trop tard : le dernier brouillon est soumis à la place
 
         def check() -> tuple[Exercise, Workspace, int]:
             ex = _visible_exercise(self.r, exercise_id)

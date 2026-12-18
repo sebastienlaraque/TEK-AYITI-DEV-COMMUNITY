@@ -24,6 +24,13 @@ describe('exercise domain', () => {
     expect(remainingSeconds(w)).toBeNull()
     expect(remainingSeconds({ exercise: { ...w.exercise, timeLimitMinutes: 2 }, timeSpentSeconds: 30 })).toBe(90)
   })
+  it('counts the time limit on the wall clock from the server start', () => {
+    const w = makeWorkspace()
+    const startedAt = new Date('2026-01-01T10:00:00Z')
+    const limited = { exercise: { ...w.exercise, timeLimitMinutes: 5 }, timeSpentSeconds: 10, startedAt }
+    expect(remainingSeconds(limited, startedAt.getTime() + 60_000)).toBe(240)
+    expect(remainingSeconds(limited, startedAt.getTime() + 3_600_000)).toBe(0)
+  })
   it('picks a score tone', () => {
     expect([scoreTone(null), scoreTone(100), scoreTone(70), scoreTone(10)]).toEqual(['none', 'success', 'warning', 'danger'])
   })

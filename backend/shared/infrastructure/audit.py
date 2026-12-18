@@ -33,4 +33,6 @@ def set_bool(key: str, value: bool) -> None:
 
 
 def registration_requires_approval() -> bool:
-    return get_bool(REGISTRATION_APPROVAL)
+    # Fermé par défaut : sans validation, n'importe qui sur Internet pourrait créer un compte et faire exécuter
+    # du code par le serveur (soumissions). Un administrateur peut rouvrir l'inscription libre dans les réglages.
+    return get_bool(REGISTRATION_APPROVAL, default=True)

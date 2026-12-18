@@ -1,5 +1,6 @@
 """Notation et vues de résultats (reprises de l'ancien projet : services/scoring.py et services/execution.py)."""
 
+import builtins
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -18,6 +19,17 @@ HINTS = {
     "arity": "Le nombre de paramètres de votre fonction ne correspond pas à ce qui est attendu.",
     "assertion": "Certains cas ne donnent pas le résultat attendu : pensez aux cas limites.",
 }
+
+# Noms d'exceptions que l'on peut montrer à l'étudiant pour un test caché. Le nom vient du code de l'étudiant :
+# une classe d'exception créée à la volée (type("Fuite_41_1", (Exception,), {})) ferait sortir les valeurs
+# du test caché par l'indice. Seules les exceptions intégrées à Python sont donc nommées.
+BUILTIN_EXCEPTIONS = frozenset(
+    name for name, obj in vars(builtins).items() if isinstance(obj, type) and issubclass(obj, BaseException)
+)
+
+
+def _safe_exception_name(name: object) -> str:
+    return name if isinstance(name, str) and name in BUILTIN_EXCEPTIONS else "Exception"
 
 
 @dataclass
@@ -93,7 +105,7 @@ def _hint_texts(files: list[FileResult]) -> list[str]:
             hint = row.get("hint")
             if not hint or row.get("outcome") == "passed":
                 continue
-            text = (f"Votre code a levé une exception `{hint.get('type', 'Exception')}` pendant l'exécution."
+            text = (f"Votre code a levé une exception `{_safe_exception_name(hint.get('type'))}` pendant l'exécution."
                     if hint.get("code") == "exception" else HINTS.get(str(hint.get("code")), ""))
             if text and text not in out:
                 out.append(text)
