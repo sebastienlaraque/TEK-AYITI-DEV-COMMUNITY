@@ -113,9 +113,35 @@ def _kernel_net_guard() -> bool:
 # Landlock (noyau Linux ≥ 5.13, sans privilège) : le code étudiant ne peut plus écrire, créer, supprimer ni renommer
 # de fichier hors de son dossier d'exécution (audit P4). Sur Render, il tourne sous le même compte que Django :
 # sans ce verrou, seul le hook d'audit Python l'empêchait de modifier le code ou l'environnement du serveur.
-# La lecture reste permise (bibliothèque Python) ; les secrets sont dans l'environnement, illisible (non dumpable).
+# Lecture et exécution sont aussi verrouillées (revue du 2026-12-18) : hors du dossier de l'exécution, seuls
+# l'installation de Python, les bibliothèques du système et le harnais lui-même restent lisibles. Le code de
+# l'application, ses fichiers et ceux des autres exécutions ne le sont plus, même si le hook d'audit était contourné.
 _LL_CREATE, _LL_ADD_RULE, _LL_RESTRICT = 444, 445, 446  # mêmes numéros sur x86_64 et aarch64
-_LL_WRITE_FILE, _LL_TRUNCATE = 1 << 1, 1 << 14
+_LL_EXECUTE, _LL_WRITE_FILE, _LL_READ_FILE, _LL_READ_DIR, _LL_TRUNCATE = 1 << 0, 1 << 1, 1 << 2, 1 << 3, 1 << 14
+_LL_READ = _LL_EXECUTE | _LL_READ_FILE | _LL_READ_DIR
+# Bibliothèques partagées (extensions C, ctypes), cache de l'éditeur de liens, fuseaux horaires.
+_SYSTEM_READ_PATHS = ("/lib", "/lib64", "/usr/lib", "/usr/lib64", "/usr/local/lib", "/etc/ld.so.cache",
+                      "/usr/share/zoneinfo", "/etc/localtime")
+
+
+def _read_allowed_paths() -> list[str]:
+    """Dossiers lisibles hors du dossier de l'exécution : Python et les bibliothèques, jamais l'application.
+    Un dossier qui contiendrait l'application (racine, dossier parent du dépôt) est écarté."""
+    harness = os.path.realpath(__file__)
+    app_root = os.path.dirname(os.path.dirname(os.path.dirname(harness)))  # racine du dépôt (executor/..)
+    candidates = [sys.prefix, sys.base_prefix, sys.exec_prefix, sys.base_exec_prefix,
+                  os.path.dirname(sys.executable), os.path.dirname(os.path.realpath(sys.executable)),
+                  *_SYSTEM_READ_PATHS]
+    out: list[str] = []
+    for path in candidates:
+        if not path or not os.path.exists(path):
+            continue
+        real = os.path.realpath(path)
+        if os.path.isdir(real) and (app_root + os.sep).startswith(real.rstrip(os.sep) + os.sep):
+            continue  # ce dossier contient l'application : jamais lisible en entier
+        if real not in out:
+            out.append(real)
+    return out
 _LL_WRITE_V1 = (1 << 1) | (1 << 4) | (1 << 5) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9) | (1 << 10) | (1 << 11) \
     | (1 << 12)  # écrire, supprimer (dossier, fichier), créer (car., dossier, fichier, socket, fifo, bloc, lien)
 _LL_REFER = 1 << 13  # ABI 2 : déplacer ou lier un fichier entre dossiers
@@ -132,7 +158,7 @@ def _landlock_fs(workdir: str) -> bool:
     abi = libc.syscall(_LL_CREATE, None, ctypes.c_size_t(0), ctypes.c_uint32(1))  # LANDLOCK_CREATE_RULESET_VERSION
     if abi < 1:
         return False
-    handled = _LL_WRITE_V1 | (_LL_REFER if abi >= 2 else 0) | (_LL_TRUNCATE if abi >= 3 else 0)
+    handled = _LL_WRITE_V1 | _LL_READ | (_LL_REFER if abi >= 2 else 0) | (_LL_TRUNCATE if abi >= 3 else 0)
 
     class RulesetAttr(ctypes.Structure):
         _fields_ = [("handled_access_fs", ctypes.c_uint64)]
@@ -146,8 +172,14 @@ def _landlock_fs(workdir: str) -> bool:
     if ruleset < 0:
         return False
     try:
-        file_rights = _LL_WRITE_FILE | (_LL_TRUNCATE if abi >= 3 else 0)
-        for path, rights in ((workdir, handled), (os.devnull, file_rights)):
+        file_rights = _LL_WRITE_FILE | _LL_READ_FILE | (_LL_TRUNCATE if abi >= 3 else 0)
+        rules: list[tuple[str, int]] = [(workdir, handled), (os.devnull, file_rights),
+                                        (os.path.realpath(__file__), _LL_READ_FILE)]  # relancé pour l'exécutant
+        if os.path.exists("/dev/urandom"):
+            rules.append(("/dev/urandom", _LL_READ_FILE))
+        for path in _read_allowed_paths():
+            rules.append((path, _LL_READ if os.path.isdir(path) else _LL_READ_FILE | _LL_EXECUTE))
+        for path, rights in rules:
             fd = os.open(path, os.O_PATH | os.O_CLOEXEC)
             try:
                 rule = PathBeneath(rights, fd)
@@ -164,7 +196,8 @@ def _landlock_fs(workdir: str) -> bool:
 
 
 def _landlock_probe() -> None:
-    """Auto-test lancé par sandbox.py : verrou installé, écriture permise dans argv[2], refusée dans argv[3]."""
+    """Auto-test lancé par sandbox.py : verrou installé, écriture permise dans argv[2], refusée dans argv[3] ;
+    lecture refusée hors du dossier de l'exécution (argv[3]/secret, créé par l'appelant)."""
     inside, outside = sys.argv[2], sys.argv[3]
     out = ["LANDLOCK" if _landlock_fs(inside) else "NOLANDLOCK"]
     for name, folder in (("IN", inside), ("OUT", outside)):
@@ -174,6 +207,12 @@ def _landlock_probe() -> None:
             out.append(name + "OK")
         except OSError:
             out.append(name + "DENIED")
+    try:
+        with open(os.path.join(outside, "secret"), encoding="utf-8") as f:
+            f.read()
+        out.append("READOK")
+    except OSError:
+        out.append("READDENIED")
     print(" ".join(out))
 
 
