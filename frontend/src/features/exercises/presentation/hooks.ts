@@ -53,7 +53,8 @@ export function useAutosave(exerciseId: string, code: string, enabled: boolean) 
   return state
 }
 
-/** Chronomètre côté serveur : 30 s envoyées quand l'onglet est visible. La limite de temps déclenche la soumission auto. */
+/** Temps passé, onglet visible (suivi du mentor) : 30 s envoyées quand l'onglet est visible. La limite de temps, elle,
+ * se compte sur l'horloge du serveur depuis l'ouverture ; la réponse signale le verrouillage à son terme. */
 export function useTimeTracking(w: Workspace | undefined, onLocked: () => void) {
   const { exercises } = useDependencies()
   const [seconds, setSeconds] = useState(0)
@@ -102,6 +103,8 @@ export function useSubmit(exerciseId: string) {
       })
       void qc.invalidateQueries({ queryKey: ['exercises', 'catalog'] })
     },
+    // Temps écoulé (horloge du serveur) : le dernier brouillon a été soumis et le travail verrouillé.
+    onError: () => void qc.invalidateQueries({ queryKey: exerciseKeys.workspace(exerciseId) }),
   })
 }
 

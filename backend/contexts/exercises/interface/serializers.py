@@ -42,6 +42,7 @@ def submission_summary(s: Submission) -> dict[str, Any]:
 def workspace_state(ws: Workspace | None) -> dict[str, Any]:
     return {
         "time_spent_seconds": ws.time_spent_seconds if ws else 0, "locked": bool(ws and ws.locked),
+        "started_at": iso(ws.started_at) if ws else None,  # départ du chrono du serveur (limite de temps)
         "submitted_at": iso(ws.submitted_at) if ws else None, "final_seconds": ws.final_seconds if ws else None,
         "saved_at": iso(ws.edited_at) if ws else None,
     }

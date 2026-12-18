@@ -19,7 +19,7 @@ const submissionSchema = z.object({
   student_name: z.string().optional(), student_email: z.string().optional(),
 })
 const stateSchema = z.object({
-  time_spent_seconds: z.number(), locked: z.boolean(), submitted_at: date, final_seconds: z.number().nullable(), saved_at: date,
+  time_spent_seconds: z.number(), locked: z.boolean(), submitted_at: date, final_seconds: z.number().nullable(), saved_at: date, started_at: date.optional(),
 })
 const testOutcome = z.object({ name: z.string().nullable().transform((v) => v ?? ''), outcome: z.string(), message: z.string().default('') })
 export const gradedSchema = z.object({
@@ -46,7 +46,7 @@ export const toSubmission = (raw: unknown): SubmissionSummary => {
 }
 export const toState = (raw: unknown): WorkspaceState => {
   const d = stateSchema.parse(raw)
-  return { timeSpentSeconds: d.time_spent_seconds, locked: d.locked, submittedAt: d.submitted_at, finalSeconds: d.final_seconds, savedAt: d.saved_at }
+  return { timeSpentSeconds: d.time_spent_seconds, locked: d.locked, submittedAt: d.submitted_at, finalSeconds: d.final_seconds, savedAt: d.saved_at, startedAt: d.started_at ?? null }
 }
 export const toCatalog = (raw: unknown): CatalogEntry[] =>
   z.array(exerciseSchema.extend({ best_score: z.number().nullable(), attempts_used: z.number() })).parse(raw)

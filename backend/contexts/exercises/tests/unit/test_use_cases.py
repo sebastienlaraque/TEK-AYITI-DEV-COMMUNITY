@@ -165,6 +165,7 @@ class TestStudent:
         student = uc.StudentExercises(env["repos"], TrackingUoW(), env["clock"], executor)
         ex = published(env, max_attempts=2, time_limit_minutes=1)
         student.submit(STUDENT, ex.id, "OK", final=False)
+        env["clock"].advance(minutes=3)
         student.track_time(STUDENT, ex.id, 120)  # limite atteinte : soumission automatique
         assert depth["during_run"] == [0, 0]
 
@@ -200,11 +201,33 @@ class TestStudent:
 
     def test_time_limit_auto_submits_and_locks(self, env) -> None:  # type: ignore[no-untyped-def]
         ex = published(env, time_limit_minutes=1)
+        env["student"].open(STUDENT, ex.id)
         env["student"].save_draft(STUDENT, ex.id, "OK")
         env["student"].track_time(STUDENT, ex.id, 50)
+        env["clock"].advance(seconds=125)  # 1 min de limite + 1 min de marge réseau
         ws = env["student"].track_time(STUDENT, ex.id, 20)
         assert ws.locked and ws.final_seconds == 70
         assert env["student"].catalog(STUDENT)[0].best_score == 100
+
+    def test_time_limit_uses_the_server_clock_not_the_browser(self, env) -> None:  # type: ignore[no-untyped-def]
+        """Revue du 2026-12-18 : un élève qui bloque l'envoi du chrono ne gagne pas de temps."""
+        ex = published(env, time_limit_minutes=5, max_attempts=3)
+        env["student"].open(STUDENT, ex.id)  # le chrono part à l'ouverture
+        env["student"].save_draft(STUDENT, ex.id, "brouillon")
+        env["clock"].advance(hours=3)  # aucun envoi du chrono pendant 3 h
+        with pytest.raises(uc.TimeIsUp):
+            env["student"].submit(STUDENT, ex.id, "OK", final=False)
+        with pytest.raises(uc.TimeIsUp):
+            env["student"].save_draft(STUDENT, ex.id, "OK")
+        view = env["student"].open(STUDENT, ex.id)
+        assert view.workspace is not None and view.workspace.locked
+        assert view.attempts_used == 1 and view.best_score != 100  # le brouillon enregistré a été soumis, pas « OK »
+
+    def test_time_limit_allows_a_late_click_within_the_grace_period(self, env) -> None:  # type: ignore[no-untyped-def]
+        ex = published(env, time_limit_minutes=5)
+        env["student"].open(STUDENT, ex.id)
+        env["clock"].advance(minutes=5, seconds=30)
+        assert env["student"].submit(STUDENT, ex.id, "OK", final=False)[0].score == 100
 
     def test_time_increment_is_capped(self, env) -> None:  # type: ignore[no-untyped-def]
         ex = published(env)
