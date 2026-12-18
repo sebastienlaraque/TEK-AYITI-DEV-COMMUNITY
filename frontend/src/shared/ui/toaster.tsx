@@ -15,9 +15,8 @@ function Toast({ item }: { item: ToastItem }) {
   }, [item.id, item.tone, dismiss])
   const Icon = item.tone === 'success' ? CheckCircle2 : XCircle
   return (
-    <div className={cn('pointer-events-auto flex items-start gap-2 rounded-[10px] border px-3.5 py-3 text-sm shadow-card',
-      item.tone === 'success' ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100'
-        : 'border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100')}>
+    <div className={cn('pointer-events-auto flex items-start gap-2.5 rounded-lg border border-border border-l-4 bg-surface px-3.5 py-3 text-sm text-foreground shadow-float',
+      item.tone === 'success' ? 'border-l-success [&>svg]:text-success' : 'border-l-danger [&>svg]:text-danger')}>
       <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
       <span className="flex-1">{item.text}</span>
       <button type="button" className="-m-1 rounded p-1 opacity-70 hover:opacity-100" aria-label={t('common.close')} onClick={() => dismiss(item.id)}>

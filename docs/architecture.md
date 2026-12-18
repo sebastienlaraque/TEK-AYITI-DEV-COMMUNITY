@@ -52,7 +52,7 @@ Le use case ouvre la transaction via `UnitOfWork`. Les erreurs de domaine (`Doma
 frontend/src/
   app/                    providers (QueryClient, Router, Theme, i18n), routes, layouts
   shared/
-    ui/                   design system (shadcn/ui + tokens Tailwind)
+    ui/                   design system (jetons Tailwind, voir docs/design-system.md)
     lib/                  http client (fetch + CSRF + refresh), erreurs, utils
     i18n/                 fr (défaut), en, ht
   features/<context>/
