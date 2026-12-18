@@ -1,8 +1,9 @@
-import { ArrowUpRight, Code2 } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Code2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
-import { Card } from '@/shared/ui/card'
+import { Card, interactiveCard } from '@/shared/ui/card'
+import { ProgressBar } from '@/shared/ui/page-header'
 
 import { progressOf, progressSummary } from '../domain/exercise'
 import { useCatalog } from './hooks'
@@ -21,27 +22,26 @@ export function StudentBento() {
   return (
     <div className="grid gap-4 md:grid-cols-[2fr_1fr]">
       {next ? (
-        <Link to={`/exercices/${next.id}`} className="block rounded-card no-underline">
-          <Card className="flex h-full flex-col gap-2 border-t-[3px] border-t-brand-blue transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-card-hover">
-            <span className="text-xs font-semibold uppercase tracking-[0.08em] text-accent">
-              {progressOf(next) === 'doing' ? t('dashboard.resume') : t('dashboard.upNext')}
-            </span>
-            <h2 className="inline-flex items-center gap-2 text-lg font-extrabold"><Code2 className="size-5" aria-hidden />{next.title}</h2>
-            {next.shortDescription && <p className="text-sm text-muted-foreground">{next.shortDescription}</p>}
-            <span className="mt-auto inline-flex items-center gap-1 text-sm font-semibold text-accent">{t('dashboard.continue')}<ArrowUpRight className="size-4" aria-hidden /></span>
-          </Card>
+        // Panneau encre : l'exercice à reprendre est l'action principale de l'accueil.
+        <Link to={`/exercices/${next.id}`} className="group flex flex-col gap-3 rounded-card bg-brand-navy p-6 text-white no-underline transition-colors hover:bg-brand-navy-2 dark:bg-surface-muted dark:hover:bg-surface">
+          <span className="text-sm font-semibold text-[#f5c431]">
+            {progressOf(next) === 'doing' ? t('dashboard.resume') : t('dashboard.upNext')}
+          </span>
+          <h2 className="inline-flex items-center gap-2.5 text-2xl font-semibold text-white"><Code2 className="size-6 shrink-0 text-brand-blue-soft" aria-hidden />{next.title}</h2>
+          {next.shortDescription && <p className="text-sidebar-foreground">{next.shortDescription}</p>}
+          <span className="mt-auto inline-flex min-h-11 items-center gap-2 self-start rounded-lg bg-white px-4 font-semibold text-brand-navy transition-colors group-hover:bg-sun">
+            {t('dashboard.continue')}<ArrowRight className="size-4" aria-hidden />
+          </span>
         </Link>
       ) : (
-        <Card className="flex items-center border-t-[3px] border-t-emerald-500"><p className="font-bold">{t('dashboard.allSolved')}</p></Card>
+        <Card className="flex items-center gap-3"><CheckCircle2 className="size-6 text-success" aria-hidden /><p className="font-display text-xl font-semibold text-heading">{t('dashboard.allSolved')}</p></Card>
       )}
-      <Link to="/exercices" className="block rounded-card no-underline">
-        <Card className="flex h-full flex-col gap-3 border-t-[3px] border-t-emerald-500">
-          <span className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t('exercises.overall')}</span>
-          <b className="text-3xl font-extrabold">{sum.percent}%</b>
-          <span className="h-2 overflow-hidden rounded-full bg-surface-muted" aria-hidden>
-            <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${sum.percent}%` }} />
-          </span>
-          <span className="text-sm text-muted-foreground">{t('exercises.statSolved', { count: sum.solved })} · {t('exercises.statDoing', { count: sum.doing })}</span>
+      <Link to="/exercices" className="group block rounded-card no-underline">
+        <Card className={`flex h-full flex-col gap-3 ${interactiveCard}`}>
+          <span className="text-sm font-semibold text-muted-foreground">{t('exercises.overall')}</span>
+          <b className="font-display text-5xl font-bold leading-none text-heading tabular-nums">{sum.percent}%</b>
+          <ProgressBar value={sum.percent} label={t('exercises.overall')} />
+          <span className="mt-auto text-sm text-muted-foreground">{t('exercises.statSolved', { count: sum.solved })}, {t('exercises.statDoing', { count: sum.doing })}</span>
         </Card>
       </Link>
     </div>

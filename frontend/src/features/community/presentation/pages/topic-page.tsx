@@ -10,7 +10,7 @@ import { Button } from '@/shared/ui/button'
 import { useConfirm } from '@/shared/ui/use-confirm'
 import { Card } from '@/shared/ui/card'
 import { Textarea } from '@/shared/ui/input'
-import { Badge } from '@/shared/ui/page-header'
+import { Badge, pageTitleClass } from '@/shared/ui/page-header'
 import { ErrorState, LoadingState } from '@/shared/ui/states'
 
 import type { Reply, Topic } from '../../domain/community'
@@ -101,7 +101,7 @@ export function TopicPage() {
           {data.locked && <Badge><Lock className="size-3.5" aria-hidden />{t('community.locked')}</Badge>}
           {data.hidden && <Badge tone="danger">{t('community.hiddenByModeration')}</Badge>}
         </div>
-        <h1 className="text-2xl font-extrabold">{data.title}</h1>
+        <h1 className={pageTitleClass}>{data.title}</h1>
         <AuthorLine author={data.author} date={data.createdAt} />
         <Card><PlainText text={data.body} /></Card>
         <div className="flex flex-wrap items-center gap-2">

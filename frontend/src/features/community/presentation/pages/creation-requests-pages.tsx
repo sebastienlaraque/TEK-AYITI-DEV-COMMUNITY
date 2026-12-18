@@ -88,7 +88,7 @@ export function RequestCommunityPage() {
           </form>
         </Card>
         <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('spaces.req.preview')}</p>
+          <p className="text-sm font-semibold text-muted-foreground">{t('spaces.req.preview')}</p>
           <Card className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               {value.category && <Badge tone="accent">{value.category}</Badge>}

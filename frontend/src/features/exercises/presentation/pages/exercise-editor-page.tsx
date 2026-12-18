@@ -16,6 +16,7 @@ import { CodeEditor } from '@/shared/ui/code-editor'
 import { FormField } from '@/shared/ui/form-field'
 import { Input, Textarea } from '@/shared/ui/input'
 import { ErrorState, LoadingState } from '@/shared/ui/states'
+import { pageTitleClass } from '@/shared/ui/page-header'
 
 import { DIFFICULTIES, type GeneratedFiche, type ManagedExercise, type TestFile } from '../../domain/exercise'
 import { useExerciseActions, useGenerateFiche, useManagedExercise, useSaveExercise } from '../hooks'
@@ -80,17 +81,17 @@ function FichePreview({ fiche, onApply, onIgnore }: { fiche: GeneratedFiche; onA
       {fiche.needsReview && <Alert tone="warning">{t('exercises.ficheReview')}{fiche.reviewReasons.length > 0 && ` : ${fiche.reviewReasons.join(' · ')}`}</Alert>}
 
       <div className="space-y-1.5 border-l-2 border-accent/30 pl-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('exercises.title')}</p>
+        <p className="text-sm font-semibold text-muted-foreground">{t('exercises.title')}</p>
         <p className="text-base font-semibold text-foreground">{fiche.title}</p>
       </div>
 
       <div className="space-y-2 border-l-2 border-accent/30 pl-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('exercises.shortDescription')}</p>
+        <p className="text-sm font-semibold text-muted-foreground">{t('exercises.shortDescription')}</p>
         <p className="text-sm leading-relaxed text-foreground">{fiche.description}</p>
       </div>
 
       <div className="space-y-2 border-l-2 border-accent/30 pl-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('exercises.instructions')}</p>
+        <p className="text-sm font-semibold text-muted-foreground">{t('exercises.instructions')}</p>
         <div className="rounded bg-surface-muted/50 p-3">{renderInstructions(fiche.instructions)}</div>
       </div>
 
@@ -290,7 +291,7 @@ export function ExerciseEditorPage() {
   return (
     <div className="space-y-4">
       <Link to="/gestion/exercices" className="inline-flex items-center gap-1 text-sm font-semibold text-accent"><ArrowLeft className="size-4" aria-hidden /> {t('exercises.manageTitle')}</Link>
-      <h1 className="text-2xl font-extrabold">{id ? (data.data?.exercise.title ?? '') : t('exercises.newExercise')}</h1>
+      <h1 className={pageTitleClass}>{id ? (data.data?.exercise.title ?? '') : t('exercises.newExercise')}</h1>
       {!id ? <Card><ExerciseForm /></Card> : data.isPending ? <LoadingState /> : data.isError ? <ErrorState message={errorMessage(data.error, t)} /> : (
         <Management exercise={data.data.exercise} tests={data.data.tests} />
       )}

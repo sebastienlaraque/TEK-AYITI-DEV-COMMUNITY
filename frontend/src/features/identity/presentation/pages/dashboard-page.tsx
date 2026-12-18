@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
 import { StudentBento } from '@/features/exercises/presentation/student-bento'
-import { Card } from '@/shared/ui/card'
 import { LoadingState } from '@/shared/ui/states'
 
 import { firstName, type Role } from '../../domain/user'
@@ -62,26 +61,32 @@ export function DashboardPage() {
   const intro = { student: 'dashboard.studentIntro', mentor: 'dashboard.mentorIntro', admin: 'dashboard.adminIntro' }[user.role]
 
   return (
-    <div className="space-y-5">
-      <header className="rounded-[18px] border-b-[3px] border-brand-blue bg-[linear-gradient(135deg,#0B1F3B_0%,#143A6E_100%)] px-7 py-6 text-white shadow-[0_10px_30px_rgba(11,31,59,.18)]">
-        <p className="text-sm font-semibold text-brand-blue-soft">{t(`roles.${user.role}`)}</p>
-        <h1 className="mt-1 text-[1.6rem] font-extrabold text-white">{t('dashboard.hello', { name: firstName(user.fullName) })} 👋</h1>
-        <p className="mt-1 text-slate-300">{t(intro)}</p>
+    <div className="space-y-8">
+      <header className="space-y-1.5 border-b border-border pb-6">
+        <p className="text-sm font-semibold text-muted-foreground">{t(`roles.${user.role}`)}</p>
+        <h1 className="text-[clamp(2rem,1.5rem+1.6vw,2.75rem)] font-bold tracking-[-0.025em]">{t('dashboard.hello', { name: firstName(user.fullName) })}</h1>
+        <p className="max-w-[60ch] text-muted-foreground">{t(intro)}</p>
       </header>
       {user.role === 'student' && <StudentBento />}
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {TILES[user.role].map(({ key, icon: Icon, to }) => (
-          <li key={key}>
-            <Link to={to} className="block h-full rounded-card no-underline">
-              <Card className="h-full space-y-2.5 border-t-[3px] border-t-brand-blue transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-card-hover">
-                <span className="grid size-10 place-items-center rounded-[10px] bg-brand-blue text-white"><Icon className="size-5" aria-hidden /></span>
-                <h2 className="font-bold">{t(`dashboard.${key}`)}</h2>
-                <p className="text-sm text-muted-foreground">{t(`dashboard.${key}Help`)}</p>
-              </Card>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <section aria-labelledby="raccourcis" className="space-y-3">
+        <h2 id="raccourcis" className="text-xl font-semibold">{t('dashboard.shortcuts')}</h2>
+        {/* Une seule surface découpée en lignes : les raccourcis se lisent comme une liste, pas comme une mosaïque de cartes. */}
+        <ul className="grid overflow-hidden rounded-card border border-border bg-surface sm:grid-cols-2 lg:grid-cols-3">
+          {TILES[user.role].map(({ key, icon: Icon, to }) => (
+            <li key={key} className="-mb-px -mr-px border-b border-r border-border">
+              <Link to={to} className="group flex h-full items-start gap-3.5 p-4 no-underline transition-colors hover:bg-surface-muted focus-visible:bg-surface-muted">
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent-surface text-accent transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                  <Icon className="size-5" aria-hidden />
+                </span>
+                <span className="min-w-0 space-y-0.5">
+                  <span className="block font-semibold text-heading">{t(`dashboard.${key}`)}</span>
+                  <span className="block text-sm text-muted-foreground">{t(`dashboard.${key}Help`)}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   )
 }

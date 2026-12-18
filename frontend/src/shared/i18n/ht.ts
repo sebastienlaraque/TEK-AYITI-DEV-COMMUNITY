@@ -20,6 +20,7 @@ const ht: Messages = {
     f1: 'Pakou byen òganize', f1d: 'Modil ak leson pa etap, kontinye kote ou te rete a.',
     f2: 'Egzèsis Python', f2d: 'Editè Monaco, tès vizib, endis ak istwa soumisyon ou yo.',
     f3: 'Kominote', f3d: 'Kesyon, repons, vòt ak pwojè an ekip ak mantò.',
+    demoCaption: 'Yon egzèsis, jan w ap wè l la', demoPassed: '{{count}} tès pase',
   },
   auth: {
     loginTitle: 'Koneksyon', loginSubtitle: 'Kontan wè ou ankò.', email: 'Adrès imèl', password: 'Modpas', fullName: 'Non konplè',
@@ -40,6 +41,7 @@ const ht: Messages = {
     adminIntro: 'Apèsi sou platfòm nan.', comingSoon: 'Talè konsa', learning: 'Pakou mwen', exercises: 'Egzèsis',
     community: 'Kominote', projects: 'Pwojè', mentoring: 'Etidyan mwen yo', reviews: 'Evalyasyon', manageUsers: 'Jere itilizatè yo',
     moderation: 'Moderasyon',
+    shortcuts: 'Rakousi',
   },
   profile: { title: 'Pwofil mwen', bio: 'Biyografi', language: 'Lang ou prefere', memberSince: 'Manm depi {{date}}' },
   users: {

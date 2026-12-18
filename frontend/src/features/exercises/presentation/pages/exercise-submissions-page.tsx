@@ -7,6 +7,8 @@ import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
+import { tableHeadClass } from '@/shared/ui/table'
+import { pageTitleClass } from '@/shared/ui/page-header'
 
 import { ScoreBadge } from '../components'
 import { useExerciseSubmissions, useReopen } from '../hooks'
@@ -19,14 +21,14 @@ export function ExerciseSubmissionsPage() {
   return (
     <div className="space-y-4">
       <Link to={`/gestion/exercices/${id}`} className="inline-flex items-center gap-1 text-sm font-semibold text-accent"><ArrowLeft className="size-4" aria-hidden /> {t('exercises.edit')}</Link>
-      <h1 className="text-2xl font-extrabold">{t('exercises.submissions')}</h1>
+      <h1 className={pageTitleClass}>{t('exercises.submissions')}</h1>
       {reopen.isSuccess && <Alert tone="success">{t('exercises.reopened')}</Alert>}
       {reopen.isError && <Alert tone="error">{errorMessage(reopen.error, t)}</Alert>}
       {subs.isPending ? <LoadingState /> : subs.isError ? <ErrorState message={errorMessage(subs.error, t)} /> : subs.data.length === 0 ? <EmptyState title={t('exercises.noHistory')} /> : (
         <Card className="overflow-x-auto p-0">
           <table className="w-full min-w-[560px] text-left text-sm">
             <caption className="sr-only">{t('exercises.submissions')}</caption>
-            <thead className="border-b border-border bg-surface-muted text-xs uppercase text-muted-foreground">
+            <thead className={tableHeadClass}>
               <tr><th scope="col" className="px-4 py-3">{t('exercises.student')}</th><th scope="col" className="px-4 py-3">{t('exercises.date')}</th><th scope="col" className="px-4 py-3">{t('exercises.score')}</th><th scope="col" className="px-4 py-3"><span className="sr-only">Actions</span></th></tr>
             </thead>
             <tbody>

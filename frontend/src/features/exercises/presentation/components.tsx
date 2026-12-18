@@ -8,13 +8,13 @@ import { localScore, scoreTone, type Difficulty, type GradedResult, type LocalRu
 
 export function DifficultyBadge({ value }: { value: Difficulty }) {
   const { t } = useTranslation()
-  const tone = { easy: 'bg-success-surface text-success', medium: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200', hard: 'bg-danger-surface text-danger' }[value]
+  const tone = { easy: 'bg-success-surface text-success', medium: 'bg-warning-surface text-warning', hard: 'bg-danger-surface text-danger' }[value]
   return <span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', tone)}>{t(`exercises.difficulty.${value}`)}</span>
 }
 
 export function ScoreBadge({ score }: { score: number | null }) {
   const tone = scoreTone(score)
-  const cls = { success: 'bg-success-surface text-success', warning: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200', danger: 'bg-danger-surface text-danger', none: 'bg-surface-muted text-muted-foreground' }[tone]
+  const cls = { success: 'bg-success-surface text-success', warning: 'bg-warning-surface text-warning', danger: 'bg-danger-surface text-danger', none: 'bg-surface-muted text-muted-foreground' }[tone]
   return <span className={cn('rounded-full px-2.5 py-0.5 text-sm font-bold tabular-nums', cls)}>{score === null ? '—' : `${score} %`}</span>
 }
 

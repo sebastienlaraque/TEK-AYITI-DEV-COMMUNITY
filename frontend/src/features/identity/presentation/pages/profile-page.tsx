@@ -16,6 +16,7 @@ import { Card, CardTitle } from '@/shared/ui/card'
 import { FormField } from '@/shared/ui/form-field'
 import { Input, Textarea } from '@/shared/ui/input'
 import { LoadingState } from '@/shared/ui/states'
+import { pageTitleClass } from '@/shared/ui/page-header'
 
 import type { User } from '../../domain/user'
 import { useAvatar, useChangePassword, useCurrentUser, useUpdateProfile } from '../hooks'
@@ -133,7 +134,7 @@ export function ProfilePage() {
       <header className="flex items-center gap-4">
         <Avatar userId={user.id} name={user.fullName} version={user.avatarVersion} size="lg" />
         <div>
-          <h1 className="text-2xl font-extrabold">{t('profile.title')}</h1>
+          <h1 className={pageTitleClass}>{t('profile.title')}</h1>
           <p className="text-sm text-muted-foreground">
             {user.email} · {t(`roles.${user.role}`)}
             {user.createdAt && <> · {t('profile.memberSince', { date: user.createdAt.toLocaleDateString(i18n.language) })}</>}

@@ -26,7 +26,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     return (
       <div className="grid min-h-dvh place-items-center bg-background p-6 text-center text-foreground">
         <div className="max-w-md space-y-4">
-          <h1 className="text-2xl font-extrabold text-heading">Une erreur est survenue</h1>
+          <h1 className="text-2xl font-bold text-heading">Une erreur est survenue</h1>
           <p className="text-muted-foreground">
             L’application a rencontré un problème inattendu. Rechargez la page ; si le problème persiste, réessayez plus tard.
           </p>

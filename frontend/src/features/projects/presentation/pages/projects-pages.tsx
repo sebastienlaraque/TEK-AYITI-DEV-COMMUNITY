@@ -13,7 +13,7 @@ import { useConfirm } from '@/shared/ui/use-confirm'
 import { Card } from '@/shared/ui/card'
 import { FormField } from '@/shared/ui/form-field'
 import { Input, Textarea } from '@/shared/ui/input'
-import { Badge, PageHeader } from '@/shared/ui/page-header'
+import { Badge, PageHeader, pageTitleClass } from '@/shared/ui/page-header'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
 
 import { safeUrl, type ProjectSummary } from '../../domain/project'
@@ -106,7 +106,7 @@ export function ProjectPage() {
           {p.status === 'draft' && <Badge>{t('projects.draft')}</Badge>}
           {p.hidden && <Badge tone="danger">{t('community.hiddenByModeration')}</Badge>}
         </div>
-        <h1 className="text-3xl font-extrabold">{p.title}</h1>
+        <h1 className={pageTitleClass}>{p.title}</h1>
         <p className="text-lg text-muted-foreground">{p.summary}</p>
         <AuthorLine author={p.owner} date={p.updatedAt} />
         <div className="flex flex-wrap gap-1">{p.tech.map((x) => <Badge key={x} tone="accent">{x}</Badge>)}</div>
