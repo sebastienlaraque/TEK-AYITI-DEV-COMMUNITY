@@ -15,7 +15,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fontsource/montserrat": "^5.3.1",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@hookform/resolvers": "^7.0.12",
     "@monaco-editor/react": "^4.7.0",
     "@radix-ui/react-label": "^2.1.18",
@@ -25,6 +27,7 @@
     "clsx": "^2.1.1",
     "i18next": "^27.2.11",
     "lucide-react": "^1.88.0",
+    "monaco-editor": "^0.58.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.93.0",
@@ -32,8 +35,7 @@
     "react-router-dom": "^7.18.7",
     "tailwind-merge": "^3.7.3",
     "zod": "^4.6.7",
-    "zustand": "^5.1.0",
-    "monaco-editor": "^0.58.0"
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

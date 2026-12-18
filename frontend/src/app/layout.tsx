@@ -14,11 +14,11 @@ import { Avatar } from '@/shared/ui/avatar'
 import { Button } from '@/shared/ui/button'
 import { Logo } from '@/shared/ui/logo'
 
-/** Liens de la barre navy (design de référence) : gris clair, survol translucide, actif bleuté. */
+/** Liens sur fond encre : gris clair, survol translucide, lien actif en blanc. */
 function navClass({ isActive }: { isActive: boolean }) {
   return cn(
-    'inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 py-2 text-[0.9rem] font-medium no-underline transition-colors',
-    isActive ? 'bg-blue-600/35 text-white' : 'text-slate-300 hover:bg-white/8 hover:text-white',
+    'inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-2 text-[0.95rem] font-semibold no-underline transition-colors',
+    isActive ? 'bg-white/12 text-white' : 'text-sidebar-foreground hover:bg-white/8 hover:text-white',
   )
 }
 
@@ -39,7 +39,7 @@ function Controls() {
     <div className="flex items-center gap-1">
       <select
         aria-label={t('nav.language')}
-        className="min-h-11 cursor-pointer rounded-lg border border-white/30 bg-transparent px-2 text-sm font-semibold text-white [&>option]:text-slate-900"
+        className="min-h-11 cursor-pointer rounded-lg border border-white/25 bg-transparent px-2 text-sm font-semibold text-white hover:border-white/60 [&>option]:text-slate-900"
         value={language}
         onChange={(e) => setLanguage(e.target.value as Language)}
       >
@@ -59,24 +59,27 @@ function Controls() {
 function Footer() {
   const { t } = useTranslation()
   return (
-    <footer className="px-4 py-6 text-center text-[0.8rem] tracking-[0.02em] text-muted-foreground">
-      <b className="text-heading">TEK-AYITI</b> Dev<span className="text-accent">Community</span> · {t('shell.footer')}
+    <footer className="mx-auto w-full max-w-[1180px] px-4 py-6 text-sm text-muted-foreground sm:px-6 lg:px-10">
+      <span className="font-display font-semibold text-heading">TEK-AYITI DevCommunity</span>. {t('shell.footer')}
     </footer>
   )
 }
 
-/** Lien vertical de la barre latérale (modèle classroom) : icône + libellé, actif bleuté. */
+/**
+ * Lien vertical de la barre latérale : icône + libellé. La page active est une pastille blanche
+ * à texte encre, le seul élément clair de la barre : on voit d'un coup d'œil où l'on est.
+ */
 function sideClass({ isActive }: { isActive: boolean }) {
   return cn(
-    'flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-[0.92rem] font-medium no-underline transition-colors [&>svg]:size-5 [&>svg]:shrink-0',
-    isActive ? 'bg-blue-600/35 text-white' : 'text-slate-300 hover:bg-white/8 hover:text-white',
+    'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-[0.95rem] font-semibold no-underline transition-colors [&>svg]:size-5 [&>svg]:shrink-0',
+    isActive ? 'bg-sidebar-active text-brand-navy' : 'text-sidebar-foreground hover:bg-white/8 hover:text-white',
   )
 }
 
 function UnreadBadge({ count }: { count: number }) {
   if (count <= 0) return null
   return (
-    <span aria-hidden className="ml-auto inline-grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1.5 text-[0.72rem] font-bold leading-none text-white">
+    <span aria-hidden className="ml-auto inline-grid h-5 min-w-5 place-items-center rounded-full bg-sun px-1.5 text-[0.75rem] font-bold leading-none text-brand-navy">
       {count}
     </span>
   )
@@ -97,8 +100,8 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut }: {
   const unread = useUnread(true).data ?? 0
   const teacher = hasRole(user, 'mentor', 'admin')
   return (
-    <div className="flex h-full flex-col gap-4 p-3">
-      <Link to="/tableau-de-bord" onClick={onNavigate} className="hidden rounded-md px-2 py-1 no-underline lg:block" aria-label="TEK-AYITI DevCommunity — accueil">
+    <div className="flex h-full flex-col gap-5 px-3 py-4">
+      <Link to="/tableau-de-bord" onClick={onNavigate} className="hidden rounded-md px-2 pb-2 no-underline lg:block" aria-label="TEK-AYITI DevCommunity — accueil">
         <Logo tone="dark" size={36} />
       </Link>
       <nav aria-label={t('nav.mainNav')} className="flex flex-col gap-1">
@@ -123,22 +126,22 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut }: {
         {hasRole(user, 'admin') && <NavLink to="/admin" end className={sideClass} onClick={onNavigate}><Shield aria-hidden />{t('nav.admin')}</NavLink>}
       </nav>
       <div className="flex flex-col gap-1">
-        <span className="px-3 pt-2 text-[0.72rem] font-semibold uppercase tracking-[0.08em] text-slate-400">{t('nav.more')}</span>
+        <span className="px-3 pb-1 text-[0.8rem] font-semibold text-sidebar-foreground/80">{t('nav.more')}</span>
         <NavLink to="/parcours" className={sideClass} onClick={onNavigate}><MapIcon aria-hidden />{t('nav.paths')}</NavLink>
         <NavLink to="/communaute" className={sideClass} onClick={onNavigate}><MessagesSquare aria-hidden />{t('nav.community')}</NavLink>
         <NavLink to="/projets" className={sideClass} onClick={onNavigate}><FolderKanban aria-hidden />{t('nav.projects')}</NavLink>
       </div>
-      <div className="mt-auto flex flex-col gap-2 border-t border-white/15 pt-3">
+      <div className="mt-auto flex flex-col gap-2 border-t border-white/12 pt-3">
         <NavLink
           to="/profil"
           onClick={onNavigate}
           aria-label={`${t('nav.profile')} (${user.fullName})`}
-          className={({ isActive }) => cn('flex min-h-11 items-center gap-2.5 rounded-xl p-1.5 text-white no-underline hover:bg-white/8', isActive && 'bg-white/8')}
+          className={({ isActive }) => cn('flex min-h-11 items-center gap-2.5 rounded-lg p-1.5 text-white no-underline hover:bg-white/8', isActive && 'bg-white/12')}
         >
           <Avatar userId={user.id} name={user.fullName} version={user.avatarVersion} size="sm" />
           <span className="flex min-w-0 flex-col text-[0.85rem] font-semibold leading-tight">
             <span className="truncate">{user.fullName}</span>
-            <small className="font-normal text-slate-400">{t(`roles.${user.role}`)}</small>
+            <small className="font-normal text-sidebar-foreground">{t(`roles.${user.role}`)}</small>
           </span>
         </NavLink>
         <div className="flex items-center justify-between gap-2">
@@ -164,8 +167,8 @@ function GuestHeader() {
     </>
   )
   return (
-    <header className="sticky top-0 z-40 border-b-[3px] border-brand-blue bg-brand-navy text-white">
-      <div className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-3 px-4 py-2.5 xl:gap-5">
+    <header className="sticky top-0 z-40 bg-sidebar text-white">
+      <div className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6 xl:gap-5">
         <Link to="/" className="rounded-md no-underline" aria-label="TEK-AYITI DevCommunity — accueil">
           <Logo tone="dark" size={36} />
         </Link>
@@ -187,7 +190,7 @@ function GuestHeader() {
           {mobileNavOpen ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
         </Button>
         {mobileNavOpen && (
-          <nav id="menu-mobile" aria-label={t('nav.mainNav')} className="flex basis-full flex-col gap-1 border-t border-white/15 pt-3 lg:hidden">
+          <nav id="menu-mobile" aria-label={t('nav.mainNav')} className="flex basis-full flex-col gap-1 border-t border-white/12 pt-3 lg:hidden">
             {links}
             <div className="pt-2"><Controls /></div>
           </nav>
@@ -217,7 +220,7 @@ export function AppLayout() {
       <div className="flex min-h-dvh flex-col">
         <SkipLink />
         <GuestHeader />
-        <main id="contenu" className="mx-auto w-full max-w-[1180px] flex-1 px-4 pb-12 pt-6">
+        <main id="contenu" className="mx-auto w-full max-w-[1180px] flex-1 px-4 pb-12 pt-8 sm:px-6">
           <Outlet />
         </main>
         <Footer />
@@ -227,13 +230,13 @@ export function AppLayout() {
 
   const sidebar = <Sidebar user={user} onNavigate={close} onLogout={onLogout} loggingOut={logout.isPending} />
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
       <SkipLink />
-      <aside className="sticky top-0 hidden h-dvh overflow-y-auto border-r-[3px] border-brand-blue bg-brand-navy text-white lg:block">
+      <aside className="sticky top-0 hidden h-dvh overflow-y-auto bg-sidebar text-white lg:block">
         {sidebar}
       </aside>
       {/* Mobile : barre compacte + tiroir avec la même barre latérale. */}
-      <header className="sticky top-0 z-40 flex items-center gap-3 border-b-[3px] border-brand-blue bg-brand-navy px-4 py-2.5 text-white lg:hidden">
+      <header className="sticky top-0 z-40 flex items-center gap-3 bg-sidebar px-4 py-2.5 text-white lg:hidden">
         <Link to="/tableau-de-bord" className="rounded-md no-underline" aria-label="TEK-AYITI DevCommunity — accueil">
           <Logo tone="dark" size={32} />
         </Link>
@@ -250,15 +253,15 @@ export function AppLayout() {
         </Button>
       </header>
       {mobileNavOpen && (
-        <div id="menu-mobile" className="fixed inset-x-0 bottom-0 top-[60px] z-30 overflow-y-auto bg-brand-navy text-white lg:hidden">
+        <div id="menu-mobile" className="fixed inset-x-0 bottom-0 top-[60px] z-30 overflow-y-auto bg-sidebar text-white lg:hidden">
           {sidebar}
         </div>
       )}
       <div className="flex min-w-0 flex-col">
-        <div className="hidden justify-end px-4 pt-3 lg:flex">
+        <div className="hidden justify-end px-10 pt-4 lg:flex">
           <NotificationBell />
         </div>
-        <main id="contenu" className="mx-auto w-full max-w-[1180px] flex-1 px-4 pb-12 pt-4">
+        <main id="contenu" className="mx-auto w-full max-w-[1180px] flex-1 px-4 pb-12 pt-6 sm:px-6 lg:px-10 lg:pt-2">
           <Outlet />
         </main>
         <Footer />

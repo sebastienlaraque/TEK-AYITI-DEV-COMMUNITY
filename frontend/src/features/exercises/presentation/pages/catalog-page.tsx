@@ -8,12 +8,13 @@ import { errorMessage } from '@/shared/lib/error-message'
 import { Card } from '@/shared/ui/card'
 import { Input } from '@/shared/ui/input'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
+import { pageTitleClass } from '@/shared/ui/page-header'
 
 import { PROGRESS_FILTERS, progressOf, progressSummary, type CatalogEntry, type ProgressFilter } from '../../domain/exercise'
 import { DifficultyBadge, ScoreBadge } from '../components'
 import { useCatalog } from '../hooks'
 
-const DOT = { todo: 'bg-slate-400', doing: 'bg-amber-500', solved: 'bg-emerald-500' } as const
+const DOT = { todo: 'bg-input', doing: 'bg-sun', solved: 'bg-success' } as const
 
 /** En-tête de liste sur le modèle classroom : compteurs, progression globale et filtres d'avancement. */
 function ProgressBar({ items, filter, onFilter }: { items: CatalogEntry[]; filter: ProgressFilter; onFilter: (f: ProgressFilter) => void }) {
@@ -27,7 +28,7 @@ function ProgressBar({ items, filter, onFilter }: { items: CatalogEntry[]; filte
         <span className="ml-auto flex min-w-48 flex-1 items-center gap-2 sm:max-w-xs">
           <span className="sr-only">{t('exercises.overall')}</span>
           <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-muted" role="progressbar" aria-label={t('exercises.overall')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={sum.percent}>
-            <span className="block h-full rounded-full bg-emerald-500 transition-[width]" style={{ width: `${sum.percent}%` }} />
+            <span className="block h-full rounded-full bg-success transition-[width]" style={{ width: `${sum.percent}%` }} />
           </span>
           <b>{sum.percent}%</b>
         </span>
@@ -40,7 +41,7 @@ function ProgressBar({ items, filter, onFilter }: { items: CatalogEntry[]; filte
             aria-pressed={filter === f}
             onClick={() => onFilter(f)}
             className={cn('min-h-9 rounded-full border px-3 text-sm font-semibold transition-colors',
-              filter === f ? 'border-accent bg-accent text-white' : 'border-border hover:border-accent hover:text-accent')}
+              filter === f ? 'border-brand-navy bg-brand-navy text-white dark:border-heading dark:bg-heading dark:text-background' : 'border-input bg-surface text-heading hover:border-heading')}
           >
             {t(`exercises.filters.${f}`)}
           </button>
@@ -59,7 +60,7 @@ export function CatalogPage() {
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-extrabold">{t('exercises.catalogTitle')}</h1>
+        <h1 className={pageTitleClass}>{t('exercises.catalogTitle')}</h1>
         <p className="text-muted-foreground">{t('exercises.catalogIntro')}</p>
       </header>
       <Input type="search" aria-label={t('exercises.search')} placeholder={t('exercises.search')} value={search} onChange={(e) => setSearch(e.target.value)} />

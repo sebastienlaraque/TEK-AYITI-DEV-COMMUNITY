@@ -1,75 +1,98 @@
-@import '@fontsource/montserrat/400.css';
-@import '@fontsource/montserrat/500.css';
-@import '@fontsource/montserrat/600.css';
-@import '@fontsource/montserrat/700.css';
-@import '@fontsource/montserrat/800.css';
+@import '@fontsource-variable/bricolage-grotesque/opsz.css';
+@import '@fontsource-variable/atkinson-hyperlegible-next/index.css';
+@import '@fontsource-variable/jetbrains-mono/index.css';
 @import 'tailwindcss';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Tokens de marque (cahier des charges + design de référence tek-ayiti-clcd) */
+/*
+ * Système visuel « Atelier » (refonte 2026-12) :
+ * - l'encre navy du logo porte la structure (barre latérale, titres) ;
+ * - le bleu signal du logo sert uniquement aux actions et à l'état actif ;
+ * - le jaune soleil est le seul accent chaud, réservé à la progression et au direct ;
+ * - des surfaces plates (bordure, pas d'ombre) ; l'ombre signale ce qui flotte (menus, dialogues).
+ * Contrastes texte vérifiés WCAG AA sur --background et --surface, dans les deux thèmes.
+ */
 :root {
-  --brand-primary: #0b1f3b;   /* navy */
-  --brand-primary-2: #12305c; /* navy-2 */
-  --brand-secondary: #2563eb; /* blue */
-  --brand-blue-soft: #60a5fa;
-  --brand-background: #f8fafc;
-  --brand-muted: #64748b;
-  --brand-success: #10b981;
+  --brand-primary: #0b1f3b;   /* encre (navy du logo) */
+  --brand-primary-2: #132c52;
+  --brand-secondary: #2563eb; /* bleu signal (logo) */
+  --brand-blue-soft: #93b4f8;
+  --brand-success: #0f9d6b;
+  --brand-sun: #f2b705;       /* soleil : progression, direct */
 
-  /* Tokens sémantiques — mode clair (contrastes WCAG AA vérifiés sur --background) */
-  --background: var(--brand-background);
-  --foreground: #0f172a;      /* ink */
+  --background: #f4f6f9;
+  --foreground: #142033;
   --heading: var(--brand-primary);
   --surface: #ffffff;
-  --surface-muted: #f1f5f9;
-  --border: #e2e8f0;          /* line */
-  --input-border: #cbd5e1;
-  --muted-foreground: #556378; /* 5.9:1 sur fond clair (le #64748B de la palette sert aux éléments non textuels) */
+  --surface-muted: #edf1f6;
+  --border: #dde3ec;
+  --input-border: #c3ccd9;
+  --muted-foreground: #4f5d72; /* 6.4:1 sur --background */
   --primary: var(--brand-secondary);
   --primary-hover: #1d4ed8;
   --primary-foreground: #ffffff;
-  --accent: var(--brand-secondary);
+  --accent: #1d4ed8;           /* liens : 6.7:1 */
   --accent-foreground: #ffffff;
-  --success: #047857;         /* texte de succès : version AA du #10B981 */
-  --success-surface: #d1fae5;
-  --danger: #b91c1c;
-  --danger-surface: #fee2e2;
+  --accent-surface: #e7eefc;
+  --sun: var(--brand-sun);
+  --sun-surface: #fdf3d0;
+  --sun-foreground: #6b4e00;   /* texte sur --sun-surface : 7:1 */
+  --success: #08724e;
+  --success-surface: #dcf3e9;
+  --danger: #b4232a;
+  --danger-surface: #fbe4e5;
+  --warning: #8a5a00;
+  --warning-surface: #fdf0d5;
   --ring: var(--brand-secondary);
-  --track: #e2e8f0;
-  --radius: 14px;
-  --shadow: 0 1px 2px rgba(11, 31, 59, 0.05), 0 6px 20px rgba(11, 31, 59, 0.06);
-  --shadow-hover: 0 6px 20px rgba(11, 31, 59, 0.12);
-  --glow: rgba(37, 99, 235, 0.06);
+  --track: #dde3ec;
+  --sidebar: var(--brand-primary);
+  --sidebar-foreground: #c6d0de;
+  --sidebar-active: #ffffff;
+  --radius: 12px;
+  --shadow: none;
+  --shadow-hover: 0 1px 0 rgba(11, 31, 59, 0.04), 0 8px 24px -12px rgba(11, 31, 59, 0.22);
+  --shadow-float: 0 18px 48px -16px rgba(11, 31, 59, 0.35);
 }
 
 .dark {
-  --background: #07142a;
-  --foreground: #e2e8f0;
-  --heading: #f8fafc;
-  --surface: #0b1f3b;
-  --surface-muted: #12294a;
-  --border: #1e3a5f;
-  --input-border: #2b4a73;
-  --muted-foreground: #a3b1c6;
-  --primary: #3b82f6;
-  --primary-hover: #60a5fa;
+  --background: #08162b;
+  --foreground: #dfe6f0;
+  --heading: #f5f8fc;
+  --surface: #0e2140;
+  --surface-muted: #132a4d;
+  --border: #213a5e;
+  --input-border: #34507a;
+  --muted-foreground: #a4b2c7;
+  --primary: #3b7bf6;
+  --primary-hover: #5b92f8;
   --primary-foreground: #ffffff;
-  --accent: #60a5fa;
-  --accent-foreground: #07142a;
-  --success: #34d399;
-  --success-surface: #064e3b;
-  --danger: #fca5a5;
-  --danger-surface: #450a0a;
-  --ring: #60a5fa;
-  --track: #1e3a5f;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px rgba(0, 0, 0, 0.25);
-  --shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.4);
-  --glow: rgba(96, 165, 250, 0.08);
+  --accent: #8fb2fa;
+  --accent-foreground: #08162b;
+  --accent-surface: #172f58;
+  --sun: #f5c431;
+  --sun-surface: #3a2f0c;
+  --sun-foreground: #f8d978;
+  --success: #45d19c;
+  --success-surface: #0b3a2c;
+  --danger: #f6a3a6;
+  --danger-surface: #43161a;
+  --warning: #f3c969;
+  --warning-surface: #3b2a07;
+  --ring: #8fb2fa;
+  --track: #213a5e;
+  --sidebar: #061124;
+  --sidebar-foreground: #aebbd0;
+  --sidebar-active: #ffffff;
+  --shadow: none;
+  --shadow-hover: 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+  --shadow-float: 0 18px 48px -16px rgba(0, 0, 0, 0.7);
 }
 
 @theme inline {
-  --font-sans: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-heading: var(--heading);
@@ -83,6 +106,15 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-surface: var(--accent-surface);
+  --color-sun: var(--sun);
+  --color-sun-surface: var(--sun-surface);
+  --color-sun-foreground: var(--sun-foreground);
+  --color-warning: var(--warning);
+  --color-warning-surface: var(--warning-surface);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-active: var(--sidebar-active);
   --color-success: var(--success);
   --color-success-surface: var(--success-surface);
   --color-danger: var(--danger);
@@ -97,31 +129,45 @@
   --radius-card: var(--radius);
   --shadow-card: var(--shadow);
   --shadow-card-hover: var(--shadow-hover);
+  --shadow-float: var(--shadow-float);
 }
 
 @layer base {
   html { color-scheme: light; background: var(--background); -webkit-text-size-adjust: 100%; }
   html.dark { color-scheme: dark; }
   body {
-    @apply text-foreground font-sans antialiased;
+    @apply bg-background text-foreground font-sans antialiased;
     min-height: 100vh;
-    font-size: 15px;
+    font-size: 16px;
     line-height: 1.55;
-    background: radial-gradient(900px 300px at 100% 0, var(--glow), transparent 70%), var(--background);
-    background-attachment: fixed;
   }
-  h1, h2, h3 { color: var(--heading); letter-spacing: -0.01em; }
+  /* Titres : Bricolage Grotesque, interlignage serré, chasse légèrement resserrée. */
+  h1, h2, h3, h4 {
+    color: var(--heading);
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    letter-spacing: -0.015em;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  p { text-wrap: pretty; }
+  code, kbd, pre, samp { font-family: var(--font-mono); font-variant-ligatures: none; }
+  a { text-underline-offset: 3px; }
   :focus-visible {
     outline: 3px solid var(--ring);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: 6px;
   }
-  /* Tableaux (design de référence) : en-têtes navy en capitales, lignes séparées. */
-  th { color: var(--heading); font-weight: 600; }
+  ::selection { background: color-mix(in srgb, var(--primary) 25%, transparent); }
+  th { color: var(--muted-foreground); font-weight: 600; }
   tbody tr { border-top: 1px solid var(--border); }
 }
 
 @keyframes tek-pulse { 50% { opacity: 0.25; transform: scale(0.7); } }
+
+/* Seule animation non déclenchée par l'utilisateur : les tests de la page d'accueil qui passent un à un. */
+@keyframes tek-reveal { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.tek-reveal { animation: tek-reveal 320ms ease-out both; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

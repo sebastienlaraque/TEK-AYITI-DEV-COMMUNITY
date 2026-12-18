@@ -20,6 +20,7 @@ const en: Messages = {
     f1: 'Structured paths', f1d: 'Progressive modules and lessons; resume where you left off.',
     f2: 'Python exercises', f2d: 'Monaco editor, visible tests, hints and submission history.',
     f3: 'Community', f3d: 'Questions, answers, votes and team projects with mentors.',
+    demoCaption: 'An exercise, as you will see it', demoPassed: '{{count}} tests passed',
   },
   auth: {
     loginTitle: 'Sign in', loginSubtitle: 'Welcome back.', email: 'Email address', password: 'Password', fullName: 'Full name',
@@ -40,6 +41,7 @@ const en: Messages = {
     mentorIntro: 'Support your students and follow their progress.', adminIntro: 'Platform overview.',
     comingSoon: 'Coming soon', learning: 'My paths', exercises: 'Exercises', community: 'Community', projects: 'Projects',
     mentoring: 'My students', reviews: 'Reviews', manageUsers: 'Manage users', moderation: 'Moderation',
+    shortcuts: 'Shortcuts',
   },
   profile: { title: 'My profile', bio: 'Bio', language: 'Preferred language', memberSince: 'Member since {{date}}' },
   users: {

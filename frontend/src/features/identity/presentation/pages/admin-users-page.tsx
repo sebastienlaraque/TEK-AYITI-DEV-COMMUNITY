@@ -9,6 +9,8 @@ import { useConfirm } from '@/shared/ui/use-confirm'
 import { Card } from '@/shared/ui/card'
 import { Input } from '@/shared/ui/input'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
+import { tableHeadClass } from '@/shared/ui/table'
+import { pageTitleClass } from '@/shared/ui/page-header'
 
 import { ROLES, USER_STATUSES, type Role, type UserStatus } from '../../domain/user'
 import { useAdminResetPassword, useCurrentUser, useDeleteUser, useUpdateUser, useUsers } from '../hooks'
@@ -46,7 +48,7 @@ export function AdminUsersPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-extrabold">{t('users.title')}</h1>
+      <h1 className={pageTitleClass}>{t('users.title')}</h1>
       <div className="flex flex-col gap-3 sm:flex-row">
         <Input
           type="search"
@@ -101,7 +103,7 @@ export function AdminUsersPage() {
         <Card className="overflow-x-auto p-0">
           <table className="w-full min-w-[640px] text-left text-sm">
             <caption className="sr-only">{t('users.title')}</caption>
-            <thead className="border-b border-border bg-surface-muted text-xs uppercase text-muted-foreground">
+            <thead className={tableHeadClass}>
               <tr>
                 <th scope="col" className="px-4 py-3">{t('users.name')}</th>
                 <th scope="col" className="px-4 py-3">{t('users.role')}</th>

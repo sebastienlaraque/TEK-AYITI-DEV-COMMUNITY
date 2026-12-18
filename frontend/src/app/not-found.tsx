@@ -1,12 +1,16 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
+import { Button } from '@/shared/ui/button'
+import { pageTitleClass } from '@/shared/ui/page-header'
+
 export function NotFound() {
   const { t } = useTranslation()
   return (
-    <div className="space-y-4 py-16 text-center">
-      <h1 className="text-2xl font-extrabold">{t('notFound.title')}</h1>
-      <Link to="/" className="font-semibold text-accent underline-offset-4 hover:underline">{t('notFound.back')}</Link>
+    <div className="flex flex-col items-start gap-4 py-16 sm:py-24">
+      <p aria-hidden className="font-display text-[clamp(4rem,3rem+6vw,8rem)] font-bold leading-none tracking-[-0.04em] text-input">404</p>
+      <h1 className={pageTitleClass}>{t('notFound.title')}</h1>
+      <Button asChild variant="outline"><Link to="/">{t('notFound.back')}</Link></Button>
     </div>
   )
 }

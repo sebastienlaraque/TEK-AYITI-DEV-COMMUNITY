@@ -7,6 +7,7 @@ import { errorMessage } from '@/shared/lib/error-message'
 import { Card } from '@/shared/ui/card'
 import { PageHeader } from '@/shared/ui/page-header'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
+import { tableHeadClass } from '@/shared/ui/table'
 
 import { useLeaderboard } from '../hooks'
 
@@ -29,7 +30,7 @@ export function LeaderboardPage() {
       ) : (
         <Card className="overflow-x-auto p-0">
           <table className="w-full min-w-[520px] text-sm">
-            <thead className="bg-surface-muted text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <thead className={tableHeadClass}>
               <tr>
                 <th scope="col" className="px-4 py-3">#</th>
                 <th scope="col" className="px-4 py-3">{t('users.name')}</th>

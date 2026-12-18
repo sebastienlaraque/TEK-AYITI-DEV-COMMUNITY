@@ -86,7 +86,7 @@ export function LivePage() {
                   )}
                 </div>
               </div>
-              <pre aria-label={t('live.code')} className="max-h-[60vh] overflow-auto rounded-lg bg-[#0B1F3B] p-4 font-mono text-xs text-slate-100">
+              <pre aria-label={t('live.code')} className="max-h-[60vh] overflow-auto rounded-lg bg-[#071426] p-4 font-mono text-xs text-[#dfe6f0]">
                 {current.code || exercise.starterCode || ' '}
               </pre>
             </Card>

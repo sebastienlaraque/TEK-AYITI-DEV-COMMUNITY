@@ -5,7 +5,7 @@ import { errorMessage } from '@/shared/lib/error-message'
 import { formatDate } from '@/shared/lib/format'
 import { Avatar } from '@/shared/ui/avatar'
 import { Card, CardTitle } from '@/shared/ui/card'
-import { Badge, Stat } from '@/shared/ui/page-header'
+import { Badge, Stat, pageTitleClass } from '@/shared/ui/page-header'
 import { ErrorState, LoadingState } from '@/shared/ui/states'
 
 import { usePublicProfile } from '../hooks'
@@ -22,7 +22,7 @@ export function PublicProfilePage() {
       <header className="flex flex-col items-center gap-3 text-center sm:flex-row sm:text-left">
         <Avatar userId={p.id} name={p.fullName} version={p.avatarVersion} size="xl" />
         <div className="space-y-1">
-          <h1 className="text-2xl font-extrabold">{p.fullName}</h1>
+          <h1 className={pageTitleClass}>{p.fullName}</h1>
           <p className="text-sm text-muted-foreground">
             {t(`roles.${p.role}`)}{p.groupName && ` · ${p.groupName}`}{p.createdAt && ` · ${t('profile.memberSince', { date: formatDate(p.createdAt, i18n.language) })}`}
           </p>

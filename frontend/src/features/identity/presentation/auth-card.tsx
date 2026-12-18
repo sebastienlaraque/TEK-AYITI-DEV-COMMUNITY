@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -5,38 +6,41 @@ import { Link } from 'react-router-dom'
 import { Logo } from '@/shared/ui/logo'
 
 /**
- * Écran d'authentification du design de référence : fond navy dégradé, carte en deux colonnes
- * (argumentaire à gauche, formulaire à droite) ; une seule colonne sur mobile.
+ * Écran d'authentification en deux panneaux : à gauche le panneau encre (logo, promesse, trois points),
+ * à droite le formulaire sur le fond de l'app. Sur mobile, un bandeau encre compact puis le formulaire.
  */
 export function AuthCard({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: ReactNode; footer?: ReactNode }) {
   const { t } = useTranslation()
   return (
-    <div className="grid min-h-dvh place-items-center bg-[radial-gradient(1200px_500px_at_80%_-10%,rgba(37,99,235,.35),transparent_60%),linear-gradient(160deg,#0B1F3B_0%,#12305C_100%)] px-4 py-6">
-      <div className="grid w-full max-w-[880px] overflow-hidden rounded-[18px] shadow-[0_24px_70px_rgba(0,0,0,.45)] md:grid-cols-2">
-        <aside className="flex flex-col gap-4 border-b-[3px] border-brand-blue bg-[linear-gradient(170deg,#0E2748_0%,#0B1F3B_100%)] p-6 text-white md:border-b-0 md:border-r-[3px] md:px-8 md:py-9">
-          <Link to="/" className="self-start rounded-md no-underline">
-            <Logo tone="dark" size={44} tagline />
-          </Link>
-          <p className="mt-2.5 text-[1.45rem] font-extrabold leading-tight">
-            {t('shell.authTitle')} <span className="text-brand-blue-soft">{t('shell.authAccent')}</span>
+    <div className="flex min-h-dvh flex-col md:grid md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <aside className="flex flex-col gap-6 bg-sidebar px-5 py-4 text-white md:px-12 md:py-12">
+        <Link to="/" className="self-start rounded-md no-underline">
+          <Logo tone="dark" size={44} tagline />
+        </Link>
+        <div className="hidden max-w-md flex-1 flex-col justify-center gap-8 md:flex">
+          <p className="font-display text-[2.6rem] font-bold leading-[1.05] tracking-[-0.025em] text-white">
+            {t('shell.authTitle')} {t('shell.authAccent')}
           </p>
-          <ul className="hidden flex-col gap-2.5 text-[0.9rem] text-slate-300 md:flex">
+          <ul className="flex flex-col gap-3.5 text-sidebar-foreground">
             {(['authPoint1', 'authPoint2', 'authPoint3'] as const).map((k) => (
-              <li key={k}>
-                <span aria-hidden className="mr-2.5 font-bold text-brand-blue-soft">✓</span>
+              <li key={k} className="flex items-start gap-3">
+                <span aria-hidden className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-sun text-brand-navy"><Check className="size-3.5" strokeWidth={3} /></span>
                 {t(`shell.${k}`)}
               </li>
             ))}
           </ul>
-          <p className="mt-auto hidden text-[0.9rem] italic text-brand-blue-soft md:block">{t('shell.authMotto')}</p>
-        </aside>
-        <main id="contenu" className="bg-surface p-6 md:px-8 md:py-9">
-          <h1 className="text-[1.6rem] font-extrabold">{title}</h1>
-          {subtitle && <p className="mb-5 text-muted-foreground">{subtitle}</p>}
+        </div>
+        <p className="hidden text-sm text-sidebar-foreground md:block">{t('shell.authMotto')}</p>
+      </aside>
+      <main id="contenu" className="flex flex-1 justify-center px-5 py-8 md:items-center md:px-12 md:py-10">
+        <div className="w-full max-w-[420px]">
+          <h1 className="text-[2rem] font-bold">{title}</h1>
+          {subtitle && <p className="mt-1.5 mb-7 text-muted-foreground">{subtitle}</p>}
+          {!subtitle && <div className="mb-7" />}
           {children}
-          {footer && <div className="mt-5 text-center text-sm text-muted-foreground">{footer}</div>}
-        </main>
-      </div>
+          {footer && <div className="mt-6 border-t border-border pt-5 text-center text-sm text-muted-foreground">{footer}</div>}
+        </div>
+      </main>
     </div>
   )
 }

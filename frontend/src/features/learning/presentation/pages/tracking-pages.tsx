@@ -7,8 +7,9 @@ import { formatDuration, timeAgo } from '@/shared/lib/format'
 import { Avatar } from '@/shared/ui/avatar'
 import { Card } from '@/shared/ui/card'
 import { Input } from '@/shared/ui/input'
-import { PageHeader, ProgressBar } from '@/shared/ui/page-header'
+import { PageHeader, ProgressBar, pageTitleClass } from '@/shared/ui/page-header'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
+import { tableHeadClass } from '@/shared/ui/table'
 
 import { isOnline } from '../../domain/learning'
 import { OnlineDot } from '../components'
@@ -32,7 +33,7 @@ export function StudentsPage() {
       ) : rows.length === 0 ? <EmptyState title={t('tracking.noStudents')} /> : (
         <Card className="overflow-x-auto p-0">
           <table className="w-full min-w-[760px] text-sm">
-            <thead className="bg-surface-muted text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <thead className={tableHeadClass}>
               <tr>
                 <th scope="col" className="px-4 py-3">{t('users.name')}</th>
                 <th scope="col" className="px-4 py-3">{t('learning.percent')}</th>
@@ -82,7 +83,7 @@ export function StudentDetailPage() {
       <header className="flex items-center gap-4">
         <Avatar userId={student.id} name={student.fullName} size="lg" />
         <div>
-          <h1 className="text-2xl font-extrabold">{student.fullName}</h1>
+          <h1 className={pageTitleClass}>{student.fullName}</h1>
           <p className="text-sm text-muted-foreground">
             {student.email}{student.groupName && ` · ${student.groupName}`} · {t('tracking.lastActivity')} : {timeAgo(student.lastActivityAt, i18n.language) ?? t('tracking.never')}
           </p>
@@ -105,7 +106,7 @@ export function TeachersPage() {
       {teachers.data.length === 0 ? <EmptyState title={t('tracking.noTeachers')} /> : (
         <Card className="overflow-x-auto p-0">
           <table className="w-full min-w-[760px] text-sm">
-            <thead className="bg-surface-muted text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <thead className={tableHeadClass}>
               <tr>
                 <th scope="col" className="px-4 py-3">{t('users.name')}</th>
                 <th scope="col" className="px-4 py-3 text-right">{t('tracking.published')}</th>

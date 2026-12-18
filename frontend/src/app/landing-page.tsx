@@ -1,11 +1,59 @@
-import { BookOpen, Code2, Users } from 'lucide-react'
+import { BookOpen, Check, Code2, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate } from 'react-router-dom'
 
 import { useCurrentUser } from '@/features/identity/presentation/hooks'
 import { Button } from '@/shared/ui/button'
-import { Card } from '@/shared/ui/card'
-import { LogoStacked } from '@/shared/ui/logo'
+
+/** Exercice de démonstration, identique à celui du jeu de données de démo. */
+const DEMO_CODE = [
+  'def calculate_total(price, quantity):',
+  '    """Prix total d\'un achat."""',
+  '    if quantity < 0:',
+  '        raise ValueError("quantité négative")',
+  '    return round(price * quantity, 2)',
+]
+const DEMO_TESTS = ['test_total_simple', 'test_quantite_zero', 'test_quantite_negative']
+
+/**
+ * Fenêtre de code de la page d'accueil : le moment central du produit (écrire du code, voir les tests passer).
+ * Les tests s'allument un par un au chargement ; sans animation si l'utilisateur la refuse.
+ */
+function CodeWindow() {
+  const { t } = useTranslation()
+  return (
+    <figure className="overflow-hidden rounded-card border border-white/10 bg-[#071426] text-[0.85rem] shadow-float">
+      <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2.5">
+        <span className="flex gap-1.5" aria-hidden>
+          <span className="size-2.5 rounded-full bg-white/20" />
+          <span className="size-2.5 rounded-full bg-white/20" />
+          <span className="size-2.5 rounded-full bg-white/20" />
+        </span>
+        <span className="font-mono text-xs text-sidebar-foreground">achat.py</span>
+      </div>
+      <pre aria-label="achat.py" className="overflow-x-auto px-4 py-4 leading-relaxed text-[#dfe6f0]">
+        {DEMO_CODE.map((line, i) => (
+          <div key={i} className="flex gap-4">
+            <span aria-hidden className="w-4 shrink-0 select-none text-right text-white/30">{i + 1}</span>
+            <code>{line}</code>
+          </div>
+        ))}
+      </pre>
+      <ul className="space-y-1.5 border-t border-white/10 px-4 py-3.5">
+        {DEMO_TESTS.map((name, i) => (
+          <li key={name} className="tek-reveal flex items-center gap-2.5 font-mono text-xs text-[#dfe6f0]" style={{ animationDelay: `${600 + i * 450}ms` }}>
+            <span className="grid size-4 place-items-center rounded-full bg-[#45d19c] text-[#071426]"><Check className="size-3" strokeWidth={3} aria-hidden /></span>
+            {name}
+          </li>
+        ))}
+      </ul>
+      <figcaption className="flex items-center justify-between gap-3 border-t border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs text-sidebar-foreground">
+        <span>{t('landing.demoCaption')}</span>
+        <span className="tek-reveal font-semibold text-[#f5c431]" style={{ animationDelay: '2000ms' }}>{t('landing.demoPassed', { count: DEMO_TESTS.length })}</span>
+      </figcaption>
+    </figure>
+  )
+}
 
 export function LandingPage() {
   const { t } = useTranslation()
@@ -17,28 +65,25 @@ export function LandingPage() {
     { icon: Users, title: t('landing.f3'), text: t('landing.f3d') },
   ]
   return (
-    <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-[18px] border-b-[3px] border-brand-blue bg-[radial-gradient(1200px_500px_at_80%_-10%,rgba(37,99,235,.35),transparent_60%),linear-gradient(135deg,#0B1F3B_0%,#143A6E_100%)] px-6 py-12 text-white shadow-[0_10px_30px_rgba(11,31,59,.18)] sm:px-10 sm:py-16">
-        <div className="relative grid items-center gap-8 lg:grid-cols-[1fr_auto]">
-          <div className="max-w-2xl space-y-5">
-            <p className="text-xs font-medium tracking-[0.18em] text-brand-blue-soft">Learn Together. Build Together.</p>
-            <h1 className="text-3xl font-extrabold leading-tight text-white sm:text-5xl">{t('landing.title')}</h1>
-            <p className="text-base text-slate-300 sm:text-lg">{t('landing.subtitle')}</p>
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <Button asChild size="lg"><Link to="/inscription">{t('landing.cta')}</Link></Button>
-              <Button asChild variant="onDark" size="lg"><Link to="/connexion">{t('landing.ctaLogin')}</Link></Button>
-            </div>
+    <div className="space-y-14 py-4 sm:py-8">
+      <section className="grid items-center gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-14">
+        <div className="space-y-6">
+          <h1 className="text-[clamp(2.5rem,1.6rem+4vw,4.5rem)] font-bold leading-[1.02] tracking-[-0.03em]">{t('landing.title')}</h1>
+          <p className="max-w-[52ch] text-lg text-muted-foreground">{t('landing.subtitle')}</p>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Button asChild size="lg"><Link to="/inscription">{t('landing.cta')}</Link></Button>
+            <Button asChild variant="outline" size="lg"><Link to="/connexion">{t('landing.ctaLogin')}</Link></Button>
           </div>
-          <div className="hidden lg:block"><LogoStacked size={176} /></div>
         </div>
+        <CodeWindow />
       </section>
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="grid gap-8 border-t border-border pt-10 md:grid-cols-3 md:gap-0 md:divide-x md:divide-border">
         {features.map(({ icon: Icon, title, text }) => (
-          <Card key={title} className="space-y-2.5 border-t-[3px] border-t-brand-blue">
-            <span className="grid size-10 place-items-center rounded-[10px] bg-brand-blue text-white"><Icon className="size-5" aria-hidden /></span>
-            <h2 className="text-lg font-bold">{title}</h2>
-            <p className="text-sm text-muted-foreground">{text}</p>
-          </Card>
+          <div key={title} className="space-y-2 md:px-8 md:first:pl-0 md:last:pr-0">
+            <Icon className="size-6 text-primary" aria-hidden />
+            <h2 className="text-xl font-semibold">{title}</h2>
+            <p className="text-muted-foreground">{text}</p>
+          </div>
         ))}
       </section>
     </div>

@@ -45,7 +45,7 @@ export function NotificationBell({ className }: { className?: string }) {
         onClick={() => setOpen((o) => !o)}>
         <Bell className="size-5" aria-hidden />
         {unread > 0 && (
-          <span aria-hidden className="absolute -right-0.5 -top-0.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[0.7rem] font-bold leading-none text-white">
+          <span aria-hidden className="absolute -right-0.5 -top-0.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-sun px-1 text-[0.7rem] font-bold leading-none text-brand-navy">
             {unread > 99 ? '99+' : unread}
           </span>
         )}

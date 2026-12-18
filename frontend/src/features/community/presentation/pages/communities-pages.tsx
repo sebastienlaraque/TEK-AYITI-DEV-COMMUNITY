@@ -73,7 +73,7 @@ function JoinButton({ c }: { c: Community }) {
 
 function SpaceImage({ c, size = 'size-12' }: { c: Community; size?: string }) {
   if (!c.imageVersion) {
-    return <span aria-hidden className={`grid ${size} shrink-0 place-items-center rounded-xl bg-accent/15 text-lg font-extrabold text-accent`}>{c.name.slice(0, 1).toUpperCase()}</span>
+    return <span aria-hidden className={`grid ${size} shrink-0 place-items-center rounded-xl bg-accent/15 text-lg font-bold text-accent`}>{c.name.slice(0, 1).toUpperCase()}</span>
   }
   return <img src={`/api/v1/community/communities/${c.id}/image/?v=${c.imageVersion}`} alt="" className={`${size} shrink-0 rounded-xl object-cover`} />
 }

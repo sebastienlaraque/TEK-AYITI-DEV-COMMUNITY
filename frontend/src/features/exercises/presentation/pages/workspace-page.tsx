@@ -48,7 +48,7 @@ function Editor({ w, onLocked }: { w: Workspace; onLocked: () => void }) {
             <DifficultyBadge value={w.exercise.difficulty} />
             <span className="text-xs text-muted-foreground">{t('exercises.file', { name: w.exercise.studentFilename })}</span>
           </div>
-          <h1 className="text-xl font-extrabold">{w.exercise.title}</h1>
+          <h1 className="text-xl font-bold">{w.exercise.title}</h1>
           {!/^\s*#/.test(w.exercise.instructions) && <h2 className="text-sm font-bold">{t('exercises.instructions')}</h2>}
           <RichText className="text-sm leading-relaxed" text={w.exercise.instructions || w.exercise.shortDescription} />
           {w.exercise.hints.length > 0 && (

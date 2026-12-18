@@ -66,8 +66,8 @@ export function LiveRoomPage() {
       <header className="flex flex-wrap items-center gap-3">
         <Button asChild variant="ghost" size="icon" aria-label={t('liveCoding.backToList')}><Link to="/live"><ArrowLeft className="size-5" aria-hidden /></Link></Button>
         <div className="min-w-0 flex-1 basis-[calc(100%-4rem)] sm:basis-0">
-          <span className="whitespace-nowrap text-xs font-semibold uppercase tracking-[0.08em] text-accent">{t('liveCoding.kicker')}</span>
-          <h1 className="truncate text-xl font-extrabold">{room.title}</h1>
+          <span className="whitespace-nowrap text-sm font-semibold text-accent">{t('liveCoding.kicker')}</span>
+          <h1 className="truncate text-xl font-bold">{room.title}</h1>
         </div>
         <StatusPill status={room.closed ? 'closed' : live.status} />
         <Badge tone="neutral"><Eye className="size-3.5" aria-hidden />{t('liveCoding.studentsWatching', { count: studentsWatching(room) })}</Badge>

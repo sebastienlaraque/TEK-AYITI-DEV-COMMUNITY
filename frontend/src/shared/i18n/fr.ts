@@ -19,6 +19,7 @@ const fr = {
     f1: 'Parcours structurés', f1d: 'Modules et leçons progressifs, reprise là où vous vous êtes arrêté.',
     f2: 'Exercices Python', f2d: 'Éditeur Monaco, tests visibles, indices et historique de vos soumissions.',
     f3: 'Communauté', f3d: 'Questions, réponses, votes et projets en équipe avec des mentors.',
+    demoCaption: 'Un exercice, tel que vous le verrez', demoPassed: '{{count}} tests réussis',
   },
   auth: {
     loginTitle: 'Connexion', loginSubtitle: 'Heureux de vous revoir.', email: 'Adresse e-mail', password: 'Mot de passe',
@@ -41,6 +42,7 @@ const fr = {
     comingSoon: 'Bientôt disponible', learning: 'Mes parcours', exercises: 'Exercices', community: 'Communauté',
     projects: 'Projets', mentoring: 'Mes étudiants', reviews: 'Évaluations', manageUsers: 'Gérer les utilisateurs',
     moderation: 'Modération',
+    shortcuts: 'Raccourcis',
   },
   profile: { title: 'Mon profil', bio: 'Bio', language: 'Langue préférée', memberSince: 'Membre depuis le {{date}}' },
   users: {

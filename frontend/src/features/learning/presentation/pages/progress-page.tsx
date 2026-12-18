@@ -7,6 +7,7 @@ import { formatDate, formatDuration } from '@/shared/lib/format'
 import { Card } from '@/shared/ui/card'
 import { PageHeader, ProgressBar, Stat } from '@/shared/ui/page-header'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
+import { tableHeadClass } from '@/shared/ui/table'
 
 import type { ExerciseProgress, Summary } from '../../domain/learning'
 import { StateBadge } from '../components'
@@ -34,7 +35,7 @@ export function ProgressTable({ items, linkTo }: { items: ExerciseProgress[]; li
   return (
     <Card className="overflow-x-auto p-0">
       <table className="w-full min-w-[640px] text-sm">
-        <thead className="bg-surface-muted text-left text-xs uppercase tracking-wide text-muted-foreground">
+        <thead className={tableHeadClass}>
           <tr>
             <th scope="col" className="px-4 py-3">{t('exercises.title')}</th>
             <th scope="col" className="px-4 py-3">{t('learning.stateLabel')}</th>

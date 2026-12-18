@@ -8,8 +8,9 @@ import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/card'
 import { useConfirm } from '@/shared/ui/use-confirm'
-import { Badge } from '@/shared/ui/page-header'
+import { Badge, pageTitleClass } from '@/shared/ui/page-header'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
+import { tableHeadClass } from '@/shared/ui/table'
 
 import { DifficultyBadge } from '../components'
 import { useExerciseActions, useManagedList, useRemoveAllExercises } from '../hooks'
@@ -47,7 +48,7 @@ export function ManageListPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-extrabold">{t('exercises.manageTitle')}</h1>
+        <h1 className={pageTitleClass}>{t('exercises.manageTitle')}</h1>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline"><Link to="/gestion/import">{t('admin.import.title')}</Link></Button>
           <Button asChild variant="accent"><Link to="/gestion/exercices/nouveau"><Plus className="size-4" aria-hidden /> {t('exercises.newExercise')}</Link></Button>
@@ -72,7 +73,7 @@ export function ManageListPage() {
           <Card className="overflow-x-auto p-0">
             <table className="w-full min-w-[640px] text-left text-sm">
               <caption className="sr-only">{t('exercises.manageTitle')}</caption>
-              <thead className="border-b border-border bg-surface-muted text-xs uppercase text-muted-foreground">
+              <thead className={tableHeadClass}>
                 <tr>
                   <th scope="col" className="px-4 py-3">{t('exercises.title')}</th>
                   <th scope="col" className="px-4 py-3">{t('users.status')}</th>

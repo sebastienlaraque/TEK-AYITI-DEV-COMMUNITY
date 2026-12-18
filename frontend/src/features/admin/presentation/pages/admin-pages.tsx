@@ -11,6 +11,7 @@ import { Card, CardTitle } from '@/shared/ui/card'
 import { Input } from '@/shared/ui/input'
 import { Badge, PageHeader, Stat, selectClass } from '@/shared/ui/page-header'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
+import { tableHeadClass } from '@/shared/ui/table'
 
 import { useAudit, useDashboard, useReports, useResolve, useSaveSettings, useSettings } from '../hooks'
 
@@ -139,7 +140,7 @@ export function AuditPage() {
           <>
             <Card className="overflow-x-auto p-0">
               <table className="w-full min-w-[640px] text-sm">
-                <thead className="bg-surface-muted text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <thead className={tableHeadClass}>
                   <tr>
                     <th scope="col" className="px-4 py-3">{t('exercises.date')}</th>
                     <th scope="col" className="px-4 py-3">{t('admin.audit.actor')}</th>

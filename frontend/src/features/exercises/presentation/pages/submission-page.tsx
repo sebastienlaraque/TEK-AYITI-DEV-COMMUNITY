@@ -28,7 +28,7 @@ export function SubmissionPage() {
     <div className="space-y-4">
       <Button variant="ghost" size="sm" onClick={() => navigate(-1)}><ArrowLeft className="size-4" aria-hidden /> {t('common.cancel')}</Button>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-extrabold">{t('exercises.submissionTitle', { date: s.createdAt?.toLocaleString(i18n.language) ?? '' })}</h1>
+        <h1 className="text-xl font-bold">{t('exercises.submissionTitle', { date: s.createdAt?.toLocaleString(i18n.language) ?? '' })}</h1>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           {s.verification === 'server_verified' ? t('exercises.verified') : t('exercises.clientReported')}
           <ScoreBadge score={s.score} />
