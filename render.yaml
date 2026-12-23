@@ -5,6 +5,7 @@ databases:
     plan: basic-256mb         # plan réel : 256 Mo, 100 connexions max, 1 Go de disque
     databaseName: tekayiti_devcommunity
     user: tekayiti_app        # compte applicatif propre (jamais « postgres »)
+    ipAllowList: []           # aucune connexion depuis Internet : réseau privé Render uniquement
 
 services:
   - type: web

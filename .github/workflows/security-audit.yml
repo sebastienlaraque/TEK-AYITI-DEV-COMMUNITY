@@ -22,7 +22,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install --upgrade pip pip-audit
-      - run: pip-audit -r backend/requirements.txt --progress-spinner off
+      # GHSA-rr9w-vmjp-9cg9 (Pillow ImageMath) : pas de version corrigée ; ImageMath n'est pas utilisé.
+      - run: pip-audit -r backend/requirements.txt --progress-spinner off --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   npm:
     runs-on: ubuntu-latest
