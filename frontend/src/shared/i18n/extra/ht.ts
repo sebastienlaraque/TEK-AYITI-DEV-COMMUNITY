@@ -6,6 +6,7 @@ const htExtra: ExtraMessages = {
     authPoint1: "Egzèsis pwofesè w yo prepare", authPoint2: "Kòd ou teste otomatikman",
     authPoint3: "Rezilta touswit ak swivi pwogrè w", authMotto: "Teknoloji nan sèvis yon pi bon demen.",
     footer: "Aprann ansanm. Bati ansanm.", continue: "Kontinye",
+    editorReadOnly: "Lekti sèlman", editorLines_one: "{{count}} liy", editorLines_other: "{{count}} liy",
   },
   nav: {
     paths: 'Pakou', manageShort: 'Jesyon', students: 'Elèv mwen', community: 'Kominote', projects: 'Pwojè',

@@ -107,7 +107,6 @@ export function LiveRoomPage() {
             value={live.editorValue}
             onChange={live.edit}
             readOnly={!live.canWrite}
-            monacoOnMobile
             height="max(320px, calc(100dvh - 360px))"
           />
           <Card className="space-y-2">

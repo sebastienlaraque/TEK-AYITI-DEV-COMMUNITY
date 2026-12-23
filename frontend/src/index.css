@@ -126,3 +126,19 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Éditeur Python (espace solution) : couleurs de l'IDE, accordées aux thèmes Monaco tek-light / tek-dark. */
+:root {
+  --editor-bg: #ffffff;
+  --editor-fg: #0f172a;
+  --editor-chrome: #f1f5f9;
+  --editor-border: #e2e8f0;
+  --editor-muted: #556378;
+}
+.dark {
+  --editor-bg: #0f172a;
+  --editor-fg: #e6edf3;
+  --editor-chrome: #0b1220;
+  --editor-border: #1e293b;
+  --editor-muted: #94a3b8;
+}

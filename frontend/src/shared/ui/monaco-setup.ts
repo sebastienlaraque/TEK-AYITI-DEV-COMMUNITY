@@ -97,6 +97,8 @@ monaco.editor.defineTheme('tek-dark', {
   inherit: true,
   rules: [
     { token: 'keyword', foreground: 'C792EA', fontStyle: 'bold' },
+    { token: 'string.escape', foreground: '89DDFF' },
+    { token: 'tag', foreground: 'FFCB6B' },
     { token: 'string', foreground: 'C3E88D' },
     { token: 'number', foreground: 'F78C6C' },
     { token: 'comment', foreground: '7F8C98', fontStyle: 'italic' },
@@ -105,13 +107,15 @@ monaco.editor.defineTheme('tek-dark', {
     { token: 'delimiter', foreground: '89DDFF' },
     { token: 'operator', foreground: '89DDFF' },
   ],
-  colors: { 'editor.background': '#0F172A', 'editor.lineHighlightBackground': '#1E293B', 'editorLineNumber.foreground': '#475569' },
+  colors: { 'editor.background': '#0F172A', 'editor.lineHighlightBackground': '#1E293B80', 'editor.lineHighlightBorder': '#00000000', 'editorLineNumber.foreground': '#475569', 'editorLineNumber.activeForeground': '#FFD43B', 'editorCursor.foreground': '#FFD43B', 'editor.selectionBackground': '#3776AB66', 'editorIndentGuide.background1': '#1E293B' },
 })
 monaco.editor.defineTheme('tek-light', {
   base: 'vs',
   inherit: true,
   rules: [
     { token: 'keyword', foreground: '7C3AED', fontStyle: 'bold' },
+    { token: 'string.escape', foreground: '0E7490' },
+    { token: 'tag', foreground: 'A16207' },
     { token: 'string', foreground: '15803D' },
     { token: 'number', foreground: 'C2410C' },
     { token: 'comment', foreground: '64748B', fontStyle: 'italic' },
@@ -120,5 +124,5 @@ monaco.editor.defineTheme('tek-light', {
     { token: 'delimiter', foreground: '0E7490' },
     { token: 'operator', foreground: '0E7490' },
   ],
-  colors: { 'editor.lineHighlightBackground': '#F1F5F9' },
+  colors: { 'editor.background': '#FFFFFF', 'editor.lineHighlightBackground': '#F1F5F9', 'editor.lineHighlightBorder': '#00000000', 'editorLineNumber.foreground': '#94A3B8', 'editorLineNumber.activeForeground': '#3776AB', 'editorCursor.foreground': '#3776AB', 'editor.selectionBackground': '#3776AB33' },
 })

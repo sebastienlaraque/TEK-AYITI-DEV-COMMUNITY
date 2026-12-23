@@ -6,6 +6,7 @@ const enExtra: ExtraMessages = {
     authPoint1: "Exercises prepared by your teachers", authPoint2: "Your code is tested automatically",
     authPoint3: "Instant results and progress tracking", authMotto: "Technology for a better tomorrow.",
     footer: "Learn together. Build together.", continue: "Continue",
+    editorReadOnly: "Read-only", editorLines_one: "{{count}} line", editorLines_other: "{{count}} lines",
   },
   nav: {
     paths: 'Paths', manageShort: 'Manage', students: 'My students', community: 'Community', projects: 'Projects',

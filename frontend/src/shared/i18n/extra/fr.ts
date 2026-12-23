@@ -5,6 +5,7 @@ const frExtra = {
     authPoint1: "Des exercices préparés par tes professeurs", authPoint2: "Ton code est testé automatiquement",
     authPoint3: "Résultat immédiat et suivi de ta progression", authMotto: "La technologie au service d’un meilleur demain.",
     footer: "Apprendre ensemble. Construire ensemble.", continue: "Continuer",
+    editorReadOnly: "Lecture seule", editorLines_one: "{{count}} ligne", editorLines_other: "{{count}} lignes",
   },
   nav: {
     paths: 'Parcours', manageShort: 'Gestion', students: 'Mes étudiants', community: 'Communauté', projects: 'Projets',

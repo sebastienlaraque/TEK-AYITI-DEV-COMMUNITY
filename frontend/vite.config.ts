@@ -18,6 +18,9 @@ export default defineConfig({
       'monaco-esm': fileURLToPath(new URL('./node_modules/monaco-editor/esm/vs', import.meta.url)),
     },
   },
+  // Sans cette exclusion, le pré-bundling de Vite casse l'import `?worker` de Monaco en mode dev
+  // (« does not provide an export named 'default' ») et l'éditeur ne s'affiche pas.
+  optimizeDeps: { exclude: ['monaco-editor', 'monaco-esm'] },
   server: { port: 5173, strictPort: true, proxy: api },
   // `vite preview` sert le build ; l'hôte du tunnel Cloudflare doit être autorisé.
   preview: { host: '127.0.0.1', port: 5173, strictPort: true, allowedHosts: ['.trycloudflare.com'], proxy: api },

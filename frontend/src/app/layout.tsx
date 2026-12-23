@@ -59,8 +59,13 @@ function Controls() {
 function Footer() {
   const { t } = useTranslation()
   return (
-    <footer className="px-4 py-6 text-center text-[0.8rem] tracking-[0.02em] text-muted-foreground">
-      <b className="text-heading">TEK-AYITI</b> Dev<span className="text-accent">Community</span> · {t('shell.footer')}
+    <footer className="border-t border-border px-4 py-6 text-center text-[0.8rem] tracking-[0.02em] text-muted-foreground">
+      <p>
+        <b className="text-heading">TEK-AYITI</b> Dev<span className="text-accent">Community</span> · {t('shell.footer')}
+      </p>
+      <p className="mt-1 text-[0.75rem]">
+        by <b className="text-heading">TEK-AYITI</b> <span aria-hidden>|</span> <span className="font-semibold text-accent">LARAQUE Sebastien</span>
+      </p>
     </footer>
   )
 }
