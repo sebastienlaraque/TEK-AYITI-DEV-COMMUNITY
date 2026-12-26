@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../backend"
 
+# Base partagée avec le nouveau backend (Alembic) : recrée les tables internes de Django s'il les a supprimées.
+python manage.py restore_django_tables
 python manage.py migrate --noinput
 python manage.py ensure_superadmin
 
